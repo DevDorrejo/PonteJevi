@@ -1,0 +1,27 @@
+# OS & IDE
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Node / Ionic / Angular
+node_modules/
+.angular/
+www/
+dist/
+tmp/
+*.apk
+
+# Android build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/
