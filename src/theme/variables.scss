@@ -1,0 +1,69 @@
+/* Paleta de colores principal de Ponte Jevi RD */
+:root {
+  /* Colores base y acentos de marca */
+  --pj-bg: #101113;
+  --pj-panel: #1b1d20;
+  --pj-panel-2: #23262a;
+  --pj-line: #34373c;
+  --pj-gold: #dab978;
+  --pj-gold-strong: #c8a25b;
+  --pj-light: #f7f4ec;
+  --pj-muted: #9da0a4;
+  --pj-green: #8ed2ae;
+  --pj-danger: #e26d6d;
+
+  /* Ionic Framework global CSS Custom Properties */
+  --ion-font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --ion-background-color: var(--pj-bg);
+  --ion-background-color-rgb: 16, 17, 19;
+  --ion-text-color: var(--pj-light);
+  --ion-text-color-rgb: 247, 244, 236;
+
+  --ion-toolbar-background: var(--pj-bg);
+  --ion-toolbar-color: var(--pj-light);
+  --ion-toolbar-border-color: var(--pj-line);
+
+  --ion-card-background: var(--pj-panel);
+  --ion-card-color: var(--pj-light);
+
+  --ion-item-background: var(--pj-panel);
+  --ion-item-color: var(--pj-light);
+  --ion-item-border-color: var(--pj-line);
+
+  --ion-color-primary: #dab978;
+  --ion-color-primary-rgb: 218, 185, 120;
+  --ion-color-primary-contrast: #101113;
+  --ion-color-primary-contrast-rgb: 16, 17, 19;
+  --ion-color-primary-shade: #c0a36a;
+  --ion-color-primary-tint: #dec086;
+
+  --ion-color-secondary: #23262a;
+  --ion-color-secondary-rgb: 35, 38, 42;
+  --ion-color-secondary-contrast: #f7f4ec;
+  --ion-color-secondary-contrast-rgb: 247, 244, 236;
+  --ion-color-secondary-shade: #1f2125;
+  --ion-color-secondary-tint: #393c3f;
+
+  --ion-color-success: #8ed2ae;
+  --ion-color-success-rgb: 142, 210, 174;
+  --ion-color-success-contrast: #101113;
+  --ion-color-success-contrast-rgb: 16, 17, 19;
+  --ion-color-success-shade: #7db999;
+  --ion-color-success-tint: #99d7b6;
+
+  --ion-color-warning: #eab308;
+  --ion-color-warning-rgb: 234, 179, 8;
+  --ion-color-warning-contrast: #101113;
+  --ion-color-warning-contrast-rgb: 16, 17, 19;
+
+  --ion-color-danger: #e26d6d;
+  --ion-color-danger-rgb: 226, 109, 109;
+  --ion-color-danger-contrast: #101113;
+  --ion-color-danger-contrast-rgb: 16, 17, 19;
+  --ion-color-danger-shade: #c76060;
+  --ion-color-danger-tint: #e57c7c;
+
+  --ion-color-medium: #9da0a4;
+  --ion-color-medium-rgb: 157, 160, 164;
+  --ion-color-medium-contrast: #101113;
+}

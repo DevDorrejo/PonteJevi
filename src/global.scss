@@ -1,0 +1,187 @@
+@import '@ionic/angular/css/core.css';
+@import '@ionic/angular/css/normalize.css';
+@import '@ionic/angular/css/structure.css';
+@import '@ionic/angular/css/typography.css';
+@import '@ionic/angular/css/display.css';
+
+@import '@ionic/angular/css/padding.css';
+@import '@ionic/angular/css/float-elements.css';
+@import '@ionic/angular/css/text-alignment.css';
+@import '@ionic/angular/css/text-transformation.css';
+@import '@ionic/angular/css/flex-utils.css';
+
+@import '@ionic/angular/css/palettes/dark.always.css';
+
+body,
+.ion-page {
+  background-color: var(--pj-bg);
+  color: var(--pj-light);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Encabezado y jerarquia tipografica */
+.pj-top-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0 14px;
+}
+
+.pj-top-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pj-circle-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 999px;
+  background: var(--pj-panel);
+  border: 1px solid var(--pj-line);
+  color: var(--pj-light);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.pj-circle-btn ion-icon {
+  font-size: 1.2rem;
+}
+
+.pj-brand-kicker {
+  display: inline-block;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--pj-gold);
+  border-bottom: 2px solid var(--pj-gold);
+  padding-bottom: 3px;
+}
+
+.pj-page-title {
+  margin: 4px 0 4px;
+  font-size: 1.8rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--pj-light);
+}
+
+.pj-page-subtitle {
+  margin: 0 0 16px;
+  font-size: 0.875rem;
+  color: var(--pj-muted);
+}
+
+.pj-price-tag {
+  font-weight: 800;
+  font-size: 0.92rem;
+  color: var(--pj-gold);
+  white-space: nowrap;
+}
+
+/* Tarjetas y listas deslizables */
+.pj-card {
+  margin: 0 0 14px;
+  background: var(--pj-panel);
+  border: 1px solid var(--pj-line);
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+.pj-list {
+  background: transparent;
+  padding: 0;
+}
+
+.pj-sliding-item {
+  margin-bottom: 10px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--pj-line);
+}
+
+.pj-sliding-item ion-item {
+  --background: var(--pj-panel);
+  --inner-border-width: 0;
+  --padding-start: 14px;
+  --padding-end: 14px;
+  --min-height: 80px;
+}
+
+.pj-gold-cta {
+  --background: var(--pj-gold);
+  --color: #101113;
+  --border-radius: 14px;
+  height: 52px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-top: 8px;
+}
+
+.pj-dark-cta {
+  --background: var(--pj-panel);
+  --color: var(--pj-light);
+  --border-color: var(--pj-line);
+  --border-width: 1px;
+  --border-style: solid;
+  --border-radius: 14px;
+  height: 50px;
+  font-weight: 700;
+}
+
+.pj-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.pj-filter-row ion-chip {
+  --background: var(--pj-panel);
+  --color: var(--pj-muted);
+  border: 1px solid var(--pj-line);
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.82rem;
+  height: 36px;
+  padding-inline: 14px;
+  margin: 0;
+}
+
+.pj-filter-row ion-chip.pj-chip-active {
+  --background: var(--pj-gold);
+  --color: #101113;
+  border-color: var(--pj-gold);
+}
+
+.pj-pressing {
+  transform: scale(0.985);
+  transition: transform 150ms ease, outline 150ms ease;
+  outline: 1.5px solid var(--pj-gold);
+}
+
+/* Reserve space for bottom bar & Android safe area */
+.pj-content-pad {
+  --padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+
+ion-fab[vertical='bottom'] {
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+}
+
+.pj-modal-close-btn {
+  --color: var(--pj-light);
+}
+
+.pj-zoom-pill-btn {
+  --color: var(--pj-light);
+  --border-color: var(--pj-line);
+}
