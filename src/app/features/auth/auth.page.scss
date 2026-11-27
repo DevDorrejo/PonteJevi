@@ -1,0 +1,254 @@
+.pj-auth-content {
+  --background: var(--pj-bg);
+}
+
+.pj-auth-shell {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 10px 0 28px;
+}
+
+.pj-auth-hero {
+  margin-bottom: 18px;
+}
+
+.pj-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.pj-demo-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--pj-green);
+  background: rgba(142, 210, 174, 0.14);
+  border: 1px solid rgba(142, 210, 174, 0.35);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.pj-auth-card,
+.pj-demo-card {
+  background: var(--pj-panel);
+  border: 1px solid var(--pj-line);
+  border-radius: 18px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.pj-mode-segment,
+.pj-role-segment {
+  --background: var(--pj-panel-2);
+  border: 1px solid var(--pj-line);
+  border-radius: 12px;
+  margin-bottom: 14px;
+}
+
+.pj-error-banner {
+  background: rgba(226, 109, 109, 0.14);
+  border: 1px solid rgba(226, 109, 109, 0.45);
+  color: #f6b0b0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.pj-form-stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.pj-field-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--pj-muted);
+  margin: 4px 0 6px;
+}
+
+.pj-input-item {
+  --background: var(--pj-panel-2);
+  --color: var(--pj-light);
+  --border-radius: 12px;
+  border: 1px solid var(--pj-line);
+  border-radius: 12px;
+  margin-bottom: 12px;
+  --min-height: 48px;
+}
+
+.pj-input-item ion-icon {
+  color: var(--pj-muted);
+  margin-inline-end: 10px;
+}
+
+.pj-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 12px;
+  color: var(--pj-muted);
+  font-size: 0.78rem;
+}
+
+.pj-divider::before,
+.pj-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--pj-line);
+}
+
+.pj-google-btn {
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 14px;
+  background: #f7f4ec;
+  color: #101113;
+  font-weight: 800;
+  font-size: 0.92rem;
+  border: none;
+  cursor: pointer;
+}
+
+.pj-demo-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.pj-demo-header ion-icon {
+  font-size: 1.4rem;
+  color: var(--pj-green);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.pj-demo-header h2 {
+  margin: 0 0 2px;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--pj-light);
+}
+
+.pj-demo-header p {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--pj-muted);
+}
+
+.pj-demo-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.pj-demo-btn {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  min-height: 58px;
+  border-radius: 14px;
+  background: var(--pj-panel-2);
+  border: 1px solid rgba(218, 185, 120, 0.38);
+  color: var(--pj-light);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+}
+
+.pj-demo-btn.pj-demo-barber {
+  border-color: rgba(142, 210, 174, 0.42);
+}
+
+.pj-demo-role {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--pj-gold);
+}
+
+.pj-demo-barber .pj-demo-role {
+  color: var(--pj-green);
+}
+
+.pj-demo-btn strong {
+  font-size: 0.96rem;
+  font-weight: 800;
+}
+
+.pj-demo-btn small {
+  font-size: 0.76rem;
+  color: var(--pj-muted);
+}
+
+.pj-modal-toolbar {
+  --background: var(--pj-panel);
+  --color: var(--pj-light);
+  border-bottom: 1px solid var(--pj-line);
+}
+
+.pj-modal-content {
+  --background: var(--pj-bg);
+}
+
+.pj-modal-note {
+  font-size: 0.84rem;
+  color: var(--pj-muted);
+  margin: 0 0 14px;
+}
+
+.pj-gmail-row {
+  --background: var(--pj-panel);
+  --color: var(--pj-light);
+  border: 1px solid var(--pj-line);
+  border-radius: 14px;
+  margin-bottom: 10px;
+}
+
+.pj-gmail-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: rgba(218, 185, 120, 0.18);
+  color: var(--pj-gold);
+  font-weight: 800;
+  font-size: 0.86rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pj-role-tag {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--pj-green);
+  background: rgba(142, 210, 174, 0.14);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.pj-custom-gmail-box {
+  margin-top: 18px;
+  padding: 14px;
+  background: var(--pj-panel);
+  border: 1px solid var(--pj-line);
+  border-radius: 16px;
+}
+
+.pj-custom-gmail-box h3 {
+  margin: 0 0 10px;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--pj-light);
+}
