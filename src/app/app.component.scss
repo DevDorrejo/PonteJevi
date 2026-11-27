@@ -1,0 +1,161 @@
+ion-menu {
+  --width: 292px;
+  --background: var(--pj-panel);
+  border-right: 1px solid var(--pj-line);
+}
+
+.pj-menu-toolbar {
+  --background: var(--pj-bg);
+  padding: 16px 14px 12px;
+  border-bottom: 1px solid var(--pj-line);
+}
+
+.pj-menu-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pj-menu-logo {
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
+  flex-shrink: 0;
+}
+
+.pj-menu-brand-text h2 {
+  margin: 4px 0 2px;
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--pj-light);
+}
+
+.pj-menu-brand-text p {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--pj-muted);
+}
+
+.pj-menu-content {
+  --background: var(--pj-panel);
+  --padding-start: 12px;
+  --padding-end: 12px;
+  --padding-top: 14px;
+}
+
+.pj-menu-nav {
+  background: transparent;
+}
+
+.pj-accounts-list {
+  margin-top: 10px;
+}
+
+.pj-menu-nav ion-list-header {
+  padding-left: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pj-muted);
+}
+
+.pj-menu-nav ion-item {
+  --background: transparent;
+  --border-radius: 12px;
+  margin-bottom: 6px;
+}
+
+.pj-menu-nav ion-item ion-icon {
+  color: var(--pj-muted);
+}
+
+.pj-menu-nav ion-item h3 {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--pj-light);
+}
+
+.pj-menu-nav ion-item p {
+  font-size: 0.75rem;
+  color: var(--pj-muted);
+}
+
+.pj-menu-nav ion-item.pj-nav-active {
+  --background: rgba(218, 185, 120, 0.14);
+  border: 1px solid rgba(218, 185, 120, 0.45);
+}
+
+.pj-menu-nav ion-item.pj-nav-active ion-icon,
+.pj-menu-nav ion-item.pj-nav-active h3 {
+  color: var(--pj-gold);
+}
+
+.pj-menu-footer {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--pj-line);
+}
+
+.pj-bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  height: calc(70px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: rgba(16, 17, 19, 0.98);
+  border-top: 1px solid var(--pj-line);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: center;
+}
+
+/* En tablet o pantalla ancha split-pane fija el menú lateral a la izquierda */
+@media (min-width: 992px) {
+  .pj-bottom-bar {
+    left: 292px;
+  }
+}
+
+.pj-bottom-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 48px;
+  text-decoration: none;
+  color: var(--pj-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 6px 4px;
+  transition: color 140ms ease;
+}
+
+.pj-tab-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pj-bottom-tab ion-icon {
+  font-size: 1.32rem;
+}
+
+.pj-bottom-tab.pj-bottom-active {
+  color: var(--pj-gold);
+}
+
+.pj-tab-dot {
+  position: absolute;
+  top: -2px;
+  right: -6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--pj-gold);
+  box-shadow: 0 0 0 2px #101113;
+}
