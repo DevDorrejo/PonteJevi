@@ -1,0 +1,199 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" role="img" aria-label="Guía técnica de alturas de degradado, peines y cerquillo para barbería">
+  <defs>
+    <!-- Cuadrícula técnica sutil de fondo -->
+    <pattern id="techGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#1e2126" stroke-width="0.8" />
+    </pattern>
+
+    <!-- Degradado de fondo del lienzo -->
+    <linearGradient id="canvasBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#121417" />
+      <stop offset="100%" stop-color="#181a1f" />
+    </linearGradient>
+
+    <!-- Degradado realista de densidad del fade (de oscuro arriba a rasurado abajo) -->
+    <linearGradient id="fadeDensity" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0a0b0d" />
+      <stop offset="28%" stop-color="#17191e" />
+      <stop offset="52%" stop-color="#353942" />
+      <stop offset="72%" stop-color="#5d626d" />
+      <stop offset="92%" stop-color="#2c2f36" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#1f2227" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- Silueta base de cabeza y cuello -->
+    <linearGradient id="skinTone" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#282b31" />
+      <stop offset="100%" stop-color="#1b1d22" />
+    </linearGradient>
+
+    <!-- Recorte del volumen de cabello en perfil -->
+    <clipPath id="hairClip">
+      <path d="M214 148
+               C236 118 308 112 344 136
+               C360 147 368 164 364 182
+               L346 184
+               L346 218
+               L324 226
+               L320 264
+               L298 258
+               C292 254 274 252 260 264
+               C248 274 248 294 252 316
+               L236 352
+               L202 356
+               C184 316 178 260 186 208
+               C191 178 200 162 214 148 Z" />
+    </clipPath>
+  </defs>
+
+  <!-- Lienzo y marco -->
+  <rect width="800" height="520" rx="22" fill="url(#canvasBg)" />
+  <rect x="14" y="14" width="772" height="492" rx="16" fill="url(#techGrid)" stroke="#34373c" stroke-width="1.5" />
+
+  <!-- Encabezado técnico -->
+  <text x="36" y="48" fill="#dab978" font-family="sans-serif" font-size="12" font-weight="800" letter-spacing="2.4">PONTE JEVI RD · MAPA TÉCNICO DE BARBERÍA</text>
+  <text x="36" y="76" fill="#f7f4ec" font-family="sans-serif" font-size="22" font-weight="800">Alturas de Degradado, Peines y Cerquillo</text>
+
+  <!-- Insignia derecha de zoom -->
+  <rect x="652" y="34" width="112" height="30" rx="15" fill="#23262a" stroke="#dab978" stroke-width="1.2" />
+  <text x="708" y="53" text-anchor="middle" fill="#dab978" font-family="sans-serif" font-size="11" font-weight="800" letter-spacing="0.8">ZOOM 1x – 3x</text>
+  <line x1="36" y1="94" x2="764" y2="94" stroke="#34373c" stroke-width="1" />
+
+  <!-- Regla izquierda de peines y milímetros -->
+  <g font-family="sans-serif">
+    <text x="36" y="132" fill="#9da0a4" font-size="10" font-weight="800" letter-spacing="1.4">PEINES</text>
+    <line x1="126" y1="146" x2="126" y2="352" stroke="#34373c" stroke-width="1.5" />
+
+    <!-- Marcadores de peines -->
+    <line x1="118" y1="164" x2="176" y2="164" stroke="#dab978" stroke-width="1" stroke-dasharray="3 3" opacity="0.7" />
+    <rect x="36" y="150" width="76" height="26" rx="6" fill="#23262a" stroke="#34373c" stroke-width="1" />
+    <text x="74" y="167" text-anchor="middle" fill="#f7f4ec" font-size="11" font-weight="700">#2 · 6.0mm</text>
+
+    <line x1="118" y1="210" x2="176" y2="210" stroke="#8ed2ae" stroke-width="1" stroke-dasharray="3 3" opacity="0.7" />
+    <rect x="36" y="196" width="76" height="26" rx="6" fill="#23262a" stroke="#34373c" stroke-width="1" />
+    <text x="74" y="213" text-anchor="middle" fill="#8ed2ae" font-size="11" font-weight="700">#1.5 · 4.5mm</text>
+
+    <line x1="118" y1="256" x2="176" y2="256" stroke="#9da0a4" stroke-width="1" stroke-dasharray="3 3" opacity="0.7" />
+    <rect x="36" y="242" width="76" height="26" rx="6" fill="#23262a" stroke="#34373c" stroke-width="1" />
+    <text x="74" y="259" text-anchor="middle" fill="#f7f4ec" font-size="11" font-weight="700">#1 · 3.0mm</text>
+
+    <line x1="118" y1="302" x2="180" y2="302" stroke="#9da0a4" stroke-width="1" stroke-dasharray="3 3" opacity="0.7" />
+    <rect x="36" y="288" width="76" height="26" rx="6" fill="#23262a" stroke="#34373c" stroke-width="1" />
+    <text x="74" y="305" text-anchor="middle" fill="#9da0a4" font-size="11" font-weight="700">#0.5 · 1.5mm</text>
+
+    <line x1="118" y1="346" x2="190" y2="346" stroke="#dab978" stroke-width="1" stroke-dasharray="3 3" opacity="0.7" />
+    <rect x="36" y="332" width="76" height="26" rx="6" fill="#23262a" stroke="#dab978" stroke-width="1" />
+    <text x="74" y="349" text-anchor="middle" fill="#dab978" font-size="11" font-weight="800">0 · Navaja</text>
+  </g>
+
+  <!-- Cabeza anatómica de perfil -->
+  <g id="headProfile">
+    <!-- Base cabeza + cara + cuello -->
+    <path d="M214 148
+             C236 118 308 112 344 136
+             C360 147 368 164 364 182
+             L364 214
+             L382 260
+             C385 267 380 273 372 275
+             L366 277
+             L368 292
+             L362 300
+             L366 312
+             C367 328 358 345 340 352
+             L308 356
+             L302 426
+             L208 426
+             L210 358
+             C188 322 178 262 186 208
+             C191 178 200 162 214 148 Z"
+          fill="url(#skinTone)"
+          stroke="#9da0a4"
+          stroke-width="2"
+          stroke-linejoin="round" />
+
+    <!-- Masa de cabello con degradado progresivo -->
+    <rect x="172" y="110" width="210" height="260" fill="url(#fadeDensity)" clip-path="url(#hairClip)" />
+
+    <!-- Textura superior sutil -->
+    <path d="M226 140 C260 126 308 126 342 142" fill="none" stroke="#dab978" stroke-width="1.2" opacity="0.45" />
+    <path d="M216 154 C256 140 310 140 348 156" fill="none" stroke="#9da0a4" stroke-width="1" opacity="0.28" />
+
+    <!-- Barba perfilada en mandíbula y mentón -->
+    <path d="M306 272
+             L304 322
+             C318 338 342 342 362 332
+             L364 316
+             C352 320 330 314 320 296
+             Z"
+          fill="#14161a"
+          stroke="#dab978"
+          stroke-width="1.4"
+          stroke-linejoin="round" />
+
+    <!-- Oreja detallada -->
+    <path d="M266 266 C255 266 250 280 254 298 C257 312 268 317 276 312 C282 307 282 292 276 286"
+          fill="#23262a" stroke="#9da0a4" stroke-width="1.8" stroke-linecap="round" />
+    <path d="M265 278 C261 283 261 294 267 299" fill="none" stroke="#9da0a4" stroke-width="1.3" stroke-linecap="round" />
+
+    <!-- Línea frontal de cerquillo a navaja -->
+    <path d="M364 182 L346 184 L346 218 L324 226 L320 264"
+          fill="none" stroke="#dab978" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+
+  <!-- Curvas guía de niveles de fade sobre la cabeza -->
+  <!-- 1. High Fade -->
+  <path d="M194 188 Q266 178 344 192" fill="none" stroke="#dab978" stroke-width="2.4" stroke-dasharray="6 4" />
+  <circle cx="344" cy="192" r="5" fill="#dab978" stroke="#101113" stroke-width="1.5" />
+
+  <!-- 2. Mid Fade -->
+  <path d="M186 238 Q254 228 322 242" fill="none" stroke="#8ed2ae" stroke-width="2.4" stroke-dasharray="6 4" />
+  <circle cx="322" cy="242" r="5" fill="#8ed2ae" stroke="#101113" stroke-width="1.5" />
+
+  <!-- 3. Low / Drop Fade (cae detrás de la oreja) -->
+  <path d="M196 316 Q234 300 262 264" fill="none" stroke="#f7f4ec" stroke-width="2.2" stroke-dasharray="4 4" />
+  <circle cx="262" cy="264" r="5" fill="#f7f4ec" stroke="#101113" stroke-width="1.5" />
+
+  <!-- 4. Punto Cerquillo / Barba -->
+  <circle cx="324" cy="296" r="5" fill="#dab978" stroke="#101113" stroke-width="1.5" />
+
+  <!-- Conectores limpios hacia leyenda derecha -->
+  <polyline points="349,192 414,192 432,162 456,162" fill="none" stroke="#dab978" stroke-width="1.6" />
+  <polyline points="327,242 416,242 434,240 456,240" fill="none" stroke="#8ed2ae" stroke-width="1.6" />
+  <polyline points="267,264 398,264 432,318 456,318" fill="none" stroke="#f7f4ec" stroke-width="1.4" opacity="0.85" />
+  <polyline points="329,296 392,296 428,396 456,396" fill="none" stroke="#dab978" stroke-width="1.6" />
+
+  <!-- Tarjetas de leyenda a la derecha -->
+  <g font-family="sans-serif">
+    <!-- 1. High Fade -->
+    <rect x="456" y="128" width="308" height="66" rx="12" fill="#1b1d20" stroke="#dab978" stroke-width="1.3" />
+    <rect x="456" y="128" width="6" height="66" rx="3" fill="#dab978" />
+    <text x="476" y="152" fill="#dab978" font-size="13" font-weight="800">1. HIGH FADE (Alto)</text>
+    <text x="476" y="170" fill="#f7f4ec" font-size="11.5" font-weight="600">Línea cerca de la sien · Contraste limpio</text>
+    <text x="476" y="185" fill="#9da0a4" font-size="10.5">Ideal con peines #0 a #2 en parte superior</text>
+
+    <!-- 2. Mid Fade -->
+    <rect x="456" y="206" width="308" height="66" rx="12" fill="#1b1d20" stroke="#8ed2ae" stroke-width="1.3" />
+    <rect x="456" y="206" width="6" height="66" rx="3" fill="#8ed2ae" />
+    <text x="476" y="230" fill="#8ed2ae" font-size="13" font-weight="800">2. MID FADE (Medio)</text>
+    <text x="476" y="248" fill="#f7f4ec" font-size="11.5" font-weight="600">Transición equilibrada sobre la oreja</text>
+    <text x="476" y="263" fill="#9da0a4" font-size="10.5">El más pedido · Peines #0.5 a #1.5</text>
+
+    <!-- 3. Low / Drop Fade -->
+    <rect x="456" y="284" width="308" height="66" rx="12" fill="#1b1d20" stroke="#34373c" stroke-width="1.3" />
+    <rect x="456" y="284" width="6" height="66" rx="3" fill="#f7f4ec" />
+    <text x="476" y="308" fill="#f7f4ec" font-size="13" font-weight="800">3. LOW / DROP FADE (Bajo)</text>
+    <text x="476" y="326" fill="#f7f4ec" font-size="11.5" font-weight="600">Baja siguiendo la curva detrás de la oreja</text>
+    <text x="476" y="341" fill="#9da0a4" font-size="10.5">Conserva volumen natural en los laterales</text>
+
+    <!-- 4. Cerquillo y Barba -->
+    <rect x="456" y="362" width="308" height="66" rx="12" fill="#1b1d20" stroke="#34373c" stroke-width="1.3" />
+    <rect x="456" y="362" width="6" height="66" rx="3" fill="#dab978" />
+    <text x="476" y="386" fill="#dab978" font-size="13" font-weight="800">4. CERQUILLO Y BARBA A NAVAJA</text>
+    <text x="476" y="404" fill="#f7f4ec" font-size="11.5" font-weight="600">Ángulos definidos en frente y patilla</text>
+    <text x="476" y="419" fill="#9da0a4" font-size="10.5">Conexión degradada con barba perfilada</text>
+  </g>
+
+  <!-- Pie técnico -->
+  <line x1="36" y1="454" x2="764" y2="454" stroke="#34373c" stroke-width="1" />
+  <text x="36" y="479" fill="#9da0a4" font-family="sans-serif" font-size="11.5" font-weight="500">Usa pellizco con dos dedos o doble toque para acercar la guía y mostrar al barbero la altura exacta de tu corte.</text>
+</svg>
