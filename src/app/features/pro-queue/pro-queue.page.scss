@@ -1,0 +1,235 @@
+.pj-pro-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.pj-role-pill-btn {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--pj-gold);
+  background: rgba(218, 185, 120, 0.14);
+  border: 1px solid rgba(218, 185, 120, 0.35);
+  padding: 5px 11px;
+  border-radius: 999px;
+  margin-top: 6px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.pj-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.pj-metric-box {
+  background: var(--pj-panel);
+  border: 1px solid var(--pj-line);
+  border-radius: 14px;
+  padding: 10px 8px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pj-metric-box strong {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--pj-gold);
+}
+
+.pj-metric-box span {
+  font-size: 0.72rem;
+  color: var(--pj-muted);
+}
+
+.pj-chair-card {
+  margin: 0 0 16px;
+  background: var(--pj-panel);
+  border: 1px solid var(--pj-line);
+  border-radius: 18px;
+  box-shadow: none;
+}
+
+.pj-chair-calling {
+  border: 1.5px solid var(--pj-gold);
+  background: linear-gradient(145deg, rgba(218, 185, 120, 0.14), var(--pj-panel));
+}
+
+.pj-chair-busy {
+  border: 1.5px solid var(--pj-green);
+  background: linear-gradient(145deg, rgba(142, 210, 174, 0.12), var(--pj-panel));
+}
+
+.pj-chair-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.pj-state-gold,
+.pj-state-green,
+.pj-state-muted {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.pj-state-gold {
+  background: var(--pj-gold);
+  color: #101113;
+}
+
+.pj-state-green {
+  background: var(--pj-green);
+  color: #101113;
+}
+
+.pj-state-muted {
+  background: var(--pj-panel-2);
+  color: var(--pj-muted);
+}
+
+.pj-time-muted {
+  font-size: 0.76rem;
+  color: var(--pj-muted);
+}
+
+.pj-chair-card h2 {
+  margin: 0 0 4px;
+  font-size: 1.18rem;
+  font-weight: 800;
+  color: var(--pj-light);
+}
+
+.pj-chair-card p {
+  margin: 0 0 12px;
+  font-size: 0.84rem;
+  color: var(--pj-muted);
+}
+
+.pj-dual-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.pj-dual-actions .pj-gold-cta {
+  margin-top: 0;
+  height: 50px;
+}
+
+.pj-segment-wrap {
+  margin-bottom: 12px;
+}
+
+.pj-queue-segment {
+  --background: var(--pj-panel);
+  border: 1px solid var(--pj-line);
+  border-radius: 12px;
+}
+
+.pj-empty-box {
+  background: var(--pj-panel);
+  border: 1px dashed var(--pj-line);
+  border-radius: 14px;
+  padding: 18px 14px;
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--pj-muted);
+}
+
+.pj-queue-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+}
+
+.pj-queue-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.pj-queue-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.pj-time-chip {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--pj-muted);
+}
+
+.pj-queue-info h3 {
+  margin: 0 0 2px;
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--pj-light);
+}
+
+.pj-queue-info p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--pj-muted);
+}
+
+.pj-client-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.74rem;
+  color: var(--pj-gold);
+}
+
+.pj-call-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--pj-gold);
+  color: #101113;
+  border: none;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.pj-done-pill {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--pj-green);
+}
+
+.pj-hint {
+  margin: 6px 2px 0;
+  font-size: 0.74rem;
+  color: var(--pj-muted);
+}
+
+.pj-fab-gold {
+  --background: var(--pj-gold);
+  --color: #101113;
+}

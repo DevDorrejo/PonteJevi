@@ -1,0 +1,203 @@
+<ion-content class="ion-padding pj-content-pad">
+  <ion-refresher slot="fixed" (ionRefresh)="handleRefresh($event)">
+    <ion-refresher-content
+      pullingText="Desliza para actualizar turnos"
+      refreshingSpinner="crescent"
+    ></ion-refresher-content>
+  </ion-refresher>
+
+  <header class="pj-pro-header">
+    <div>
+      <span class="pj-brand-kicker">PONTE JEVI PRO</span>
+      <h1 class="pj-page-title">Turnos del día</h1>
+      <p class="pj-page-subtitle">
+        {{ store.activeBarberProfile().name }} · {{ store.activeBarberProfile().shopName }}
+      </p>
+    </div>
+
+    <button type="button" class="pj-role-pill-btn" (click)="switchQuickToClient()">
+      <ion-icon name="swap-horizontal-outline"></ion-icon>
+      <span>Cliente</span>
+    </button>
+  </header>
+
+  <section class="pj-metrics-grid" aria-label="Resumen operativo">
+    <div class="pj-metric-box">
+      <strong>{{ store.barberWaitingQueue().length }}</strong>
+      <span>En espera</span>
+    </div>
+    <div class="pj-metric-box">
+      <strong>{{ store.barberCompletedAppointments().length }}</strong>
+      <span>Finalizados</span>
+    </div>
+    <div class="pj-metric-box">
+      <strong>RD$ {{ store.barberTodayRevenueDop() }}</strong>
+      <span>Generado</span>
+    </div>
+  </section>
+
+  @if (store.barberInServiceAppointment(); as active) {
+    <ion-card class="pj-chair-card pj-chair-busy">
+      <ion-card-content>
+        <div class="pj-chair-top">
+          <span class="pj-state-green">EN SILLA AHORA</span>
+          <span class="pj-time-muted">{{ active.timeLabel }}</span>
+        </div>
+        <h2>{{ active.clientName }}</h2>
+        <p>{{ active.serviceName }} · RD$ {{ active.priceDop }} ({{ active.durationMinutes }} min)</p>
+        <ion-button expand="block" class="pj-gold-cta" (click)="finishService(active)">
+          FINALIZAR CORTE ✓
+        </ion-button>
+      </ion-card-content>
+    </ion-card>
+  } @else {
+    @if (store.barberCalledAppointment(); as called) {
+      <ion-card class="pj-chair-card pj-chair-calling">
+        <ion-card-content>
+          <div class="pj-chair-top">
+            <span class="pj-state-gold">LLAMANDO A SILLA</span>
+            <span class="pj-time-muted">{{ called.dateLabel }} · {{ called.timeLabel }}</span>
+          </div>
+          <h2>{{ called.clientName }}</h2>
+          <p>{{ called.serviceName }} · RD$ {{ called.priceDop }}</p>
+          <div class="pj-dual-actions">
+            <ion-button expand="block" class="pj-dark-cta" (click)="seatClient(called)">
+              PASAR A SILLA
+            </ion-button>
+            <ion-button expand="block" class="pj-gold-cta" (click)="finishService(called)">
+              FINALIZAR ✓
+            </ion-button>
+          </div>
+        </ion-card-content>
+      </ion-card>
+    } @else if (store.barberWaitingQueue().length > 0) {
+      <ion-card class="pj-chair-card">
+        <ion-card-content>
+          <div class="pj-chair-top">
+            <span class="pj-state-muted">SILLA DISPONIBLE</span>
+            <span class="pj-time-muted">{{ store.barberWaitingQueue().length }} en lista</span>
+          </div>
+          <h2>Siguiente: {{ store.barberWaitingQueue()[0].clientName }}</h2>
+          <p>
+            {{ store.barberWaitingQueue()[0].serviceName }} ·
+            {{ store.barberWaitingQueue()[0].timeLabel }}
+          </p>
+          <ion-button
+            expand="block"
+            class="pj-gold-cta"
+            (click)="callClient(store.barberWaitingQueue()[0])"
+          >
+            LLAMAR SIGUIENTE →
+          </ion-button>
+        </ion-card-content>
+      </ion-card>
+    } @else {
+      <ion-card class="pj-chair-card">
+        <ion-card-content>
+          <span class="pj-state-muted">SILLA LIBRE</span>
+          <h2>Sin clientes en cola</h2>
+          <p>Cuando un cliente registrado agende contigo, su turno aparecerá aquí.</p>
+        </ion-card-content>
+      </ion-card>
+    }
+  }
+
+  <div class="pj-segment-wrap">
+    <ion-segment
+      [value]="activeTab()"
+      (ionChange)="onTabChange($event)"
+      class="pj-queue-segment"
+    >
+      <ion-segment-button value="waiting">
+        <ion-label>En espera ({{ store.barberWaitingQueue().length }})</ion-label>
+      </ion-segment-button>
+      <ion-segment-button value="completed">
+        <ion-label>Finalizados ({{ store.barberCompletedAppointments().length }})</ion-label>
+      </ion-segment-button>
+    </ion-segment>
+  </div>
+
+  @if (visibleQueue().length === 0) {
+    <div class="pj-empty-box">
+      @if (activeTab() === 'waiting') {
+        Todavía no hay turnos pendientes.
+      } @else {
+        Aún no has completado cortes hoy.
+      }
+    </div>
+  } @else {
+    <ion-list class="pj-list">
+      @for (apt of visibleQueue(); track apt.id) {
+        <ion-item-sliding
+          #slidingItem
+          class="pj-sliding-item"
+          (ionSwipe)="onItemSwipe($event, apt, slidingItem)"
+        >
+          <ion-item
+            lines="none"
+            appLongPress
+            (longPressTriggered)="openQueueActions(apt)"
+            [class.pj-pressing]="pressingId() === apt.id"
+          >
+            <div class="pj-queue-row">
+              <div class="pj-queue-info">
+                <div class="pj-queue-meta">
+                  <span class="pj-time-chip">{{ apt.dateLabel }} · {{ apt.timeLabel }}</span>
+                  <span class="pj-price-tag">RD$ {{ apt.priceDop }}</span>
+                </div>
+                <h3>{{ apt.clientName }}</h3>
+                <p>
+                  {{ apt.serviceName }} · {{ apt.durationMinutes }} min
+                  @if (apt.clientPhone) {
+                    · {{ apt.clientPhone }}
+                  }
+                </p>
+                @if (apt.notes) {
+                  <small class="pj-client-note">Nota: {{ apt.notes }}</small>
+                }
+              </div>
+
+              @if (activeTab() === 'waiting') {
+                <button
+                  type="button"
+                  class="pj-call-btn"
+                  (click)="callClient(apt); $event.stopPropagation()"
+                >
+                  <ion-icon name="call-outline"></ion-icon>
+                  <span>LLAMAR</span>
+                </button>
+              } @else {
+                <span class="pj-done-pill">LISTO ✓</span>
+              }
+            </div>
+          </ion-item>
+
+          @if (activeTab() === 'waiting') {
+            <ion-item-options side="end">
+              <ion-item-option
+                color="danger"
+                expandable="true"
+                (click)="removeAppointment(apt, slidingItem)"
+              >
+                <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+              </ion-item-option>
+            </ion-item-options>
+          }
+        </ion-item-sliding>
+      }
+    </ion-list>
+    <p class="pj-hint">
+      Toca <strong>LLAMAR</strong> para avisarle al cliente en vivo, desliza para eliminar o mantén presionado para más opciones.
+    </p>
+  }
+
+  <ion-fab vertical="bottom" horizontal="end" slot="fixed">
+    <ion-fab-button
+      routerLink="/pro/services"
+      aria-label="Administrar servicios del barbero"
+      class="pj-fab-gold"
+    >
+      <ion-icon name="cut-outline"></ion-icon>
+    </ion-fab-button>
+  </ion-fab>
+</ion-content>
