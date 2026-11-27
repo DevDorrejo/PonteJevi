@@ -1,0 +1,156 @@
+<ion-content class="ion-padding pj-content-pad">
+  <header class="pj-settings-header">
+    <span class="pj-brand-kicker">PONTE JEVI PRO</span>
+    <h1 class="pj-page-title">Perfil Pro</h1>
+    <p class="pj-page-subtitle">Edita tu perfil profesional visible para los clientes.</p>
+  </header>
+
+  <ion-card class="pj-card">
+    <ion-card-content>
+      <div class="pj-pro-row">
+        <div class="pj-pro-avatar">{{ store.activeBarberProfile().initials }}</div>
+        <div>
+          <h2>{{ store.activeBarberProfile().name }}</h2>
+          <p>{{ store.activeBarberProfile().shopName }} · {{ store.activeBarberProfile().district }}</p>
+          <span class="pj-hours-pill">{{ store.activeBarberProfile().workingHours }}</span>
+        </div>
+      </div>
+
+      <div class="pj-form-stack">
+        <div class="pj-field-group">
+          <label class="pj-field-label" for="barber-name">Tu nombre completo</label>
+          <ion-item lines="none" class="pj-input-box">
+            <ion-input
+              id="barber-name"
+              type="text"
+              [value]="editName"
+              (ionInput)="editName = '' + ($any($event).detail.value ?? '')"
+            ></ion-input>
+          </ion-item>
+        </div>
+
+        <div class="pj-field-group">
+          <label class="pj-field-label" for="barber-email">Correo electrónico</label>
+          <ion-item lines="none" class="pj-input-box">
+            <ion-input
+              id="barber-email"
+              type="email"
+              [value]="editEmail"
+              (ionInput)="editEmail = '' + ($any($event).detail.value ?? '')"
+            ></ion-input>
+          </ion-item>
+        </div>
+
+        <div class="pj-field-group">
+          <label class="pj-field-label" for="barber-shop">Nombre de la barbería o estudio</label>
+          <ion-item lines="none" class="pj-input-box">
+            <ion-input
+              id="barber-shop"
+              type="text"
+              [value]="editShopName"
+              (ionInput)="editShopName = '' + ($any($event).detail.value ?? '')"
+            ></ion-input>
+          </ion-item>
+        </div>
+
+        <div class="pj-field-group">
+          <span class="pj-field-label">Modalidad de trabajo</span>
+          <ion-segment [value]="editKind" (ionChange)="onKindChange($event)" class="pj-kind-segment">
+            <ion-segment-button value="barbershop">
+              <ion-label>Barbería</ion-label>
+            </ion-segment-button>
+            <ion-segment-button value="independent">
+              <ion-label>Independiente</ion-label>
+            </ion-segment-button>
+          </ion-segment>
+        </div>
+
+        <div class="pj-two-col">
+          <div class="pj-field-group">
+            <label class="pj-field-label" for="barber-district">Sector o ciudad</label>
+            <ion-item lines="none" class="pj-input-box">
+              <ion-input
+                id="barber-district"
+                type="text"
+                [value]="editDistrict"
+                (ionInput)="editDistrict = '' + ($any($event).detail.value ?? '')"
+              ></ion-input>
+            </ion-item>
+          </div>
+
+          <div class="pj-field-group">
+            <label class="pj-field-label" for="barber-chair">Silla o estación</label>
+            <ion-item lines="none" class="pj-input-box">
+              <ion-input
+                id="barber-chair"
+                type="text"
+                [value]="editChairLabel"
+                (ionInput)="editChairLabel = '' + ($any($event).detail.value ?? '')"
+              ></ion-input>
+            </ion-item>
+          </div>
+        </div>
+
+        <div class="pj-field-group">
+          <label class="pj-field-label" for="barber-spec">Especialidad</label>
+          <ion-item lines="none" class="pj-input-box">
+            <ion-input
+              id="barber-spec"
+              type="text"
+              [value]="editSpecialty"
+              (ionInput)="editSpecialty = '' + ($any($event).detail.value ?? '')"
+            ></ion-input>
+          </ion-item>
+        </div>
+
+        <div class="pj-field-group">
+          <label class="pj-field-label" for="barber-hours">Horario laboral</label>
+          <ion-item lines="none" class="pj-input-box">
+            <ion-input
+              id="barber-hours"
+              type="text"
+              [value]="editWorkingHours"
+              (ionInput)="editWorkingHours = '' + ($any($event).detail.value ?? '')"
+            ></ion-input>
+          </ion-item>
+        </div>
+
+        <ion-button expand="block" class="pj-gold-cta" (click)="saveBarberProfile()">
+          <ion-icon slot="start" name="checkmark-outline"></ion-icon>
+          GUARDAR PERFIL DE BARBERO
+        </ion-button>
+      </div>
+    </ion-card-content>
+  </ion-card>
+
+  <ion-card class="pj-card">
+    <ion-card-content class="pj-actions-stack">
+      <h3 class="pj-card-title">Cambiar a cliente registrado</h3>
+      <p class="pj-card-desc">
+        Cambia directo a cualquiera de los clientes existentes en la app para probar sus turnos.
+      </p>
+
+      @for (client of store.existingClients(); track client.id) {
+        <ion-button expand="block" class="pj-dark-cta" (click)="switchToClient(client)">
+          <ion-icon slot="start" name="swap-horizontal-outline"></ion-icon>
+          VISTA CLIENTE · {{ client.name }}
+        </ion-button>
+      }
+
+      <ion-button expand="block" class="pj-dark-cta" (click)="openSideMenu()">
+        <ion-icon slot="start" name="menu-outline"></ion-icon>
+        Abrir menú lateral
+      </ion-button>
+
+      <ion-button expand="block" class="pj-dark-cta" (click)="resetSimulation()">
+        <ion-icon slot="start" name="refresh-outline"></ion-icon>
+        Vaciar turnos
+      </ion-button>
+
+      <ion-button expand="block" fill="outline" color="danger" class="pj-logout-btn" (click)="logout()">
+        <ion-icon slot="start" name="log-out-outline"></ion-icon>
+        Cerrar sesión
+      </ion-button>
+    </ion-card-content>
+  </ion-card>
+</ion-content>
