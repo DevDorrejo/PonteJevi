@@ -1,0 +1,155 @@
+<ion-content class="ion-padding pj-content-pad">
+  <ion-refresher slot="fixed" (ionRefresh)="handleRefresh($event)">
+    <ion-refresher-content pullingText="Desliza para actualizar perfil"></ion-refresher-content>
+  </ion-refresher>
+
+  <header class="pj-profile-header">
+    <span class="pj-brand-kicker">PONTE JEVI RD</span>
+    <h1 class="pj-page-title">Mi perfil</h1>
+    <p class="pj-page-subtitle">Actualiza tus datos o cambia a la vista de un barbero registrado.</p>
+  </header>
+
+  @if (store.currentUser(); as user) {
+    <ion-card class="pj-card">
+      <ion-card-content>
+        <div class="pj-user-row">
+          <div class="pj-user-avatar">{{ user.avatarInitials }}</div>
+          <div>
+            <h2>{{ user.name }}</h2>
+            <p>{{ user.email }}</p>
+            <span class="pj-provider-pill">
+              {{
+                user.provider === 'google'
+                  ? 'Google / Gmail'
+                  : user.provider === 'demo'
+                    ? 'Cuenta de prueba'
+                    : 'Cuenta registrada'
+              }}
+            </span>
+          </div>
+        </div>
+
+        <div class="pj-stats-row">
+          <div class="pj-stat-box">
+            <strong>{{ store.clientUpcoming().length }}</strong>
+            <span>Turnos activos</span>
+          </div>
+          <div class="pj-stat-box">
+            <strong>{{ store.clientHistory().length }}</strong>
+            <span>Completados</span>
+          </div>
+        </div>
+      </ion-card-content>
+    </ion-card>
+  }
+
+  <ion-card class="pj-card">
+    <ion-card-content>
+      <h3 class="pj-card-title">Mis datos personales</h3>
+      <p class="pj-card-desc">
+        Los cambios que guardes aquí se reflejarán automáticamente en tus nuevas citas.
+      </p>
+
+      <div class="pj-form-stack">
+        <div class="pj-field-group">
+          <label class="pj-field-label" for="client-name">Nombre completo</label>
+          <ion-item lines="none" class="pj-input-box">
+            <ion-input
+              id="client-name"
+              type="text"
+              [value]="editName"
+              (ionInput)="editName = '' + ($any($event).detail.value ?? '')"
+            ></ion-input>
+          </ion-item>
+        </div>
+
+        <div class="pj-field-group">
+          <label class="pj-field-label" for="client-email">Correo electrónico</label>
+          <ion-item lines="none" class="pj-input-box">
+            <ion-input
+              id="client-email"
+              type="email"
+              [value]="editEmail"
+              (ionInput)="editEmail = '' + ($any($event).detail.value ?? '')"
+            ></ion-input>
+          </ion-item>
+        </div>
+
+        <div class="pj-field-group">
+          <label class="pj-field-label" for="client-phone">Teléfono o WhatsApp</label>
+          <ion-item lines="none" class="pj-input-box">
+            <ion-input
+              id="client-phone"
+              type="tel"
+              [value]="editPhone"
+              (ionInput)="editPhone = '' + ($any($event).detail.value ?? '')"
+              placeholder="809-555-0142"
+            ></ion-input>
+          </ion-item>
+          <small class="pj-field-help">Visible para que el barbero pueda contactarte si es necesario.</small>
+        </div>
+
+        <div class="pj-field-group">
+          <label class="pj-field-label" for="client-note">Estilo o nota habitual</label>
+          <ion-item lines="none" class="pj-input-box">
+            <ion-input
+              id="client-note"
+              type="text"
+              [value]="editPreferredNote"
+              (ionInput)="editPreferredNote = '' + ($any($event).detail.value ?? '')"
+              placeholder="Ej. Mid fade limpio y barba perfilada"
+            ></ion-input>
+          </ion-item>
+          <small class="pj-field-help">Se carga automáticamente como sugerencia cuando agendas.</small>
+        </div>
+
+        <ion-button expand="block" class="pj-gold-cta" (click)="saveClientData()">
+          <ion-icon slot="start" name="checkmark-outline"></ion-icon>
+          GUARDAR MIS DATOS
+        </ion-button>
+      </div>
+    </ion-card-content>
+  </ion-card>
+
+  <ion-card class="pj-card">
+    <ion-card-content>
+      <h3 class="pj-card-title">Cambiar a barbero registrado</h3>
+      <p class="pj-card-desc">
+        Entra directo al panel de cualquiera de los barberos existentes en el sistema.
+      </p>
+
+      <ion-list lines="none" class="pj-list">
+        @for (barberAcc of store.existingBarbers(); track barberAcc.id) {
+          <ion-item button detail="true" class="pj-action-item" (click)="switchToBarber(barberAcc)">
+            <ion-icon slot="start" name="swap-horizontal-outline"></ion-icon>
+            <ion-label>
+              <h3>Vista Barbero · {{ barberAcc.name }}</h3>
+              <p>{{ barberAcc.email }}</p>
+            </ion-label>
+          </ion-item>
+        }
+
+        <ion-item button detail="true" class="pj-action-item" (click)="openSideMenu()">
+          <ion-icon slot="start" name="menu-outline"></ion-icon>
+          <ion-label>
+            <h3>Abrir menú lateral</h3>
+            <p>También puedes deslizar desde el borde izquierdo</p>
+          </ion-label>
+        </ion-item>
+
+        <ion-item button detail="true" class="pj-action-item" (click)="resetBlankClient()">
+          <ion-icon slot="start" name="refresh-outline"></ion-icon>
+          <ion-label>
+            <h3>Vaciar turnos</h3>
+            <p>Deja las citas en cero otra vez</p>
+          </ion-label>
+        </ion-item>
+      </ion-list>
+
+      <ion-button expand="block" fill="outline" color="danger" class="pj-logout-btn" (click)="logout()">
+        <ion-icon slot="start" name="log-out-outline"></ion-icon>
+        Cerrar sesión
+      </ion-button>
+    </ion-card-content>
+  </ion-card>
+</ion-content>
