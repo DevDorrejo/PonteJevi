@@ -1,0 +1,268 @@
+<ion-content class="ion-padding pj-content-pad">
+  <ion-refresher slot="fixed" (ionRefresh)="handleRefresh($event)">
+    <ion-refresher-content
+      pullingText="Desliza para actualizar horarios"
+      refreshingSpinner="crescent"
+    ></ion-refresher-content>
+  </ion-refresher>
+
+  <header class="pj-book-header">
+    <span class="pj-brand-kicker">PONTE JEVI RD</span>
+    <h1 class="pj-page-title">Agendar cita</h1>
+    <p class="pj-page-subtitle">
+      Reservando como <strong>{{ store.currentUser()?.name }}</strong>
+      @if (store.currentUser()?.phone) {
+        · {{ store.currentUser()?.phone }}
+      }
+    </p>
+  </header>
+
+  <div class="pj-search-box">
+    <ion-icon name="search-outline" class="pj-search-icon"></ion-icon>
+    <input
+      type="search"
+      class="pj-search-input"
+      [value]="searchTerm()"
+      (input)="onSearchChange($any($event.target).value)"
+      placeholder="Buscar barbero, sector o servicio..."
+      aria-label="Buscar barbero o servicio"
+    />
+  </div>
+
+  <div class="pj-filter-row">
+    <ion-chip [class.pj-chip-active]="kindFilter() === 'all'" (click)="setKindFilter('all')">
+      <ion-label>Todos ({{ store.barbers().length }})</ion-label>
+    </ion-chip>
+    <ion-chip
+      [class.pj-chip-active]="kindFilter() === 'barbershop'"
+      (click)="setKindFilter('barbershop')"
+    >
+      <ion-label>Barberías</ion-label>
+    </ion-chip>
+    <ion-chip
+      [class.pj-chip-active]="kindFilter() === 'independent'"
+      (click)="setKindFilter('independent')"
+    >
+      <ion-label>Independientes</ion-label>
+    </ion-chip>
+  </div>
+
+  <section class="pj-step-section">
+    <h2 class="pj-step-heading">1. Barberos disponibles</h2>
+    @if (filteredBarbers().length === 0) {
+      <p class="pj-empty-sub">No hay barberos registrados que coincidan con ese filtro.</p>
+    } @else {
+      @for (barber of filteredBarbers(); track barber.id) {
+        <ion-card
+          class="pj-barber-card"
+          [class.pj-selected-card]="selectedBarber()?.id === barber.id"
+          (click)="selectBarber(barber.id)"
+        >
+          <ion-card-content>
+            <div class="pj-barber-row">
+              <div class="pj-avatar">{{ barber.initials }}</div>
+              <div class="pj-barber-info">
+                <div class="pj-barber-title-line">
+                  <h3>{{ barber.name }}</h3>
+                  <span class="pj-rating">
+                    <ion-icon name="star"></ion-icon>
+                    {{ barber.rating }}
+                  </span>
+                </div>
+                <p class="pj-shop-line">{{ barber.shopName }} · {{ barber.district }}</p>
+                <p class="pj-spec-line">{{ barber.specialty }}</p>
+              </div>
+            </div>
+            <div class="pj-barber-meta">
+              <span>{{ barber.chairLabel }}</span>
+              <span>{{ barber.services.length }} servicios</span>
+            </div>
+          </ion-card-content>
+        </ion-card>
+      }
+    }
+  </section>
+
+  @if (selectedBarber(); as barber) {
+    <section class="pj-step-section">
+      <h2 class="pj-step-heading">2. Servicios de {{ barber.name }}</h2>
+      @if (activeServices().length === 0) {
+        <p class="pj-empty-sub">Este barbero todavía no ha activado servicios en su catálogo.</p>
+      } @else {
+        <ion-list lines="none" class="pj-list">
+          @for (srv of activeServices(); track srv.id) {
+            <ion-item
+              button
+              detail="false"
+              class="pj-service-item"
+              [class.pj-service-active]="selectedService()?.id === srv.id"
+              (click)="selectService(srv.id)"
+            >
+              <ion-label>
+                <span class="pj-service-cat">{{ srv.category }}</span>
+                <h3>{{ srv.name }}</h3>
+                <p>{{ srv.durationMinutes }} min</p>
+              </ion-label>
+              <span slot="end" class="pj-price-tag">RD$ {{ srv.priceDop }}</span>
+            </ion-item>
+          }
+        </ion-list>
+      }
+    </section>
+
+    <section class="pj-step-section">
+      <h2 class="pj-step-heading">3. Día, hora y nota para el barbero</h2>
+
+      <div class="pj-filter-row">
+        @for (day of store.daySlots; track day.id) {
+          <ion-chip
+            [class.pj-chip-active]="activeDaySlot().id === day.id"
+            (click)="selectDay(day.id)"
+          >
+            <ion-label>{{ day.label }}</ion-label>
+          </ion-chip>
+        }
+      </div>
+
+      <div class="pj-slots-grid">
+        @for (slot of activeDaySlot().timeSlots; track slot) {
+          <button
+            type="button"
+            class="pj-slot-btn"
+            [class.pj-slot-active]="selectedTime() === slot"
+            (click)="selectTime(slot)"
+          >
+            {{ slot }}
+          </button>
+        }
+      </div>
+
+      <ion-item lines="none" class="pj-notes-item">
+        <ion-input
+          type="text"
+          [(ngModel)]="bookingNotes"
+          placeholder="Nota opcional (ej. degradado medio o barba corta)"
+        ></ion-input>
+      </ion-item>
+    </section>
+
+    <section class="pj-step-section">
+      <h2 class="pj-step-heading">4. Referencia visual para el barbero</h2>
+      <ion-card class="pj-card pj-ref-card">
+        <ion-card-content>
+          <div class="pj-ref-top">
+            <img
+              [src]="referenceImage()"
+              alt="Referencia de corte seleccionada"
+              class="pj-ref-thumb"
+              (click)="openGuideZoom()"
+            />
+            <div class="pj-ref-copy">
+              <strong>{{ referenceLabel() }}</strong>
+              <p>Toca la vista previa para acercar detalles con Pinch/Zoom o sube tu foto.</p>
+            </div>
+          </div>
+
+          <div class="pj-ref-actions">
+            <button type="button" class="pj-mini-btn" (click)="openGuideZoom()">
+              <ion-icon name="expand-outline"></ion-icon>
+              <span>Abrir con Pinch/Zoom</span>
+            </button>
+
+            <label class="pj-mini-btn pj-upload-label">
+              <ion-icon name="image-outline"></ion-icon>
+              <span>Subir foto</span>
+              <input
+                type="file"
+                accept="image/*"
+                class="pj-hidden-input"
+                (change)="onReferenceFilePicked($event)"
+              />
+            </label>
+          </div>
+
+          @if (referenceImage() !== 'assets/brand/guia-degradado.svg') {
+            <button type="button" class="pj-reset-guide-link" (click)="useDefaultGuide()">
+              Volver a guía técnica base
+            </button>
+          }
+        </ion-card-content>
+      </ion-card>
+    </section>
+
+    @if (selectedService(); as srv) {
+      <ion-card class="pj-summary-card">
+        <ion-card-content>
+          <div class="pj-summary-row">
+            <div>
+              <small>RESUMEN DE TU CITA</small>
+              <h3>{{ srv.name }}</h3>
+              <p>
+                {{ store.currentUser()?.name }} · {{ barber.name }} ·
+                {{ activeDaySlot().label }} {{ selectedTime() }}
+              </p>
+            </div>
+            <span class="pj-price-tag">RD$ {{ srv.priceDop }}</span>
+          </div>
+
+          <ion-button expand="block" class="pj-gold-cta" (click)="confirmBooking()">
+            CONFIRMAR CITA →
+          </ion-button>
+        </ion-card-content>
+      </ion-card>
+    }
+  }
+
+  <ion-fab vertical="bottom" horizontal="end" slot="fixed">
+    <ion-fab-button
+      (click)="openGuideZoom()"
+      aria-label="Abrir guía de degradado con zoom"
+      class="pj-fab-gold"
+    >
+      <ion-icon name="expand-outline"></ion-icon>
+    </ion-fab-button>
+  </ion-fab>
+
+  <ion-modal [isOpen]="isGuideModalOpen()" (didDismiss)="closeGuideModal()">
+    <ng-template>
+      <ion-header>
+        <ion-toolbar class="pj-modal-toolbar">
+          <ion-title>Referencia con Pinch/Zoom</ion-title>
+          <ion-button slot="end" fill="clear" class="pj-modal-close-btn" (click)="closeGuideModal()">
+            <ion-icon name="close-outline"></ion-icon>
+          </ion-button>
+        </ion-toolbar>
+      </ion-header>
+      <ion-content class="ion-padding pj-modal-content">
+        <div class="pj-zoom-frame">
+          <img
+            [src]="referenceImage()"
+            alt="Guía de corte ampliable"
+            class="pj-zoom-img"
+            appPinchZoom
+            #guideZoom="appPinchZoom"
+            (zoomChange)="currentZoom.set($event)"
+          />
+        </div>
+
+        <div class="pj-zoom-controls">
+          <span class="pj-zoom-badge">Escala: {{ currentZoom() }}x</span>
+          <div class="pj-zoom-btns">
+            <ion-button size="small" fill="outline" class="pj-zoom-pill-btn" (click)="guideZoom.setScale(1)">
+              1x
+            </ion-button>
+            <ion-button size="small" fill="outline" class="pj-zoom-pill-btn" (click)="guideZoom.setScale(2.5)">
+              2.5x
+            </ion-button>
+            <ion-button size="small" fill="outline" color="warning" (click)="guideZoom.resetZoom()">
+              Reset
+            </ion-button>
+          </div>
+        </div>
+        <p class="pj-zoom-tip">
+          Pellizca la imagen con dos dedos o da doble toque para acercar las alturas del fade.
+        </p>
+      </ion-content>
+    </ng-template>
+  </ion-modal>
+</ion-content>
