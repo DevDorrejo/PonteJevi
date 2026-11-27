@@ -1,0 +1,248 @@
+<ion-content class="ion-padding pj-content-pad">
+  <ion-refresher slot="fixed" (ionRefresh)="handleRefresh($event)">
+    <ion-refresher-content
+      pullingText="Desliza para actualizar estado"
+      refreshingSpinner="crescent"
+    ></ion-refresher-content>
+  </ion-refresher>
+
+  <header class="pj-home-header">
+    <div>
+      <span class="pj-brand-kicker">PONTE JEVI RD</span>
+      <h1 class="pj-page-title">Mi turno</h1>
+      <p class="pj-page-subtitle">
+        Hola, {{ store.currentUser()?.name ?? 'Cliente' }} · Desliza abajo para sincronizar
+      </p>
+    </div>
+
+    <button type="button" class="pj-role-pill-btn" (click)="switchQuickToBarber()">
+      <ion-icon name="swap-horizontal-outline"></ion-icon>
+      <span>Barbero</span>
+    </button>
+  </header>
+
+  @if (store.clientFocusAppointment(); as focus) {
+    @if (focus.status === 'called') {
+      <ion-card class="pj-status-card pj-status-called">
+        <ion-card-content>
+          <div class="pj-status-top">
+            <span class="pj-called-pill">
+              <ion-icon name="notifications-outline"></ion-icon>
+              LLAMADO A SILLA
+            </span>
+            <span class="pj-chair-tag">{{ focus.chairCode }}</span>
+          </div>
+
+          <h2 class="pj-called-title">¡{{ focus.barberName }} te está llamando!</h2>
+          <p class="pj-called-desc">
+            Turno de {{ focus.clientName }} · {{ focus.serviceName }} · RD$ {{ focus.priceDop }}
+          </p>
+
+          <div class="pj-steps-row" aria-label="Progreso del turno">
+            <span class="pj-step pj-step-done">Reservada ✓</span>
+            <span class="pj-step-line pj-step-line-active"></span>
+            <span class="pj-step pj-step-current">¡Llamando!</span>
+            <span class="pj-step-line"></span>
+            <span class="pj-step">En silla</span>
+          </div>
+
+          <ion-button expand="block" class="pj-gold-cta" (click)="confirmArrival(focus)">
+            YA ESTOY AQUÍ · PASAR A SILLA →
+          </ion-button>
+        </ion-card-content>
+      </ion-card>
+    } @else if (focus.status === 'in_service') {
+      <ion-card class="pj-status-card pj-status-service">
+        <ion-card-content>
+          <div class="pj-status-top">
+            <span class="pj-service-pill">
+              <ion-icon name="cut-outline"></ion-icon>
+              EN ATENCIÓN
+            </span>
+            <span class="pj-chair-tag">{{ focus.chairCode }}</span>
+          </div>
+          <h2 class="pj-focus-title">{{ focus.serviceName }}</h2>
+          <p class="pj-called-desc">
+            En silla con {{ focus.barberName }} · {{ focus.durationMinutes }} min
+          </p>
+          <div class="pj-steps-row">
+            <span class="pj-step pj-step-done">Reservada ✓</span>
+            <span class="pj-step-line pj-step-line-active"></span>
+            <span class="pj-step pj-step-done">Llamado ✓</span>
+            <span class="pj-step-line pj-step-line-active"></span>
+            <span class="pj-step pj-step-current">En silla</span>
+          </div>
+        </ion-card-content>
+      </ion-card>
+    } @else {
+      <ion-card class="pj-status-card pj-status-waiting">
+        <ion-card-content>
+          <div class="pj-status-top">
+            <span class="pj-wait-pill">TURNO CONFIRMADO</span>
+            <span class="pj-chair-tag">{{ focus.dateLabel }} · {{ focus.timeLabel }}</span>
+          </div>
+          <h2 class="pj-focus-title">{{ focus.serviceName }}</h2>
+          <p class="pj-called-desc">
+            {{ focus.clientName }} · {{ focus.barberName }} ({{ focus.shopName }})
+          </p>
+          <div class="pj-steps-row">
+            <span class="pj-step pj-step-done">Reservada ✓</span>
+            <span class="pj-step-line pj-step-line-active"></span>
+            <span class="pj-step pj-step-current">En espera</span>
+            <span class="pj-step-line"></span>
+            <span class="pj-step">En silla</span>
+          </div>
+
+          <div class="pj-sim-actions">
+            <ion-button expand="block" class="pj-dark-cta" (click)="simulateCall(focus)">
+              <ion-icon slot="start" name="flash-outline"></ion-icon>
+              SIMULAR LLAMADO DEL BARBERO
+            </ion-button>
+          </div>
+        </ion-card-content>
+      </ion-card>
+    }
+  } @else {
+    <ion-card class="pj-status-card pj-empty-hero">
+      <ion-card-content>
+        <div class="pj-empty-icon">
+          <ion-icon name="cut-outline"></ion-icon>
+        </div>
+        <h2>Aún no tienes citas reservadas</h2>
+        <p>
+          Agenda tu primera cita con un barbero registrado para ver su avance en vivo aquí.
+        </p>
+        <ion-button expand="block" routerLink="/client/book" class="pj-gold-cta">
+          AGENDAR MI PRIMER TURNO →
+        </ion-button>
+      </ion-card-content>
+    </ion-card>
+  }
+
+  <div class="pj-section-bar">
+    <ion-segment
+      [value]="activeTab()"
+      (ionChange)="onTabChange($event)"
+      class="pj-tabs-segment"
+    >
+      <ion-segment-button value="upcoming">
+        <ion-label>Próximas ({{ store.clientUpcoming().length }})</ion-label>
+      </ion-segment-button>
+      <ion-segment-button value="history">
+        <ion-label>Historial ({{ store.clientHistory().length }})</ion-label>
+      </ion-segment-button>
+    </ion-segment>
+  </div>
+
+  @if (visibleAppointments().length === 0) {
+    <div class="pj-compact-empty">
+      @if (activeTab() === 'upcoming') {
+        No tienes turnos activos. Toca el botón <strong>+</strong> o entra en <strong>Agendar</strong>.
+      } @else {
+        Aquí aparecerán tus cortes finalizados cuando el barbero termine la atención.
+      }
+    </div>
+  } @else {
+    <ion-list class="pj-list">
+      @for (apt of visibleAppointments(); track apt.id) {
+        <ion-item-sliding
+          #slidingItem
+          class="pj-sliding-item"
+          (ionSwipe)="onItemSwipe($event, apt, slidingItem)"
+        >
+          <ion-item
+            lines="none"
+            appLongPress
+            (longPressTriggered)="openAppointmentActions(apt)"
+            [class.pj-pressing]="pressingId() === apt.id"
+          >
+            <div class="pj-apt-row">
+              <div class="pj-apt-main">
+                <div class="pj-apt-head">
+                  <span
+                    class="pj-mini-badge"
+                    [class.pj-badge-called]="apt.status === 'called'"
+                    [class.pj-badge-service]="apt.status === 'in_service'"
+                    [class.pj-badge-done]="apt.status === 'completed'"
+                  >
+                    {{ statusLabel(apt.status) }}
+                  </span>
+                  <span class="pj-apt-time">{{ apt.dateLabel }} · {{ apt.timeLabel }}</span>
+                </div>
+                <h3>{{ apt.serviceName }}</h3>
+                <p>{{ apt.clientName }} · {{ apt.barberName }}</p>
+              </div>
+              <div class="pj-apt-side">
+                <span class="pj-price-tag">RD$ {{ apt.priceDop }}</span>
+                <small>{{ apt.durationMinutes }} min</small>
+              </div>
+            </div>
+          </ion-item>
+
+          @if (apt.status !== 'completed') {
+            <ion-item-options side="end">
+              <ion-item-option
+                color="danger"
+                expandable="true"
+                (click)="cancelWithUndo(apt, slidingItem)"
+              >
+                <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+              </ion-item-option>
+            </ion-item-options>
+          }
+        </ion-item-sliding>
+      }
+    </ion-list>
+    <p class="pj-gesture-hint">
+      Gestos: desliza a la izquierda para eliminar · mantén presionado ~0.6s para abrir opciones y zoom de referencia.
+    </p>
+  }
+
+  <ion-fab vertical="bottom" horizontal="end" slot="fixed">
+    <ion-fab-button routerLink="/client/book" aria-label="Agendar nuevo turno" class="pj-fab-gold">
+      <ion-icon name="add-outline"></ion-icon>
+    </ion-fab-button>
+  </ion-fab>
+
+  <ion-modal [isOpen]="isZoomModalOpen()" (didDismiss)="closeZoomModal()">
+    <ng-template>
+      <ion-header>
+        <ion-toolbar class="pj-modal-toolbar">
+          <ion-title>{{ previewTitle() }}</ion-title>
+          <ion-button slot="end" fill="clear" class="pj-modal-close-btn" (click)="closeZoomModal()">
+            <ion-icon name="close-outline"></ion-icon>
+          </ion-button>
+        </ion-toolbar>
+      </ion-header>
+      <ion-content class="ion-padding pj-modal-content">
+        <div class="pj-zoom-frame">
+          <img
+            [src]="previewImageSrc()"
+            alt="Guía de referencia del corte"
+            class="pj-zoom-img"
+            appPinchZoom
+            #zoomRef="appPinchZoom"
+            (zoomChange)="currentZoom.set($event)"
+          />
+        </div>
+        <div class="pj-zoom-controls">
+          <span class="pj-zoom-badge">Zoom: {{ currentZoom() }}x</span>
+          <div class="pj-zoom-btns">
+            <ion-button size="small" fill="outline" class="pj-zoom-pill-btn" (click)="zoomRef.setScale(1)">
+              1x
+            </ion-button>
+            <ion-button size="small" fill="outline" class="pj-zoom-pill-btn" (click)="zoomRef.setScale(2.2)">
+              2.2x
+            </ion-button>
+            <ion-button size="small" fill="outline" color="warning" (click)="zoomRef.resetZoom()">
+              Reset
+            </ion-button>
+          </div>
+        </div>
+        <p class="pj-zoom-tip">
+          Usa pellizco con dos dedos o doble toque sobre la guía para acercar los detalles del degradado.
+        </p>
+      </ion-content>
+    </ng-template>
+  </ion-modal>
+</ion-content>
