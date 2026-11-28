@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
   ActionSheetController,
+  AlertController,
   IonButton,
   IonCard,
   IonCardContent,
@@ -57,6 +58,7 @@ export class ProQueuePage {
   private router = inject(Router);
   private toastCtrl = inject(ToastController);
   private actionSheetCtrl = inject(ActionSheetController);
+  private alertCtrl = inject(AlertController);
 
   activeTab = signal<'waiting' | 'completed'>('waiting');
   pressingId = signal<string | null>(null);
@@ -128,9 +130,73 @@ export class ProQueuePage {
 
   onItemSwipe(event: Event, appointment: AppointmentItem, sliding: IonItemSliding): void {
     const detail = (event as CustomEvent<{ side?: string }>).detail;
-    if (detail?.side === 'end' && appointment.status !== 'completed') {
+    if (appointment.status === 'completed') {
+      void sliding.close();
+      return;
+    }
+    if (detail?.side === 'start') {
+      void this.openEditAppointment(appointment, sliding);
+    } else if (detail?.side === 'end') {
       void this.removeAppointment(appointment, sliding);
     }
+  }
+
+  async openEditAppointment(
+    appointment: AppointmentItem,
+    sliding?: IonItemSliding
+  ): Promise<void> {
+    await sliding?.close();
+    const alert = await this.alertCtrl.create({
+      header: 'Editar turno',
+      subHeader: `${appointment.clientName} · ${appointment.serviceName}`,
+      inputs: [
+        {
+          name: 'dateLabel',
+          type: 'text',
+          value: appointment.dateLabel,
+          placeholder: 'Día (ej. Hoy, Mañana)',
+        },
+        {
+          name: 'timeLabel',
+          type: 'text',
+          value: appointment.timeLabel,
+          placeholder: 'Hora (ej. 5:30 PM)',
+        },
+        {
+          name: 'notes',
+          type: 'text',
+          value: appointment.notes ?? '',
+          placeholder: 'Nota del turno (opcional)',
+        },
+      ],
+      buttons: [
+        {
+          text: 'Cancelar',
+          role: 'cancel',
+        },
+        {
+          text: 'Guardar cambios',
+          handler: async (data: { dateLabel?: string; timeLabel?: string; notes?: string }) => {
+            const ok = this.store.updateAppointment(appointment.id, {
+              dateLabel: data?.dateLabel ?? '',
+              timeLabel: data?.timeLabel ?? '',
+              notes: data?.notes ?? '',
+            });
+            const toast = await this.toastCtrl.create({
+              message: ok
+                ? `Turno actualizado: ${appointment.clientName}`
+                : 'Completa el día y la hora para guardar.',
+              duration: 1800,
+              position: 'bottom',
+              color: ok ? 'success' : 'warning',
+            });
+            await toast.present();
+            return ok;
+          },
+        },
+      ],
+    });
+    await alert.present();
   }
 
   async removeAppointment(
@@ -191,13 +257,19 @@ export class ProQueuePage {
     if (appointment.status !== 'completed') {
       buttons.push(
         {
+          text: 'Editar turno',
+          handler: () => {
+            void this.openEditAppointment(appointment);
+          },
+        },
+        {
           text: 'Finalizar corte',
           handler: () => {
             void this.finishService(appointment);
           },
         },
         {
-          text: 'Eliminar turno',
+          text: 'Borrar turno',
           role: 'destructive',
           handler: () => {
             void this.removeAppointment(appointment);

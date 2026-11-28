@@ -671,6 +671,43 @@ export class BarbershopStoreService {
     return created;
   }
 
+  // Permite editar fecha, hora y nota de un turno pendiente desde el swipe o menú rápido
+  updateAppointment(
+    appointmentId: string,
+    input: {
+      dateLabel: string;
+      timeLabel: string;
+      notes?: string;
+    }
+  ): boolean {
+    const trimmedDate = input.dateLabel.trim();
+    const trimmedTime = input.timeLabel.trim();
+    if (!trimmedDate || !trimmedTime) {
+      return false;
+    }
+
+    const exists = this.appointments().some((apt) => apt.id === appointmentId);
+    if (!exists) {
+      return false;
+    }
+
+    const trimmedNotes = input.notes?.trim() ?? '';
+    this.updateState((prev) => ({
+      ...prev,
+      appointments: prev.appointments.map((apt) =>
+        apt.id === appointmentId
+          ? {
+              ...apt,
+              dateLabel: trimmedDate,
+              timeLabel: trimmedTime,
+              notes: trimmedNotes || undefined,
+            }
+          : apt
+      ),
+    }));
+    return true;
+  }
+
   cancelAppointment(appointmentId: string): AppointmentItem | null {
     const target = this.appointments().find((apt) => apt.id === appointmentId) ?? null;
     if (!target) {

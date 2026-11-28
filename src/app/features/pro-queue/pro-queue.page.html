@@ -37,7 +37,12 @@
   </section>
 
   @if (store.barberInServiceAppointment(); as active) {
-    <ion-card class="pj-chair-card pj-chair-busy">
+    <ion-card
+      class="pj-chair-card pj-chair-busy"
+      appLongPress
+      (longPressTriggered)="openQueueActions(active)"
+      [class.pj-pressing]="pressingId() === active.id"
+    >
       <ion-card-content>
         <div class="pj-chair-top">
           <span class="pj-state-green">EN SILLA AHORA</span>
@@ -52,7 +57,12 @@
     </ion-card>
   } @else {
     @if (store.barberCalledAppointment(); as called) {
-      <ion-card class="pj-chair-card pj-chair-calling">
+      <ion-card
+        class="pj-chair-card pj-chair-calling"
+        appLongPress
+        (longPressTriggered)="openQueueActions(called)"
+        [class.pj-pressing]="pressingId() === called.id"
+      >
         <ion-card-content>
           <div class="pj-chair-top">
             <span class="pj-state-gold">LLAMANDO A SILLA</span>
@@ -133,6 +143,19 @@
           class="pj-sliding-item"
           (ionSwipe)="onItemSwipe($event, apt, slidingItem)"
         >
+          @if (activeTab() === 'waiting') {
+            <ion-item-options side="start">
+              <ion-item-option
+                color="primary"
+                expandable="true"
+                (click)="openEditAppointment(apt, slidingItem)"
+              >
+                <ion-icon slot="top" name="create-outline"></ion-icon>
+                Editar
+              </ion-item-option>
+            </ion-item-options>
+          }
+
           <ion-item
             lines="none"
             appLongPress
@@ -179,7 +202,8 @@
                 expandable="true"
                 (click)="removeAppointment(apt, slidingItem)"
               >
-                <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+                <ion-icon slot="top" name="trash-outline"></ion-icon>
+                Borrar
               </ion-item-option>
             </ion-item-options>
           }
@@ -187,7 +211,7 @@
       }
     </ion-list>
     <p class="pj-hint">
-      Toca <strong>LLAMAR</strong> para avisarle al cliente en vivo, desliza para eliminar o mantén presionado para más opciones.
+      Desliza a la derecha para editar, a la izquierda para borrar o mantén presionado para abrir opciones al momento.
     </p>
   }
 

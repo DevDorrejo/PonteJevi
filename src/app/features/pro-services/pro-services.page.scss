@@ -83,12 +83,19 @@
   color: var(--pj-gold);
 }
 
-.pj-srv-card {
-  margin-bottom: 10px;
+.pj-srv-item-inner {
+  width: 100%;
+  padding: 12px 0;
 }
 
 .pj-srv-paused {
   opacity: 0.6;
+}
+
+.pj-hint {
+  margin: 6px 2px 0;
+  font-size: 0.74rem;
+  color: var(--pj-muted);
 }
 
 .pj-srv-row {

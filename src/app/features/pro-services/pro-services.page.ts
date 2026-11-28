@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
+  ActionSheetController,
   IonButton,
   IonCard,
   IonCardContent,
@@ -10,7 +11,11 @@ import {
   IonIcon,
   IonInput,
   IonItem,
+  IonItemOption,
+  IonItemOptions,
+  IonItemSliding,
   IonLabel,
+  IonList,
   IonModal,
   IonTitle,
   IonToggle,
@@ -19,6 +24,7 @@ import {
 } from '@ionic/angular/standalone';
 import { ServiceItem } from '../../core/models/barber.model';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
+import { LongPressDirective } from '../../shared/directives/long-press.directive';
 
 const SERVICE_CATEGORIES = ['Corte', 'Corte y Barba', 'Barba', 'Cejas y Detalles'];
 
@@ -27,6 +33,7 @@ const SERVICE_CATEGORIES = ['Corte', 'Corte y Barba', 'Barba', 'Cejas y Detalles
   standalone: true,
   imports: [
     FormsModule,
+    LongPressDirective,
     IonButton,
     IonCard,
     IonCardContent,
@@ -36,7 +43,11 @@ const SERVICE_CATEGORIES = ['Corte', 'Corte y Barba', 'Barba', 'Cejas y Detalles
     IonIcon,
     IonInput,
     IonItem,
+    IonItemOption,
+    IonItemOptions,
+    IonItemSliding,
     IonLabel,
+    IonList,
     IonModal,
     IonTitle,
     IonToggle,
@@ -48,10 +59,12 @@ const SERVICE_CATEGORIES = ['Corte', 'Corte y Barba', 'Barba', 'Cejas y Detalles
 export class ProServicesPage {
   store = inject(BarbershopStoreService);
   private toastCtrl = inject(ToastController);
+  private actionSheetCtrl = inject(ActionSheetController);
 
   categories = SERVICE_CATEGORIES;
   barber = computed(() => this.store.activeBarberProfile());
   services = computed(() => this.barber().services);
+  pressingId = signal<string | null>(null);
 
   // Campos para crear servicio nuevo
   newName = '';
@@ -100,13 +113,59 @@ export class ProServicesPage {
     await toast.present();
   }
 
-  openEditService(service: ServiceItem): void {
+  onServiceSwipe(event: Event, service: ServiceItem, sliding: IonItemSliding): void {
+    const detail = (event as CustomEvent<{ side?: string }>).detail;
+    if (detail?.side === 'start') {
+      void this.openEditService(service, sliding);
+    } else if (detail?.side === 'end') {
+      void this.deleteService(service, sliding);
+    }
+  }
+
+  async openEditService(service: ServiceItem, sliding?: IonItemSliding): Promise<void> {
+    await sliding?.close();
     this.editingServiceId = service.id;
     this.editName = service.name;
     this.editCategory = service.category;
     this.editDuration = service.durationMinutes;
     this.editPrice = service.priceDop;
     this.isEditModalOpen.set(true);
+  }
+
+  async openServiceActions(service: ServiceItem): Promise<void> {
+    this.pressingId.set(service.id);
+    const sheet = await this.actionSheetCtrl.create({
+      header: `${service.name} · RD$ ${service.priceDop}`,
+      buttons: [
+        {
+          text: 'Editar servicio',
+          handler: () => {
+            void this.openEditService(service);
+          },
+        },
+        {
+          text: service.active ? 'Pausar servicio' : 'Activar servicio',
+          handler: () => {
+            this.toggleService(service);
+          },
+        },
+        {
+          text: 'Borrar servicio',
+          role: 'destructive',
+          handler: () => {
+            void this.deleteService(service);
+          },
+        },
+        {
+          text: 'Cerrar',
+          role: 'cancel',
+          handler: () => {},
+        },
+      ],
+    });
+    await sheet.present();
+    await sheet.onDidDismiss();
+    this.pressingId.set(null);
   }
 
   closeEditModal(): void {
@@ -146,7 +205,8 @@ export class ProServicesPage {
     await toast.present();
   }
 
-  async deleteService(service: ServiceItem): Promise<void> {
+  async deleteService(service: ServiceItem, sliding?: IonItemSliding): Promise<void> {
+    await sliding?.close();
     const barberId = this.barber().id;
     const removed = this.store.deleteBarberService(barberId, service.id);
     if (!removed) {

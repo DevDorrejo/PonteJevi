@@ -84,42 +84,82 @@
         Aún no tienes servicios agregados. Crea uno arriba para que los clientes puedan reservarte.
       </div>
     } @else {
-      @for (srv of services(); track srv.id) {
-        <ion-card class="pj-card pj-srv-card" [class.pj-srv-paused]="!srv.active">
-          <ion-card-content>
-            <div class="pj-srv-row">
-              <div class="pj-srv-info">
-                <span class="pj-srv-cat">{{ srv.category }}</span>
-                <h3>{{ srv.name }}</h3>
-                <p>
-                  {{ srv.durationMinutes }} min ·
-                  <strong class="pj-price-tag">RD$ {{ srv.priceDop }}</strong>
-                </p>
-              </div>
-              <ion-toggle
-                [checked]="srv.active"
-                (ionChange)="toggleService(srv)"
-                aria-label="Activar o pausar servicio"
-              ></ion-toggle>
-            </div>
-
-            <div class="pj-srv-actions">
-              <button type="button" class="pj-srv-action-btn" (click)="openEditService(srv)">
-                <ion-icon name="create-outline"></ion-icon>
-                <span>Editar</span>
-              </button>
-              <button
-                type="button"
-                class="pj-srv-action-btn pj-srv-delete-btn"
-                (click)="deleteService(srv)"
+      <ion-list class="pj-list">
+        @for (srv of services(); track srv.id) {
+          <ion-item-sliding
+            #slidingItem
+            class="pj-sliding-item"
+            [class.pj-srv-paused]="!srv.active"
+            (ionSwipe)="onServiceSwipe($event, srv, slidingItem)"
+          >
+            <ion-item-options side="start">
+              <ion-item-option
+                color="primary"
+                expandable="true"
+                (click)="openEditService(srv, slidingItem)"
               >
-                <ion-icon name="trash-outline"></ion-icon>
-                <span>Eliminar</span>
-              </button>
-            </div>
-          </ion-card-content>
-        </ion-card>
-      }
+                <ion-icon slot="top" name="create-outline"></ion-icon>
+                Editar
+              </ion-item-option>
+            </ion-item-options>
+
+            <ion-item
+              lines="none"
+              appLongPress
+              (longPressTriggered)="openServiceActions(srv)"
+              [class.pj-pressing]="pressingId() === srv.id"
+            >
+              <div class="pj-srv-item-inner">
+                <div class="pj-srv-row">
+                  <div class="pj-srv-info">
+                    <span class="pj-srv-cat">{{ srv.category }}</span>
+                    <h3>{{ srv.name }}</h3>
+                    <p>
+                      {{ srv.durationMinutes }} min ·
+                      <strong class="pj-price-tag">RD$ {{ srv.priceDop }}</strong>
+                    </p>
+                  </div>
+                  <ion-toggle
+                    [checked]="srv.active"
+                    (ionChange)="toggleService(srv)"
+                    (click)="$event.stopPropagation()"
+                    aria-label="Activar o pausar servicio"
+                  ></ion-toggle>
+                </div>
+
+                <div class="pj-srv-actions">
+                  <button type="button" class="pj-srv-action-btn" (click)="openEditService(srv)">
+                    <ion-icon name="create-outline"></ion-icon>
+                    <span>Editar</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="pj-srv-action-btn pj-srv-delete-btn"
+                    (click)="deleteService(srv)"
+                  >
+                    <ion-icon name="trash-outline"></ion-icon>
+                    <span>Eliminar</span>
+                  </button>
+                </div>
+              </div>
+            </ion-item>
+
+            <ion-item-options side="end">
+              <ion-item-option
+                color="danger"
+                expandable="true"
+                (click)="deleteService(srv, slidingItem)"
+              >
+                <ion-icon slot="top" name="trash-outline"></ion-icon>
+                Borrar
+              </ion-item-option>
+            </ion-item-options>
+          </ion-item-sliding>
+        }
+      </ion-list>
+      <p class="pj-hint">
+        Gestos: desliza a la derecha para editar · a la izquierda para borrar · mantén presionado para abrir opciones al momento.
+      </p>
     }
   </section>
 

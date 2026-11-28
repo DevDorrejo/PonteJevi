@@ -23,7 +23,12 @@
 
   @if (store.clientFocusAppointment(); as focus) {
     @if (focus.status === 'called') {
-      <ion-card class="pj-status-card pj-status-called">
+      <ion-card
+        class="pj-status-card pj-status-called"
+        appLongPress
+        (longPressTriggered)="openAppointmentActions(focus)"
+        [class.pj-pressing]="pressingId() === focus.id"
+      >
         <ion-card-content>
           <div class="pj-status-top">
             <span class="pj-called-pill">
@@ -52,7 +57,12 @@
         </ion-card-content>
       </ion-card>
     } @else if (focus.status === 'in_service') {
-      <ion-card class="pj-status-card pj-status-service">
+      <ion-card
+        class="pj-status-card pj-status-service"
+        appLongPress
+        (longPressTriggered)="openAppointmentActions(focus)"
+        [class.pj-pressing]="pressingId() === focus.id"
+      >
         <ion-card-content>
           <div class="pj-status-top">
             <span class="pj-service-pill">
@@ -75,7 +85,12 @@
         </ion-card-content>
       </ion-card>
     } @else {
-      <ion-card class="pj-status-card pj-status-waiting">
+      <ion-card
+        class="pj-status-card pj-status-waiting"
+        appLongPress
+        (longPressTriggered)="openAppointmentActions(focus)"
+        [class.pj-pressing]="pressingId() === focus.id"
+      >
         <ion-card-content>
           <div class="pj-status-top">
             <span class="pj-wait-pill">TURNO CONFIRMADO</span>
@@ -150,6 +165,19 @@
           class="pj-sliding-item"
           (ionSwipe)="onItemSwipe($event, apt, slidingItem)"
         >
+          @if (apt.status !== 'completed') {
+            <ion-item-options side="start">
+              <ion-item-option
+                color="primary"
+                expandable="true"
+                (click)="openEditAppointment(apt, slidingItem)"
+              >
+                <ion-icon slot="top" name="create-outline"></ion-icon>
+                Editar
+              </ion-item-option>
+            </ion-item-options>
+          }
+
           <ion-item
             lines="none"
             appLongPress
@@ -186,7 +214,8 @@
                 expandable="true"
                 (click)="cancelWithUndo(apt, slidingItem)"
               >
-                <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+                <ion-icon slot="top" name="trash-outline"></ion-icon>
+                Borrar
               </ion-item-option>
             </ion-item-options>
           }
@@ -194,7 +223,7 @@
       }
     </ion-list>
     <p class="pj-gesture-hint">
-      Gestos: desliza a la izquierda para eliminar · mantén presionado ~0.6s para abrir opciones y zoom de referencia.
+      Gestos: desliza a la derecha para editar · a la izquierda para borrar · mantén presionado ~0.6s para abrir opciones al momento.
     </p>
   }
 

@@ -135,9 +135,73 @@ export class ClientHomePage {
 
   onItemSwipe(event: Event, appointment: AppointmentItem, sliding: IonItemSliding): void {
     const detail = (event as CustomEvent<{ side?: string }>).detail;
-    if (detail?.side === 'end' && appointment.status !== 'completed') {
+    if (appointment.status === 'completed') {
+      void sliding.close();
+      return;
+    }
+    if (detail?.side === 'start') {
+      void this.openEditAppointment(appointment, sliding);
+    } else if (detail?.side === 'end') {
       void this.cancelWithUndo(appointment, sliding);
     }
+  }
+
+  async openEditAppointment(
+    appointment: AppointmentItem,
+    sliding?: IonItemSliding
+  ): Promise<void> {
+    await sliding?.close();
+    const alert = await this.alertCtrl.create({
+      header: 'Editar turno',
+      subHeader: `${appointment.serviceName} · ${appointment.barberName}`,
+      inputs: [
+        {
+          name: 'dateLabel',
+          type: 'text',
+          value: appointment.dateLabel,
+          placeholder: 'Día (ej. Hoy, Mañana)',
+        },
+        {
+          name: 'timeLabel',
+          type: 'text',
+          value: appointment.timeLabel,
+          placeholder: 'Hora (ej. 5:30 PM)',
+        },
+        {
+          name: 'notes',
+          type: 'text',
+          value: appointment.notes ?? '',
+          placeholder: 'Nota para el barbero (opcional)',
+        },
+      ],
+      buttons: [
+        {
+          text: 'Cancelar',
+          role: 'cancel',
+        },
+        {
+          text: 'Guardar cambios',
+          handler: async (data: { dateLabel?: string; timeLabel?: string; notes?: string }) => {
+            const ok = this.store.updateAppointment(appointment.id, {
+              dateLabel: data?.dateLabel ?? '',
+              timeLabel: data?.timeLabel ?? '',
+              notes: data?.notes ?? '',
+            });
+            const toast = await this.toastCtrl.create({
+              message: ok
+                ? 'Turno actualizado correctamente'
+                : 'Completa el día y la hora para guardar.',
+              duration: 1800,
+              position: 'bottom',
+              color: ok ? 'success' : 'warning',
+            });
+            await toast.present();
+            return ok;
+          },
+        },
+      ],
+    });
+    await alert.present();
   }
 
   async cancelWithUndo(
@@ -230,8 +294,14 @@ export class ClientHomePage {
         },
       });
     } else {
+      buttons.unshift({
+        text: 'Editar turno',
+        handler: () => {
+          void this.openEditAppointment(appointment);
+        },
+      });
       buttons.push({
-        text: 'Cancelar turno',
+        text: 'Borrar turno',
         role: 'destructive',
         handler: () => {
           void this.cancelWithUndo(appointment);
