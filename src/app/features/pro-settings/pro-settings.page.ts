@@ -12,7 +12,6 @@ import {
   IonLabel,
   IonSegment,
   IonSegmentButton,
-  MenuController,
   ToastController,
 } from '@ionic/angular/standalone';
 import { BarberKind, UserAccount } from '../../core/models/barber.model';
@@ -41,7 +40,6 @@ export class ProSettingsPage implements OnInit {
   store = inject(BarbershopStoreService);
   private router = inject(Router);
   private toastCtrl = inject(ToastController);
-  private menuCtrl = inject(MenuController);
 
   editName = '';
   editEmail = '';
@@ -130,10 +128,6 @@ export class ProSettingsPage implements OnInit {
     });
     await toast.present();
     await this.router.navigateByUrl('/pro/queue');
-  }
-
-  async openSideMenu(): Promise<void> {
-    await this.menuCtrl.open('main-menu');
   }
 
   async logout(): Promise<void> {

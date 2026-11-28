@@ -7,20 +7,8 @@ import {
   ActionSheetController,
   AlertController,
   IonApp,
-  IonButton,
-  IonContent,
-  IonHeader,
   IonIcon,
-  IonItem,
-  IonLabel,
-  IonList,
-  IonListHeader,
-  IonMenu,
-  IonMenuToggle,
   IonRouterOutlet,
-  IonSplitPane,
-  IonToolbar,
-  MenuController,
   ModalController,
   Platform,
   ToastController,
@@ -44,7 +32,6 @@ import {
   lockClosedOutline,
   logOutOutline,
   mailOutline,
-  menuOutline,
   notificationsOutline,
   peopleOutline,
   personOutline,
@@ -60,12 +47,10 @@ import {
   trashOutline,
 } from 'ionicons/icons';
 import { Subscription, filter } from 'rxjs';
-import { UserAccount } from './core/models/barber.model';
 import { BarbershopStoreService } from './core/services/barbershop-store.service';
 
 interface NavTabItem {
   label: string;
-  subtitle: string;
   url: string;
   icon: string;
   showAlertDot?: boolean;
@@ -74,20 +59,17 @@ interface NavTabItem {
 const CLIENT_TABS: NavTabItem[] = [
   {
     label: 'Mi turno',
-    subtitle: 'Estado de tu cita en vivo',
     url: '/client/home',
     icon: 'calendar-outline',
     showAlertDot: true,
   },
   {
     label: 'Agendar',
-    subtitle: 'Barberos y servicios reales',
     url: '/client/book',
     icon: 'add-circle-outline',
   },
   {
     label: 'Perfil',
-    subtitle: 'Tus datos personales',
     url: '/client/profile',
     icon: 'person-outline',
   },
@@ -96,20 +78,17 @@ const CLIENT_TABS: NavTabItem[] = [
 const BARBER_TABS: NavTabItem[] = [
   {
     label: 'Turnos',
-    subtitle: 'Clientes en espera y silla',
     url: '/pro/queue',
     icon: 'people-outline',
     showAlertDot: true,
   },
   {
     label: 'Servicios',
-    subtitle: 'Catálogo y precios en RD$',
     url: '/pro/services',
     icon: 'cut-outline',
   },
   {
     label: 'Perfil Pro',
-    subtitle: 'Datos de tu barbería',
     url: '/pro/settings',
     icon: 'settings-outline',
   },
@@ -122,17 +101,6 @@ const BARBER_TABS: NavTabItem[] = [
     RouterLink,
     RouterLinkActive,
     IonApp,
-    IonSplitPane,
-    IonMenu,
-    IonHeader,
-    IonToolbar,
-    IonContent,
-    IonList,
-    IonListHeader,
-    IonMenuToggle,
-    IonItem,
-    IonLabel,
-    IonButton,
     IonRouterOutlet,
     IonIcon,
   ],
@@ -140,7 +108,6 @@ const BARBER_TABS: NavTabItem[] = [
   styleUrls: ['./app.component.scss'],
 })
 export class AppComponent implements OnInit, OnDestroy {
-  private menuCtrl = inject(MenuController);
   private platform = inject(Platform);
   private router = inject(Router);
   private ngZone = inject(NgZone);
@@ -189,7 +156,6 @@ export class AppComponent implements OnInit, OnDestroy {
       lockClosedOutline,
       logOutOutline,
       mailOutline,
-      menuOutline,
       notificationsOutline,
       peopleOutline,
       personOutline,
@@ -242,23 +208,6 @@ export class AppComponent implements OnInit, OnDestroy {
     void this.capBackHandle?.remove();
   }
 
-  async switchAccountFromMenu(account: UserAccount): Promise<void> {
-    const logged = this.store.loginAsAccount(account.id);
-    await this.menuCtrl.close('main-menu');
-    if (!logged) {
-      return;
-    }
-    await this.router.navigateByUrl(logged.role === 'barber' ? '/pro/queue' : '/client/home', {
-      replaceUrl: true,
-    });
-  }
-
-  async logoutFromMenu(): Promise<void> {
-    this.store.logout();
-    await this.menuCtrl.close('main-menu');
-    await this.router.navigateByUrl('/auth', { replaceUrl: true });
-  }
-
   private homeRouteForRole(): string {
     if (!this.store.isAuthenticated()) {
       return '/auth';
@@ -287,11 +236,6 @@ export class AppComponent implements OnInit, OnDestroy {
     const activeAlert = await this.alertCtrl.getTop();
     if (activeAlert) {
       await activeAlert.dismiss();
-      return;
-    }
-
-    if (await this.menuCtrl.isOpen('main-menu')) {
-      await this.menuCtrl.close('main-menu');
       return;
     }
 

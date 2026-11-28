@@ -13,7 +13,6 @@ import {
   IonList,
   IonRefresher,
   IonRefresherContent,
-  MenuController,
   ToastController,
 } from '@ionic/angular/standalone';
 import { UserAccount } from '../../core/models/barber.model';
@@ -43,7 +42,6 @@ export class ClientProfilePage implements OnInit {
   store = inject(BarbershopStoreService);
   private router = inject(Router);
   private toastCtrl = inject(ToastController);
-  private menuCtrl = inject(MenuController);
 
   editName = '';
   editEmail = '';
@@ -120,10 +118,6 @@ export class ClientProfilePage implements OnInit {
     });
     await toast.present();
     await this.router.navigateByUrl('/client/home');
-  }
-
-  async openSideMenu(): Promise<void> {
-    await this.menuCtrl.open('main-menu');
   }
 
   async logout(): Promise<void> {

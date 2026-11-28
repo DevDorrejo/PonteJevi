@@ -12,7 +12,7 @@ Aplicación móvil desarrollada con **Ionic + Angular + Capacitor** para gestion
 ### Flujo del Cliente (`/client/*`)
 - **Mi turno (`/client/home`):** muestra el estado del turno en tiempo real (aviso cuando el barbero llama a silla), pestañas **Próximas** e **Historial**, swipe para cancelar, long-press para menú de opciones y pull-to-refresh para sincronizar.
 - **Agendar cita (`/client/book`):** buscador y filtros de barberos, catálogo de servicios activos, selección de fecha y hora, nota opcional y guía técnica de degradado con gesto **Pinch/Zoom** o subida de foto de referencia.
-- **Mi perfil (`/client/profile`):** edición de datos personales (nombre, correo, teléfono y nota habitual), acceso al menú lateral y cambio rápido de cuenta.
+- **Mi perfil (`/client/profile`):** edición de datos personales (nombre, correo, teléfono y nota habitual), cambio rápido de cuenta y cierre de sesión.
 
 ### Flujo del Barbero (`/pro/*`)
 - **Turnos del día (`/pro/queue`):** métricas operativas del día, control de silla activa, lista de turnos en espera con botón directo **LLAMAR**, swipe para cancelar y long-press para acciones rápidas.
@@ -20,8 +20,7 @@ Aplicación móvil desarrollada con **Ionic + Angular + Capacitor** para gestion
 - **Perfil Pro (`/pro/settings`):** edición completa del perfil del barbero, modalidad (barbería o independiente), sector, silla, especialidad y horario laboral.
 
 ### Navegación y gestos implementados
-- Barra de navegación inferior unificada de 3 pestañas tanto para Cliente como para Barbero.
-- Menú lateral (`ion-menu`) en diseño adaptable (`ion-split-pane`) accesible deslizando desde el borde izquierdo o desde el perfil.
+- Barra de navegación inferior de ancho completo con 3 pestañas de igual tamaño tanto para Cliente como para Barbero, en móvil, tablet y escritorio.
 - Gestos táctiles nativos: **Swipe** (`ion-item-sliding`), **Pull-to-refresh** (`ion-refresher`), **Pinch/Zoom** y **Long-press**.
 
 ## Estructura del proyecto

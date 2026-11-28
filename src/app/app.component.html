@@ -1,112 +1,26 @@
 <ion-app>
-  <ion-split-pane contentId="main-content" when="(min-width: 992px)" [disabled]="!showNavigation()">
-    <ion-menu
-      contentId="main-content"
-      menuId="main-menu"
-      side="start"
-      type="overlay"
-      [disabled]="!showNavigation()"
-      [swipeGesture]="false"
-    >
-      <ion-header class="ion-no-border">
-        <ion-toolbar class="pj-menu-toolbar">
-          <div class="pj-menu-brand">
-            <img
-              src="assets/brand/ponte-jevi-logo.svg"
-              alt="Logo Ponte Jevi RD"
-              class="pj-menu-logo"
-            />
-            <div class="pj-menu-brand-text">
-              <span class="pj-brand-kicker">PONTE JEVI RD</span>
-              <h2>{{ store.currentUser()?.name ?? 'Invitado' }}</h2>
-              <p>{{ store.currentUser()?.email ?? '' }}</p>
-            </div>
-          </div>
-        </ion-toolbar>
-      </ion-header>
+  <div class="ion-page" id="main-content">
+    <ion-router-outlet [animated]="false"></ion-router-outlet>
 
-      <ion-content class="pj-menu-content">
-        <ion-list lines="none" class="pj-menu-nav">
-          <ion-list-header>Opciones de navegación</ion-list-header>
-          @for (tab of navTabs(); track tab.url) {
-            <ion-menu-toggle auto-hide="false">
-              <ion-item
-                button
-                [routerLink]="tab.url"
-                routerLinkActive="pj-nav-active"
-                [routerDirection]="'root'"
-              >
-                <ion-icon slot="start" [name]="tab.icon"></ion-icon>
-                <ion-label>
-                  <h3>{{ tab.label }}</h3>
-                  <p>{{ tab.subtitle }}</p>
-                </ion-label>
-              </ion-item>
-            </ion-menu-toggle>
-          }
-        </ion-list>
-
-        <ion-list lines="none" class="pj-menu-nav pj-accounts-list">
-          <ion-list-header>Cuentas registradas</ion-list-header>
-          @for (client of store.existingClients(); track client.id) {
-            <ion-item
-              button
-              [class.pj-nav-active]="store.currentUser()?.id === client.id"
-              (click)="switchAccountFromMenu(client)"
-            >
-              <ion-icon slot="start" name="person-outline"></ion-icon>
-              <ion-label>
-                <h3>{{ client.name }}</h3>
-                <p>Cliente · {{ client.email }}</p>
-              </ion-label>
-            </ion-item>
-          }
-          @for (barber of store.existingBarbers(); track barber.id) {
-            <ion-item
-              button
-              [class.pj-nav-active]="store.currentUser()?.id === barber.id"
-              (click)="switchAccountFromMenu(barber)"
-            >
-              <ion-icon slot="start" name="cut-outline"></ion-icon>
-              <ion-label>
-                <h3>{{ barber.name }}</h3>
-                <p>Barbero · {{ barber.email }}</p>
-              </ion-label>
-            </ion-item>
-          }
-        </ion-list>
-
-        <div class="pj-menu-footer">
-          <ion-button expand="block" fill="outline" color="danger" (click)="logoutFromMenu()">
-            <ion-icon slot="start" name="log-out-outline"></ion-icon>
-            Cerrar sesión
-          </ion-button>
-        </div>
-      </ion-content>
-    </ion-menu>
-
-    <div class="ion-page" id="main-content">
-      <ion-router-outlet [animated]="false"></ion-router-outlet>
-
-      @if (showNavigation()) {
-        <nav class="pj-bottom-bar" aria-label="Navegación principal">
-          @for (tab of navTabs(); track tab.url) {
-            <a
-              class="pj-bottom-tab"
-              [routerLink]="tab.url"
-              routerLinkActive="pj-bottom-active"
-            >
-              <span class="pj-tab-icon-wrap">
-                <ion-icon [name]="tab.icon"></ion-icon>
-                @if (tab.showAlertDot && hasLiveCallAlert()) {
-                  <span class="pj-tab-dot" aria-hidden="true"></span>
-                }
-              </span>
-              <span>{{ tab.label }}</span>
-            </a>
-          }
-        </nav>
-      }
-    </div>
-  </ion-split-pane>
+    @if (showNavigation()) {
+      <nav class="pj-bottom-bar" aria-label="Navegación principal">
+        @for (tab of navTabs(); track tab.url) {
+          <a
+            class="pj-bottom-tab"
+            [routerLink]="tab.url"
+            routerLinkActive="pj-bottom-active"
+            ariaCurrentWhenActive="page"
+          >
+            <span class="pj-tab-icon-wrap">
+              <ion-icon [name]="tab.icon" aria-hidden="true"></ion-icon>
+              @if (tab.showAlertDot && hasLiveCallAlert()) {
+                <span class="pj-tab-dot" aria-hidden="true"></span>
+              }
+            </span>
+            <span>{{ tab.label }}</span>
+          </a>
+        }
+      </nav>
+    }
+  </div>
 </ion-app>
