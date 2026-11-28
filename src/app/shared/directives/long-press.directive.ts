@@ -10,57 +10,49 @@ import {
   Renderer2,
   inject,
 } from '@angular/core';
-import { Gesture, GestureController } from '@ionic/angular/standalone';
 
-// Directiva para detectar presión prolongada (long-press) usando GestureController de Ionic
+// Observa el puntero sin capturar los gestos de swipe o desplazamiento de Ionic.
 @Directive({
   selector: '[appLongPress]',
   standalone: true,
 })
 export class LongPressDirective implements AfterViewInit, OnDestroy {
   private host = inject(ElementRef<HTMLElement>);
-  private gestureCtrl = inject(GestureController);
   private renderer = inject(Renderer2);
   private ngZone = inject(NgZone);
 
   @Input() longPressDurationMs = 600;
   @Output() longPressTriggered = new EventEmitter<void>();
 
-  private gesture?: Gesture;
   private pressTimer?: ReturnType<typeof setTimeout>;
-  private fired = false;
+  private activePointerId?: number;
+  private startX = 0;
+  private startY = 0;
   private removeListeners: Array<() => void> = [];
 
   ngAfterViewInit(): void {
     const el = this.host.nativeElement;
 
-    // Usamos GestureController para cancelar si el usuario desliza o suelta dentro del item-sliding
-    this.gesture = this.gestureCtrl.create({
-      el,
-      threshold: 0,
-      gestureName: 'long-press',
-      onMove: (ev) => {
-        if (!this.fired && Math.hypot(ev.deltaX, ev.deltaY) > 10) {
-          this.cancelPress();
-        }
-      },
-      onEnd: () => {
-        this.cancelPress();
-      },
-    });
-    this.gesture.enable(true);
-
-    // Iniciamos el temporizador al primer pointerdown para que no dependa de mover el dedo
     this.ngZone.runOutsideAngular(() => {
       this.removeListeners.push(
         this.renderer.listen(el, 'pointerdown', (ev: PointerEvent) => {
-          if (ev.button !== 0 && ev.pointerType === 'mouse') {
+          if (!ev.isPrimary || (ev.button !== 0 && ev.pointerType === 'mouse')) {
+            this.cancelPress();
             return;
           }
-          this.beginPress();
+          this.beginPress(ev);
         }),
-        this.renderer.listen(el, 'pointerup', () => this.cancelPress()),
-        this.renderer.listen(el, 'pointercancel', () => this.cancelPress()),
+        this.renderer.listen('document', 'pointermove', (ev: PointerEvent) => {
+          if (
+            ev.pointerId === this.activePointerId &&
+            Math.hypot(ev.clientX - this.startX, ev.clientY - this.startY) > 10
+          ) {
+            this.cancelPress();
+          }
+        }),
+        this.renderer.listen('document', 'pointerup', () => this.cancelPress()),
+        this.renderer.listen('document', 'pointercancel', () => this.cancelPress()),
+        this.renderer.listen('window', 'blur', () => this.cancelPress()),
         this.renderer.listen(el, 'contextmenu', (ev: Event) => ev.preventDefault())
       );
     });
@@ -68,20 +60,21 @@ export class LongPressDirective implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.cancelPress();
-    this.gesture?.destroy();
     for (const unlisten of this.removeListeners) {
       unlisten();
     }
     this.removeListeners = [];
   }
 
-  private beginPress(): void {
-    this.clearTimer();
-    this.fired = false;
+  private beginPress(event: PointerEvent): void {
+    this.cancelPress();
+    this.activePointerId = event.pointerId;
+    this.startX = event.clientX;
+    this.startY = event.clientY;
     this.host.nativeElement.classList.add('pj-pressing');
 
     this.pressTimer = setTimeout(() => {
-      this.fired = true;
+      this.pressTimer = undefined;
       this.host.nativeElement.classList.remove('pj-pressing');
       this.ngZone.run(() => {
         this.longPressTriggered.emit();
@@ -91,6 +84,7 @@ export class LongPressDirective implements AfterViewInit, OnDestroy {
 
   private cancelPress(): void {
     this.clearTimer();
+    this.activePointerId = undefined;
     this.host.nativeElement.classList.remove('pj-pressing');
   }
 
