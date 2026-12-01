@@ -24,6 +24,7 @@ import {
 } from '@ionic/angular/standalone';
 import { ServiceItem } from '../../core/models/barber.model';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
+import { NetworkService } from '../../core/services/network.service';
 import { LongPressDirective } from '../../shared/directives/long-press.directive';
 
 const SERVICE_CATEGORIES = ['Corte', 'Corte y Barba', 'Barba', 'Cejas y Detalles'];
@@ -58,6 +59,7 @@ const SERVICE_CATEGORIES = ['Corte', 'Corte y Barba', 'Barba', 'Cejas y Detalles
 })
 export class ProServicesPage {
   store = inject(BarbershopStoreService);
+  private network = inject(NetworkService);
   private toastCtrl = inject(ToastController);
   private actionSheetCtrl = inject(ActionSheetController);
 
@@ -104,11 +106,14 @@ export class ProServicesPage {
     }
 
     this.newName = '';
+    const isOffline = !this.network.isOnline();
     const toast = await this.toastCtrl.create({
-      message: `Servicio agregado: ${created.name} (RD$ ${created.priceDop})`,
-      duration: 2000,
+      message: isOffline
+        ? 'Estás sin conexión, el servicio se guardó localmente para sincronizarlo luego.'
+        : `Servicio agregado: ${created.name} (RD$ ${created.priceDop})`,
+      duration: isOffline ? 2800 : 2000,
       position: 'bottom',
-      color: 'success',
+      color: isOffline ? 'warning' : 'success',
     });
     await toast.present();
   }

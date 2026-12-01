@@ -196,6 +196,9 @@
                     {{ statusLabel(apt.status) }}
                   </span>
                   <span class="pj-apt-time">{{ apt.dateLabel }} · {{ apt.timeLabel }}</span>
+                  @if (apt.syncStatus === 'pending') {
+                    <span class="pj-sync-pending-pill">Guardado local</span>
+                  }
                 </div>
                 <h3>{{ apt.serviceName }}</h3>
                 <p>{{ apt.clientName }} · {{ apt.barberName }}</p>

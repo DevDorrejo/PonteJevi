@@ -113,6 +113,9 @@
                 <div class="pj-srv-row">
                   <div class="pj-srv-info">
                     <span class="pj-srv-cat">{{ srv.category }}</span>
+                    @if (srv.syncStatus === 'pending') {
+                      <span class="pj-sync-pending-pill">Guardado local</span>
+                    }
                     <h3>{{ srv.name }}</h3>
                     <p>
                       {{ srv.durationMinutes }} min ·

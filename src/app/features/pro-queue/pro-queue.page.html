@@ -167,6 +167,9 @@
                 <div class="pj-queue-meta">
                   <span class="pj-time-chip">{{ apt.dateLabel }} · {{ apt.timeLabel }}</span>
                   <span class="pj-price-tag">RD$ {{ apt.priceDop }}</span>
+                  @if (apt.syncStatus === 'pending') {
+                    <span class="pj-sync-pending-pill">Guardado local</span>
+                  }
                 </div>
                 <h3>{{ apt.clientName }}</h3>
                 <p>

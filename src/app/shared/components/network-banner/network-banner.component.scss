@@ -1,0 +1,132 @@
+.pj-net-banner {
+  width: 100%;
+  padding: calc(env(safe-area-inset-top, 0px) + 6px) 14px 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.74rem;
+  border-bottom: 1px solid var(--pj-line);
+  transition: background-color 180ms ease, border-color 180ms ease;
+  flex-shrink: 0;
+}
+
+.pj-net-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pj-net-banner ion-icon {
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+.pj-net-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.pj-net-copy strong {
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.pj-net-copy span {
+  font-size: 0.69rem;
+  line-height: 1.25;
+  opacity: 0.92;
+}
+
+.pj-net-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--pj-green);
+  flex-shrink: 0;
+}
+
+.pj-net-inline-status {
+  font-weight: 700;
+  color: var(--pj-light);
+}
+
+.pj-net-ready {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--pj-green);
+  white-space: nowrap;
+}
+
+.pj-net-badge {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pj-net-online {
+  background: #141619;
+  color: var(--pj-green);
+}
+
+.pj-net-online .pj-net-badge {
+  background: rgba(218, 185, 120, 0.16);
+  color: var(--pj-gold);
+}
+
+.pj-net-offline {
+  background: rgba(226, 109, 109, 0.18);
+  border-bottom-color: rgba(226, 109, 109, 0.45);
+  color: #ffd7d7;
+}
+
+.pj-net-offline ion-icon {
+  color: var(--pj-danger);
+}
+
+.pj-net-offline .pj-net-badge {
+  background: var(--pj-danger);
+  color: #101113;
+}
+
+.pj-net-syncing {
+  background: rgba(218, 185, 120, 0.18);
+  border-bottom-color: rgba(218, 185, 120, 0.45);
+  color: var(--pj-light);
+}
+
+.pj-net-syncing .pj-net-badge {
+  background: var(--pj-gold);
+  color: #101113;
+}
+
+.pj-net-spinner {
+  width: 16px;
+  height: 16px;
+  color: var(--pj-gold);
+  flex-shrink: 0;
+}
+
+.pj-net-synced {
+  background: rgba(142, 210, 174, 0.18);
+  border-bottom-color: rgba(142, 210, 174, 0.45);
+  color: var(--pj-light);
+}
+
+.pj-net-synced ion-icon {
+  color: var(--pj-green);
+}
+
+.pj-net-synced .pj-net-badge {
+  background: var(--pj-green);
+  color: #101113;
+}

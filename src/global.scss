@@ -185,3 +185,16 @@ ion-fab[vertical='bottom'] {
   --color: var(--pj-light);
   --border-color: var(--pj-line);
 }
+
+.pj-sync-pending-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(218, 185, 120, 0.16);
+  color: var(--pj-gold);
+  border: 1px solid rgba(218, 185, 120, 0.45);
+}

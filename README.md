@@ -19,15 +19,17 @@ Aplicación móvil desarrollada con **Ionic + Angular + Capacitor** para gestion
 - **Mis servicios (`/pro/services`):** formulario con etiquetas claras por campo para agregar servicios, interruptor para pausar o activar, y edición o eliminación directa, por swipe bidireccional o con presión fija contextual.
 - **Perfil Pro (`/pro/settings`):** edición completa del perfil del barbero, modalidad (barbería o independiente), sector, silla, especialidad y horario laboral.
 
-### Navegación y gestos implementados
-- Barra de navegación inferior de ancho completo con 3 pestañas de igual tamaño tanto para Cliente como para Barbero, en móvil, tablet y escritorio.
-- Gestos táctiles nativos: **Swipe** (`ion-item-sliding`), **Pull-to-refresh** (`ion-refresher`), **Pinch/Zoom** y **Long-press**.
+### Navegación, conectividad y gestos implementados
+- **Detección de red y modo offline (`@capacitor/network` + `@ionic/storage-angular`):** indicador superior en tiempo real (`En línea` / `Sin conexión`), guardado local persistente con cola de cambios pendientes y sincronización automática al recuperar la conexión.
+- **Barra de navegación inferior** de ancho completo con 3 pestañas de igual tamaño tanto para Cliente como para Barbero, en móvil, tablet y escritorio.
+- **Gestos táctiles nativos:** **Swipe** (`ion-item-sliding`), **Pull-to-refresh** (`ion-refresher`), **Pinch/Zoom** y **Long-press**.
 
 ## Estructura del proyecto
 
-- `src/app/core/`: modelos y servicio de estado reactivo de citas, barberos y cuentas.
-- `src/app/features/`: vistas de acceso, flujo cliente (`client-home`, `client-book`, `client-profile`) y flujo barbero (`pro-queue`, `pro-services`, `pro-settings`).
+- `src/app/core/`: modelos, servicio de conectividad (`network.service.ts`), almacenamiento offline (`offline-storage.service.ts`) y estado de la aplicación.
+- `src/app/shared/components/network-banner/`: banner superior reactivo para mostrar el estado de red y sincronización.
 - `src/app/shared/directives/`: directivas personalizadas para `pinch-zoom` y `long-press`.
+- `src/app/features/`: vistas de acceso, flujo cliente (`client-home`, `client-book`, `client-profile`) y flujo barbero (`pro-queue`, `pro-services`, `pro-settings`).
 - `android/`: proyecto nativo Android configurado con Capacitor.
 
 ## Cómo ejecutarlo localmente

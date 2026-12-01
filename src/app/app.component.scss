@@ -1,3 +1,16 @@
+.pj-app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.pj-outlet-host {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .pj-bottom-bar {
   position: fixed;
   left: 0;

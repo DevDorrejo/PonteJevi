@@ -1,6 +1,9 @@
 <ion-app>
-  <div class="ion-page" id="main-content">
-    <ion-router-outlet [animated]="false"></ion-router-outlet>
+  <div class="ion-page pj-app-shell" id="main-content">
+    <app-network-banner></app-network-banner>
+    <div class="pj-outlet-host">
+      <ion-router-outlet [animated]="false"></ion-router-outlet>
+    </div>
 
     @if (showNavigation()) {
       <nav class="pj-bottom-bar" aria-label="Navegación principal">

@@ -1,0 +1,49 @@
+@if (offlineStorage.isSyncing()) {
+  <div class="pj-net-banner pj-net-syncing" role="status" aria-live="polite">
+    <div class="pj-net-left">
+      <ion-spinner name="crescent" class="pj-net-spinner"></ion-spinner>
+      <div class="pj-net-copy">
+        <strong>Reconectado · Sincronizando...</strong>
+        <span>Subiendo {{ offlineStorage.pendingCount() }} cambio(s) guardados localmente</span>
+      </div>
+    </div>
+    <span class="pj-net-badge">SYNC</span>
+  </div>
+} @else if (!network.isOnline()) {
+  <div class="pj-net-banner pj-net-offline" role="status" aria-live="assertive">
+    <div class="pj-net-left">
+      <ion-icon name="cloud-offline-outline"></ion-icon>
+      <div class="pj-net-copy">
+        <strong>Sin conexión</strong>
+        <span>Estás sin conexión, tus datos se guardarán localmente</span>
+      </div>
+    </div>
+    @if (offlineStorage.pendingCount() > 0) {
+      <span class="pj-net-badge">{{ offlineStorage.pendingCount() }} local</span>
+    }
+  </div>
+} @else if (offlineStorage.recentSyncMessage()) {
+  <div class="pj-net-banner pj-net-synced" role="status" aria-live="polite">
+    <div class="pj-net-left">
+      <ion-icon name="cloud-done-outline"></ion-icon>
+      <div class="pj-net-copy">
+        <strong>En línea · {{ network.connectionLabel() }}</strong>
+        <span>{{ offlineStorage.recentSyncMessage() }}</span>
+      </div>
+    </div>
+    <span class="pj-net-badge">LISTO ✓</span>
+  </div>
+} @else {
+  <div class="pj-net-banner pj-net-online" role="status" aria-live="polite">
+    <div class="pj-net-left">
+      <span class="pj-net-dot" aria-hidden="true"></span>
+      <ion-icon name="wifi-outline"></ion-icon>
+      <span class="pj-net-inline-status">En línea · {{ network.connectionLabel() }}</span>
+    </div>
+    @if (offlineStorage.pendingCount() > 0) {
+      <span class="pj-net-badge">{{ offlineStorage.pendingCount() }} pendiente</span>
+    } @else {
+      <span class="pj-net-ready">Sincronizado</span>
+    }
+  </div>
+}

@@ -24,6 +24,7 @@ import {
 } from '@ionic/angular/standalone';
 import { BarberKind, BarberProfile, ServiceItem } from '../../core/models/barber.model';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
+import { NetworkService } from '../../core/services/network.service';
 import { PinchZoomDirective } from '../../shared/directives/pinch-zoom.directive';
 
 const DEFAULT_GUIDE_IMG = 'assets/brand/guia-degradado.svg';
@@ -60,6 +61,7 @@ export class ClientBookPage implements OnInit {
   @ViewChild('guideZoom') guideZoom?: PinchZoomDirective;
 
   store = inject(BarbershopStoreService);
+  private network = inject(NetworkService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private toastCtrl = inject(ToastController);
@@ -224,11 +226,14 @@ export class ClientBookPage implements OnInit {
     }
 
     this.bookingNotes = this.store.currentUser()?.preferredCutNote ?? '';
+    const isOffline = !this.network.isOnline();
     const toast = await this.toastCtrl.create({
-      message: `Cita creada con ${barber.name} · ${created.dateLabel} ${created.timeLabel}`,
-      duration: 2400,
+      message: isOffline
+        ? 'Estás sin conexión, tus datos se guardarán localmente y se sincronizarán al reconectar.'
+        : `Cita creada con ${barber.name} · ${created.dateLabel} ${created.timeLabel}`,
+      duration: isOffline ? 3000 : 2400,
       position: 'bottom',
-      color: 'success',
+      color: isOffline ? 'warning' : 'success',
     });
     await toast.present();
     await this.router.navigateByUrl('/client/home');

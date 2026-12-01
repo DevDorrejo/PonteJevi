@@ -1,4 +1,5 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ToastController } from '@ionic/angular/standalone';
 import {
   AppointmentItem,
   BarberKind,
@@ -8,6 +9,8 @@ import {
   UserAccount,
   UserRole,
 } from '../models/barber.model';
+import { NetworkService } from './network.service';
+import { OfflineStorageService } from './offline-storage.service';
 
 interface SimulationState {
   currentUser: UserAccount | null;
@@ -193,10 +196,28 @@ function buildBarberProfileForAccount(name: string, barberId: string): BarberPro
 // Servicio central compartido entre la vista del cliente y la del barbero
 @Injectable({ providedIn: 'root' })
 export class BarbershopStoreService {
+  private network = inject(NetworkService);
+  private offlineStorage = inject(OfflineStorageService);
+  private toastCtrl = inject(ToastController);
+
   daySlots: DaySlot[] = INITIAL_DAY_SLOTS;
   private callTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   private state = signal<SimulationState>(this.loadInitialState());
+
+  constructor() {
+    void this.bootstrapOfflineStorage();
+
+    // Al detectar que vuelve la conexión tras estar offline, sincronizamos automáticamente
+    effect(() => {
+      const reconnects = this.network.reconnectCount();
+      if (reconnects > 0) {
+        untracked(() => {
+          void this.syncOfflineChanges();
+        });
+      }
+    });
+  }
 
   currentUser = computed(() => this.state().currentUser);
   isAuthenticated = computed(() => this.state().currentUser !== null);
@@ -662,12 +683,22 @@ export class BarbershopStoreService {
       notes: input.notes?.trim() || undefined,
       referenceImage: input.referenceImage || 'assets/brand/guia-degradado.svg',
       createdAt: new Date().toISOString(),
+      syncStatus: this.network.isOnline() ? 'synced' : 'pending',
     };
 
     this.updateState((prev) => ({
       ...prev,
       appointments: [created, ...prev.appointments],
     }));
+
+    if (!this.network.isOnline()) {
+      void this.offlineStorage.enqueue({
+        entityType: 'appointment',
+        action: 'create',
+        entityId: created.id,
+        summary: `Cita ${created.serviceName} (${created.dateLabel} ${created.timeLabel})`,
+      });
+    }
     return created;
   }
 
@@ -692,6 +723,7 @@ export class BarbershopStoreService {
     }
 
     const trimmedNotes = input.notes?.trim() ?? '';
+    const isOffline = !this.network.isOnline();
     this.updateState((prev) => ({
       ...prev,
       appointments: prev.appointments.map((apt) =>
@@ -701,10 +733,20 @@ export class BarbershopStoreService {
               dateLabel: trimmedDate,
               timeLabel: trimmedTime,
               notes: trimmedNotes || undefined,
+              syncStatus: isOffline ? 'pending' : 'synced',
             }
           : apt
       ),
     }));
+
+    if (isOffline) {
+      void this.offlineStorage.enqueue({
+        entityType: 'appointment',
+        action: 'update',
+        entityId: appointmentId,
+        summary: `Edición de turno (${trimmedDate} ${trimmedTime})`,
+      });
+    }
     return true;
   }
 
@@ -798,6 +840,7 @@ export class BarbershopStoreService {
       durationMinutes: Math.round(input.durationMinutes),
       priceDop: Math.round(input.priceDop),
       active: true,
+      syncStatus: this.network.isOnline() ? 'synced' : 'pending',
     };
 
     this.updateState((prev) => ({
@@ -808,6 +851,15 @@ export class BarbershopStoreService {
           : barber
       ),
     }));
+
+    if (!this.network.isOnline()) {
+      void this.offlineStorage.enqueue({
+        entityType: 'service',
+        action: 'create',
+        entityId: newService.id,
+        summary: `Servicio ${newService.name} (RD$ ${newService.priceDop})`,
+      });
+    }
     return newService;
   }
 
@@ -824,6 +876,7 @@ export class BarbershopStoreService {
     const durationMinutes = Math.round(changes.durationMinutes);
     const priceDop = Math.round(changes.priceDop);
     const category = changes.category.trim() || 'Corte';
+    const isOffline = !this.network.isOnline();
 
     this.updateState((prev) => ({
       ...prev,
@@ -833,7 +886,14 @@ export class BarbershopStoreService {
               ...barber,
               services: barber.services.map((srv) =>
                 srv.id === serviceId
-                  ? { ...srv, name: trimmedName, category, durationMinutes, priceDop }
+                  ? {
+                      ...srv,
+                      name: trimmedName,
+                      category,
+                      durationMinutes,
+                      priceDop,
+                      syncStatus: isOffline ? 'pending' : 'synced',
+                    }
                   : srv
               ),
             }
@@ -845,6 +905,15 @@ export class BarbershopStoreService {
           : apt
       ),
     }));
+
+    if (isOffline) {
+      void this.offlineStorage.enqueue({
+        entityType: 'service',
+        action: 'update',
+        entityId: serviceId,
+        summary: `Edición de servicio ${trimmedName}`,
+      });
+    }
     return true;
   }
 
@@ -961,5 +1030,57 @@ export class BarbershopStoreService {
     } catch {
       // Ignoramos error si el WebView tiene almacenamiento restringido
     }
+    void this.offlineStorage.saveAppState(snapshot);
+  }
+
+  // Hidrata cola offline y estado guardado desde @ionic/storage-angular al iniciar
+  private async bootstrapOfflineStorage(): Promise<void> {
+    await this.offlineStorage.hydrate();
+    const storedSnapshot = await this.offlineStorage.loadAppState<SimulationState>();
+    if (
+      storedSnapshot &&
+      Array.isArray(storedSnapshot.barbers) &&
+      Array.isArray(storedSnapshot.appointments) &&
+      this.state().appointments.length === 0 &&
+      storedSnapshot.appointments.length > 0
+    ) {
+      this.state.set(storedSnapshot);
+    }
+
+    if (this.network.isOnline() && this.offlineStorage.pendingCount() > 0) {
+      await this.syncOfflineChanges();
+    }
+  }
+
+  // Sincroniza automáticamente los datos guardados offline cuando vuelve la conexión
+  async syncOfflineChanges(): Promise<number> {
+    const syncedCount = await this.offlineStorage.syncQueue(() => {
+      this.updateState((prev) => ({
+        ...prev,
+        barbers: prev.barbers.map((barber) => ({
+          ...barber,
+          services: barber.services.map((srv) =>
+            srv.syncStatus === 'pending' ? { ...srv, syncStatus: 'synced' } : srv
+          ),
+        })),
+        appointments: prev.appointments.map((apt) =>
+          apt.syncStatus === 'pending' ? { ...apt, syncStatus: 'synced' } : apt
+        ),
+      }));
+    });
+
+    if (syncedCount > 0) {
+      const toast = await this.toastCtrl.create({
+        message: `Conexión recuperada · Se sincronizaron ${syncedCount} ${
+          syncedCount === 1 ? 'cambio guardado offline' : 'cambios guardados offline'
+        }`,
+        duration: 2800,
+        position: 'bottom',
+        color: 'success',
+      });
+      await toast.present();
+    }
+
+    return syncedCount;
   }
 }

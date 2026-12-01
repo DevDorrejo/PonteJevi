@@ -23,6 +23,8 @@ import {
   checkmarkOutline,
   chevronForwardOutline,
   closeOutline,
+  cloudDoneOutline,
+  cloudOfflineOutline,
   createOutline,
   cutOutline,
   expandOutline,
@@ -43,11 +45,15 @@ import {
   star,
   storefrontOutline,
   swapHorizontalOutline,
+  syncOutline,
   timeOutline,
   trashOutline,
+  wifiOutline,
 } from 'ionicons/icons';
 import { Subscription, filter } from 'rxjs';
 import { BarbershopStoreService } from './core/services/barbershop-store.service';
+import { NetworkService } from './core/services/network.service';
+import { NetworkBannerComponent } from './shared/components/network-banner/network-banner.component';
 
 interface NavTabItem {
   label: string;
@@ -103,6 +109,7 @@ const BARBER_TABS: NavTabItem[] = [
     IonApp,
     IonRouterOutlet,
     IonIcon,
+    NetworkBannerComponent,
   ],
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.scss'],
@@ -115,6 +122,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private actionSheetCtrl = inject(ActionSheetController);
   private modalCtrl = inject(ModalController);
   private alertCtrl = inject(AlertController);
+  private network = inject(NetworkService);
   store = inject(BarbershopStoreService);
 
   currentUrl = signal<string>('/auth');
@@ -147,6 +155,8 @@ export class AppComponent implements OnInit, OnDestroy {
       checkmarkOutline,
       chevronForwardOutline,
       closeOutline,
+      cloudDoneOutline,
+      cloudOfflineOutline,
       createOutline,
       cutOutline,
       expandOutline,
@@ -167,12 +177,15 @@ export class AppComponent implements OnInit, OnDestroy {
       star,
       storefrontOutline,
       swapHorizontalOutline,
+      syncOutline,
       timeOutline,
       trashOutline,
+      wifiOutline,
     });
   }
 
   async ngOnInit(): Promise<void> {
+    await this.network.initialize();
     this.currentUrl.set(this.router.url.split('?')[0] || '/auth');
 
     this.routerSub = this.router.events

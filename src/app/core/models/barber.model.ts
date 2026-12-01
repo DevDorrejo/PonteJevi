@@ -3,12 +3,22 @@
 export type UserRole = 'client' | 'barber';
 export type AuthProvider = 'password' | 'google' | 'demo';
 export type BarberKind = 'barbershop' | 'independent';
+export type SyncState = 'synced' | 'pending';
 export type AppointmentStatus =
   | 'confirmed'
   | 'pending'
   | 'called'
   | 'in_service'
   | 'completed';
+
+export interface OfflineQueueItem {
+  id: string;
+  entityType: 'appointment' | 'service' | 'profile';
+  action: 'create' | 'update' | 'delete';
+  entityId: string;
+  summary: string;
+  createdAt: string;
+}
 
 export interface UserAccount {
   id: string;
@@ -31,6 +41,7 @@ export interface ServiceItem {
   durationMinutes: number;
   priceDop: number;
   active: boolean;
+  syncStatus?: SyncState;
 }
 
 export interface BarberProfile {
@@ -69,6 +80,7 @@ export interface AppointmentItem {
   referenceImage?: string;
   createdAt: string;
   calledAt?: string;
+  syncStatus?: SyncState;
 }
 
 export interface DaySlot {
