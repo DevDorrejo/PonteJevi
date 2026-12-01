@@ -19,6 +19,9 @@ dist/
 tmp/
 *.apk
 
+# Local deliverables (kept local only)
+output/
+
 # Android build artifacts
 android/.gradle/
 android/build/
