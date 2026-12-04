@@ -127,7 +127,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   currentUrl = signal<string>('/auth');
   showNavigation = computed(
-    () => this.store.isAuthenticated() && !this.currentUrl().startsWith('/auth')
+    () => this.store.isReady() && this.store.isAuthenticated() && !this.currentUrl().startsWith('/auth')
   );
   navTabs = computed<NavTabItem[]>(() =>
     this.store.currentRole() === 'barber' ? BARBER_TABS : CLIENT_TABS

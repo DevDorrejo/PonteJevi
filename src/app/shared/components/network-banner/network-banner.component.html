@@ -1,26 +1,32 @@
-@if (offlineStorage.isSyncing()) {
-  <div class="pj-net-banner pj-net-syncing" role="status" aria-live="polite">
-    <div class="pj-net-left">
-      <ion-spinner name="crescent" class="pj-net-spinner"></ion-spinner>
-      <div class="pj-net-copy">
-        <strong>Reconectado · Sincronizando...</strong>
-        <span>Subiendo {{ offlineStorage.pendingCount() }} cambio(s) guardados localmente</span>
-      </div>
+@if (offlineStorage.storageError() || offlineStorage.syncError() || network.error()) {
+  <div class="pj-net-banner pj-net-offline" role="alert">
+    <div class="pj-net-copy">
+      <strong>Hay cambios por revisar</strong>
+      <span>{{ offlineStorage.storageError() || offlineStorage.syncError() || network.error() }}</span>
     </div>
-    <span class="pj-net-badge">SYNC</span>
+    <button type="button" (click)="retry()" [disabled]="offlineStorage.savingCount() > 0 || offlineStorage.isSyncing()">Reintentar</button>
   </div>
 } @else if (!network.isOnline()) {
-  <div class="pj-net-banner pj-net-offline" role="status" aria-live="assertive">
+  <div class="pj-net-banner pj-net-offline" role="status" aria-live="polite">
     <div class="pj-net-left">
-      <ion-icon name="cloud-offline-outline"></ion-icon>
+      <ion-icon name="cloud-offline-outline" aria-hidden="true"></ion-icon>
       <div class="pj-net-copy">
         <strong>Sin conexión</strong>
         <span>Estás sin conexión, tus datos se guardarán localmente</span>
       </div>
     </div>
-    @if (offlineStorage.pendingCount() > 0) {
-      <span class="pj-net-badge">{{ offlineStorage.pendingCount() }} local</span>
-    }
+    <span class="pj-net-badge">{{ offlineStorage.pendingCount() }} pendiente(s)</span>
+  </div>
+} @else if (offlineStorage.savingCount() > 0 || offlineStorage.isSyncing()) {
+  <div class="pj-net-banner pj-net-syncing" role="status" aria-live="polite">
+    <div class="pj-net-left">
+      <ion-spinner name="crescent" class="pj-net-spinner"></ion-spinner>
+      <div class="pj-net-copy">
+        <strong>{{ offlineStorage.savingCount() > 0 ? 'Guardando cambios...' : 'En línea · Sincronizando...' }}</strong>
+        <span>Procesando los cambios guardados en el dispositivo</span>
+      </div>
+    </div>
+    <span class="pj-net-badge">SYNC</span>
   </div>
 } @else if (offlineStorage.recentSyncMessage()) {
   <div class="pj-net-banner pj-net-synced" role="status" aria-live="polite">

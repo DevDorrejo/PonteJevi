@@ -1,7 +1,7 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
-import { ToastController } from '@ionic/angular/standalone';
 import {
   AppointmentItem,
+  AppState,
   BarberKind,
   BarberProfile,
   DaySlot,
@@ -12,14 +12,7 @@ import {
 import { NetworkService } from './network.service';
 import { OfflineStorageService } from './offline-storage.service';
 
-interface SimulationState {
-  currentUser: UserAccount | null;
-  registeredAccounts: UserAccount[];
-  barbers: BarberProfile[];
-  appointments: AppointmentItem[];
-}
-
-// Clave nueva para limpiar cualquier barbero sintético guardado antes
+// Clave usada por la versión anterior de la app.
 const STORAGE_KEY = 'ponte_jevi_datos_v4';
 
 export const DEMO_CLIENT_ACCOUNT: UserAccount = {
@@ -86,7 +79,7 @@ const INITIAL_DAY_SLOTS: DaySlot[] = [
   },
 ];
 
-// Solo dejamos el perfil real del barbero registrado inicialmente
+// Perfil del barbero que viene registrado en la demo.
 function createInitialBarbers(): BarberProfile[] {
   return [
     {
@@ -135,7 +128,7 @@ function createInitialBarbers(): BarberProfile[] {
   ];
 }
 
-// Empezamos sin citas precargadas para que todas las cree el usuario real
+// Las citas se agregan desde la app.
 function createInitialAppointments(): AppointmentItem[] {
   return [];
 }
@@ -198,20 +191,24 @@ function buildBarberProfileForAccount(name: string, barberId: string): BarberPro
 export class BarbershopStoreService {
   private network = inject(NetworkService);
   private offlineStorage = inject(OfflineStorageService);
-  private toastCtrl = inject(ToastController);
 
   daySlots: DaySlot[] = INITIAL_DAY_SLOTS;
   private callTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-  private state = signal<SimulationState>(this.loadInitialState());
+  private state = signal<AppState>(this.loadInitialState());
+  isReady = signal(false);
+  private pendingSave: Promise<boolean> = Promise.resolve(true);
 
   constructor() {
     void this.bootstrapOfflineStorage();
 
-    // Al detectar que vuelve la conexión tras estar offline, sincronizamos automáticamente
+    // Intentamos sincronizar al iniciar, al guardar y al recuperar la conexión.
     effect(() => {
-      const reconnects = this.network.reconnectCount();
-      if (reconnects > 0) {
+      const ready = this.isReady();
+      const online = this.network.isOnline();
+      this.network.reconnectCount();
+      this.offlineStorage.savedVersion();
+      if (ready && online) {
         untracked(() => {
           void this.syncOfflineChanges();
         });
@@ -223,7 +220,7 @@ export class BarbershopStoreService {
   isAuthenticated = computed(() => this.state().currentUser !== null);
   currentRole = computed<UserRole>(() => this.state().currentUser?.role ?? 'client');
 
-  // Listas de cuentas reales existentes en el sistema
+  // Cuentas registradas en este dispositivo.
   existingClients = computed(() =>
     this.state().registeredAccounts.filter((acc) => acc.role === 'client')
   );
@@ -232,17 +229,29 @@ export class BarbershopStoreService {
     this.state().registeredAccounts.filter((acc) => acc.role === 'barber')
   );
 
-  // Solo mostramos perfiles de barbero que pertenezcan a cuentas reales existentes
+  // Mostramos los barberos que tienen una cuenta registrada.
   barbers = computed(() => {
     const activeIds = new Set(
       this.existingBarbers()
         .map((acc) => acc.barberId)
         .filter((id): id is string => Boolean(id))
     );
-    return this.state().barbers.filter((barber) => activeIds.has(barber.id));
+    return this.state().barbers.filter((barber) => activeIds.has(barber.id)).map((barber) => ({
+      ...barber,
+      services: barber.services.map((service) => ({
+        ...service, syncStatus: this.syncStatusFor('service', service.id),
+      })),
+    }));
   });
 
-  appointments = computed(() => this.state().appointments);
+  appointments = computed(() => this.state().appointments.map((appointment) => ({
+    ...appointment, syncStatus: this.syncStatusFor('appointment', appointment.id),
+  })));
+
+  private syncStatusFor(type: 'appointment' | 'service', id: string): 'pending' | 'synced' {
+    return this.offlineStorage.pendingQueue().some((item) => item.entityType === type && item.entityId === id)
+      ? 'pending' : 'synced';
+  }
 
   clientAppointments = computed(() => {
     const user = this.currentUser();
@@ -683,7 +692,6 @@ export class BarbershopStoreService {
       notes: input.notes?.trim() || undefined,
       referenceImage: input.referenceImage || 'assets/brand/guia-degradado.svg',
       createdAt: new Date().toISOString(),
-      syncStatus: this.network.isOnline() ? 'synced' : 'pending',
     };
 
     this.updateState((prev) => ({
@@ -691,14 +699,6 @@ export class BarbershopStoreService {
       appointments: [created, ...prev.appointments],
     }));
 
-    if (!this.network.isOnline()) {
-      void this.offlineStorage.enqueue({
-        entityType: 'appointment',
-        action: 'create',
-        entityId: created.id,
-        summary: `Cita ${created.serviceName} (${created.dateLabel} ${created.timeLabel})`,
-      });
-    }
     return created;
   }
 
@@ -723,7 +723,6 @@ export class BarbershopStoreService {
     }
 
     const trimmedNotes = input.notes?.trim() ?? '';
-    const isOffline = !this.network.isOnline();
     this.updateState((prev) => ({
       ...prev,
       appointments: prev.appointments.map((apt) =>
@@ -733,20 +732,11 @@ export class BarbershopStoreService {
               dateLabel: trimmedDate,
               timeLabel: trimmedTime,
               notes: trimmedNotes || undefined,
-              syncStatus: isOffline ? 'pending' : 'synced',
             }
           : apt
       ),
     }));
 
-    if (isOffline) {
-      void this.offlineStorage.enqueue({
-        entityType: 'appointment',
-        action: 'update',
-        entityId: appointmentId,
-        summary: `Edición de turno (${trimmedDate} ${trimmedTime})`,
-      });
-    }
     return true;
   }
 
@@ -840,7 +830,6 @@ export class BarbershopStoreService {
       durationMinutes: Math.round(input.durationMinutes),
       priceDop: Math.round(input.priceDop),
       active: true,
-      syncStatus: this.network.isOnline() ? 'synced' : 'pending',
     };
 
     this.updateState((prev) => ({
@@ -852,14 +841,6 @@ export class BarbershopStoreService {
       ),
     }));
 
-    if (!this.network.isOnline()) {
-      void this.offlineStorage.enqueue({
-        entityType: 'service',
-        action: 'create',
-        entityId: newService.id,
-        summary: `Servicio ${newService.name} (RD$ ${newService.priceDop})`,
-      });
-    }
     return newService;
   }
 
@@ -876,7 +857,6 @@ export class BarbershopStoreService {
     const durationMinutes = Math.round(changes.durationMinutes);
     const priceDop = Math.round(changes.priceDop);
     const category = changes.category.trim() || 'Corte';
-    const isOffline = !this.network.isOnline();
 
     this.updateState((prev) => ({
       ...prev,
@@ -892,7 +872,6 @@ export class BarbershopStoreService {
                       category,
                       durationMinutes,
                       priceDop,
-                      syncStatus: isOffline ? 'pending' : 'synced',
                     }
                   : srv
               ),
@@ -906,14 +885,6 @@ export class BarbershopStoreService {
       ),
     }));
 
-    if (isOffline) {
-      void this.offlineStorage.enqueue({
-        entityType: 'service',
-        action: 'update',
-        entityId: serviceId,
-        summary: `Edición de servicio ${trimmedName}`,
-      });
-    }
     return true;
   }
 
@@ -970,7 +941,7 @@ export class BarbershopStoreService {
   }
 
   refreshFromStorage(): void {
-    this.state.set(this.loadInitialState());
+    void this.retrySync();
   }
 
   private cancelTimerFor(id: string): void {
@@ -988,17 +959,17 @@ export class BarbershopStoreService {
     this.callTimers.clear();
   }
 
-  private updateState(updater: (prev: SimulationState) => SimulationState): void {
+  private updateState(updater: (prev: AppState) => AppState): void {
     const next = updater(this.state());
     this.state.set(next);
     this.persistState(next);
   }
 
-  private loadInitialState(): SimulationState {
+  private loadInitialState(): AppState {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as Partial<SimulationState>;
+        const parsed = JSON.parse(raw) as Partial<AppState>;
         if (Array.isArray(parsed.barbers) && Array.isArray(parsed.appointments)) {
           return {
             currentUser: parsed.currentUser ?? null,
@@ -1010,77 +981,59 @@ export class BarbershopStoreService {
           };
         }
       }
-    } catch {
-      // Si el almacenamiento falla, arrancamos con el estado inicial limpio
+    } catch (error) {
+      console.warn('No se pudieron leer los datos de la versión anterior.', error);
     }
 
-    const initial: SimulationState = {
+    const initial: AppState = {
       currentUser: null,
       registeredAccounts: createInitialAccounts(),
       barbers: createInitialBarbers(),
       appointments: createInitialAppointments(),
     };
-    this.persistState(initial);
     return initial;
   }
 
-  private persistState(snapshot: SimulationState): void {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
-    } catch {
-      // Ignoramos error si el WebView tiene almacenamiento restringido
-    }
-    void this.offlineStorage.saveAppState(snapshot);
+  private persistState(snapshot: AppState): void {
+    this.pendingSave = this.offlineStorage.saveAppState(snapshot).then(
+      () => true,
+      (error) => {
+        console.error('No se pudieron guardar los cambios locales.', error);
+        return false;
+      }
+    );
   }
 
-  // Hidrata cola offline y estado guardado desde @ionic/storage-angular al iniciar
-  private async bootstrapOfflineStorage(): Promise<void> {
-    await this.offlineStorage.hydrate();
-    const storedSnapshot = await this.offlineStorage.loadAppState<SimulationState>();
-    if (
-      storedSnapshot &&
-      Array.isArray(storedSnapshot.barbers) &&
-      Array.isArray(storedSnapshot.appointments) &&
-      this.state().appointments.length === 0 &&
-      storedSnapshot.appointments.length > 0
-    ) {
-      this.state.set(storedSnapshot);
-    }
+  async waitForSave(): Promise<boolean> {
+    return this.pendingSave;
+  }
 
-    if (this.network.isOnline() && this.offlineStorage.pendingCount() > 0) {
+  private async bootstrapOfflineStorage(): Promise<void> {
+    try {
+      await this.network.initialize();
+      const saved = await this.offlineStorage.initialize(this.state());
+      this.state.set(saved);
+      this.isReady.set(true);
+    } catch (error) {
+      console.error('No se pudo abrir el almacenamiento local.', error);
+    }
+  }
+
+  async retrySync(): Promise<void> {
+    if (!this.isReady()) {
+      await this.bootstrapOfflineStorage();
+      return;
+    }
+    this.persistState(this.state());
+    if (await this.waitForSave()) {
       await this.syncOfflineChanges();
     }
   }
 
-  // Sincroniza automáticamente los datos guardados offline cuando vuelve la conexión
   async syncOfflineChanges(): Promise<number> {
-    const syncedCount = await this.offlineStorage.syncQueue(() => {
-      this.updateState((prev) => ({
-        ...prev,
-        barbers: prev.barbers.map((barber) => ({
-          ...barber,
-          services: barber.services.map((srv) =>
-            srv.syncStatus === 'pending' ? { ...srv, syncStatus: 'synced' } : srv
-          ),
-        })),
-        appointments: prev.appointments.map((apt) =>
-          apt.syncStatus === 'pending' ? { ...apt, syncStatus: 'synced' } : apt
-        ),
-      }));
-    });
-
-    if (syncedCount > 0) {
-      const toast = await this.toastCtrl.create({
-        message: `Conexión recuperada · Se sincronizaron ${syncedCount} ${
-          syncedCount === 1 ? 'cambio guardado offline' : 'cambios guardados offline'
-        }`,
-        duration: 2800,
-        position: 'bottom',
-        color: 'success',
-      });
-      await toast.present();
+    if (!this.isReady()) {
+      return 0;
     }
-
-    return syncedCount;
+    return this.offlineStorage.syncQueue();
   }
 }

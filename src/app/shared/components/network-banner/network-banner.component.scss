@@ -130,3 +130,13 @@
   background: var(--pj-green);
   color: #101113;
 }
+
+.pj-net-banner button {
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}

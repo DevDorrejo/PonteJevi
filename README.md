@@ -20,7 +20,7 @@ Aplicación móvil desarrollada con **Ionic + Angular + Capacitor** para gestion
 - **Perfil Pro (`/pro/settings`):** edición completa del perfil del barbero, modalidad (barbería o independiente), sector, silla, especialidad y horario laboral.
 
 ### Navegación, conectividad y gestos implementados
-- **Detección de red y modo offline (`@capacitor/network` + `@ionic/storage-angular`):** indicador superior en tiempo real (`En línea` / `Sin conexión`), guardado local persistente con cola de cambios pendientes y sincronización automática al recuperar la conexión.
+- **Detección de red y modo offline (`@capacitor/network` + `@ionic/storage-angular`):** indicador superior en tiempo real (`En línea` / `Sin conexión`), guardado persistente y cola de cambios. Al recuperar la conexión, la cola actualiza una copia local de demostración y retira cada operación después de guardarla. La app todavía no tiene backend ni comparte datos entre dispositivos.
 - **Barra de navegación inferior** de ancho completo con 3 pestañas de igual tamaño tanto para Cliente como para Barbero, en móvil, tablet y escritorio.
 - **Gestos táctiles nativos:** **Swipe** (`ion-item-sliding`), **Pull-to-refresh** (`ion-refresher`), **Pinch/Zoom** y **Long-press**.
 
@@ -45,3 +45,15 @@ Para generar el build web o sincronizar con Android:
 npm run build
 npx cap sync android
 ```
+
+## AP4: conectividad y modo offline
+
+Para probarlo en Android, abre la aplicación con WiFi y activa el modo avión.
+Crea una cita y comprueba que aparezca como «Guardado local». Al volver el
+WiFi, la aplicación procesa el cambio automáticamente en un destino local de
+prueba y muestra el resultado en el banner.
+
+- [Detector de red](src/app/core/services/network.service.ts)
+- [Indicador de conexión](src/app/shared/components/network-banner/)
+- [Guardado local y cola de cambios](src/app/core/services/offline-storage.service.ts)
+- [Inicio de la sincronización](src/app/core/services/barbershop-store.service.ts)

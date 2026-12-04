@@ -105,6 +105,10 @@ export class ProServicesPage {
       return;
     }
 
+    if (!await this.store.waitForSave()) {
+      return;
+    }
+
     this.newName = '';
     const isOffline = !this.network.isOnline();
     const toast = await this.toastCtrl.create({
@@ -197,6 +201,10 @@ export class ProServicesPage {
         color: 'warning',
       });
       await toast.present();
+      return;
+    }
+
+    if (!await this.store.waitForSave()) {
       return;
     }
 

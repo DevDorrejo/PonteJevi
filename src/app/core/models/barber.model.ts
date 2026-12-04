@@ -1,4 +1,4 @@
-// Tipos base para manejar cuentas reales, barberos, servicios y turnos de la app
+// Datos de las cuentas, los barberos y las citas.
 
 export type UserRole = 'client' | 'barber';
 export type AuthProvider = 'password' | 'google' | 'demo';
@@ -13,11 +13,24 @@ export type AppointmentStatus =
 
 export interface OfflineQueueItem {
   id: string;
-  entityType: 'appointment' | 'service' | 'profile';
+  entityType: 'appointment' | 'service';
   action: 'create' | 'update' | 'delete';
   entityId: string;
   summary: string;
   createdAt: string;
+  data?: AppointmentItem | ServiceItem;
+}
+
+export interface AppState {
+  currentUser: UserAccount | null;
+  registeredAccounts: UserAccount[];
+  barbers: BarberProfile[];
+  appointments: AppointmentItem[];
+}
+
+export interface DemoData {
+  appointments: AppointmentItem[];
+  services: ServiceItem[];
 }
 
 export interface UserAccount {

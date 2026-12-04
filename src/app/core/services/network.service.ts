@@ -1,17 +1,18 @@
 import { Injectable, NgZone, OnDestroy, computed, inject, signal } from '@angular/core';
-import { PluginListenerHandle } from '@capacitor/core';
+import { Capacitor, PluginListenerHandle } from '@capacitor/core';
 import { ConnectionStatus, ConnectionType, Network } from '@capacitor/network';
 
-// Servicio reactivo para detectar la conectividad en tiempo real usando @capacitor/network
+// Consulta la conexión y avisa cuando cambia.
 @Injectable({ providedIn: 'root' })
 export class NetworkService implements OnDestroy {
   private ngZone = inject(NgZone);
 
-  private initialized = false;
+  private initialization?: Promise<void>;
+  error = signal<string | null>(null);
   private networkListener?: PluginListenerHandle;
   private onWindowOnline = () =>
     this.ngZone.run(() =>
-      this.applyStatus({ connected: true, connectionType: 'wifi' })
+      this.applyStatus({ connected: true, connectionType: 'unknown' })
     );
   private onWindowOffline = () =>
     this.ngZone.run(() =>
@@ -21,7 +22,7 @@ export class NetworkService implements OnDestroy {
   // Estado reactivo observable desde componentes y servicios
   isOnline = signal<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
   connectionType = signal<ConnectionType>(
-    typeof navigator !== 'undefined' && !navigator.onLine ? 'none' : 'wifi'
+    typeof navigator !== 'undefined' && !navigator.onLine ? 'none' : 'unknown'
   );
   lastChangedAt = signal<string>(new Date().toISOString());
 
@@ -51,34 +52,40 @@ export class NetworkService implements OnDestroy {
   }
 
   // Consulta el estado inicial y escucha cambios nativos de red con Network.addListener
-  async initialize(): Promise<void> {
-    if (this.initialized) {
-      return;
-    }
-    this.initialized = true;
+  initialize(): Promise<void> {
+    this.initialization ??= this.startListening();
+    return this.initialization;
+  }
 
-    if (typeof window !== 'undefined') {
+  private async startListening(): Promise<void> {
+    if (!Capacitor.isNativePlatform() && typeof window !== 'undefined') {
       window.addEventListener('online', this.onWindowOnline);
       window.addEventListener('offline', this.onWindowOffline);
     }
 
     try {
-      const initialStatus = await Network.getStatus();
-      this.ngZone.run(() => this.applyStatus(initialStatus));
-
+      let changed = false;
       this.networkListener = await Network.addListener(
         'networkStatusChange',
         (status) => {
+          changed = true;
+          this.error.set(null);
           this.ngZone.run(() => this.applyStatus(status));
         }
       );
-    } catch {
-      // Si el entorno no tiene puente nativo disponible, mantenemos el estado web del navegador
+      const initialStatus = await Network.getStatus();
+      this.error.set(null);
+      if (!changed) {
+        this.ngZone.run(() => this.applyStatus(initialStatus));
+      }
+    } catch (error) {
+      console.warn('No se pudo consultar el estado de red.', error);
       this.ngZone.run(() => {
-        const online = typeof navigator !== 'undefined' ? navigator.onLine : true;
+        const online = !Capacitor.isNativePlatform() && typeof navigator !== 'undefined' && navigator.onLine;
+        this.error.set('No se pudo consultar la red. Reintenta la detección.');
         this.applyStatus({
           connected: online,
-          connectionType: online ? 'wifi' : 'none',
+          connectionType: online ? 'unknown' : 'none',
         });
       });
     }
@@ -87,14 +94,20 @@ export class NetworkService implements OnDestroy {
   // Fuerza una lectura puntual del estado de red actual
   async refreshStatus(): Promise<ConnectionStatus> {
     try {
+      if (!this.networkListener) {
+        this.initialization = undefined;
+        await this.initialize();
+      }
       const current = await Network.getStatus();
+      this.error.set(null);
       this.ngZone.run(() => this.applyStatus(current));
       return current;
-    } catch {
-      const online = typeof navigator !== 'undefined' ? navigator.onLine : true;
+    } catch (error) {
+      console.warn('No se pudo actualizar el estado de red.', error);
+      const online = !Capacitor.isNativePlatform() && typeof navigator !== 'undefined' && navigator.onLine;
       const fallback: ConnectionStatus = {
         connected: online,
-        connectionType: online ? 'wifi' : 'none',
+        connectionType: online ? 'unknown' : 'none',
       };
       this.ngZone.run(() => this.applyStatus(fallback));
       return fallback;

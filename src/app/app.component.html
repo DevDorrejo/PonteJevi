@@ -2,7 +2,11 @@
   <div class="ion-page pj-app-shell" id="main-content">
     <app-network-banner></app-network-banner>
     <div class="pj-outlet-host">
-      <ion-router-outlet [animated]="false"></ion-router-outlet>
+      @if (store.isReady()) {
+        <ion-router-outlet [animated]="false"></ion-router-outlet>
+      } @else {
+        <p role="status">Preparando los datos locales...</p>
+      }
     </div>
 
     @if (showNavigation()) {

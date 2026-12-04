@@ -225,6 +225,10 @@ export class ClientBookPage implements OnInit {
       return;
     }
 
+    if (!await this.store.waitForSave()) {
+      return;
+    }
+
     this.bookingNotes = this.store.currentUser()?.preferredCutNote ?? '';
     const isOffline = !this.network.isOnline();
     const toast = await this.toastCtrl.create({
