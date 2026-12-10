@@ -1,6 +1,7 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import {
   AppointmentItem,
+  AppointmentStatus,
   AppState,
   BarberKind,
   BarberProfile,
@@ -9,6 +10,7 @@ import {
   UserAccount,
   UserRole,
 } from '../models/barber.model';
+import { NfcCheckInResult, NfcPassPayload } from '../models/connectivity.model';
 import { NetworkService } from './network.service';
 import { OfflineStorageService } from './offline-storage.service';
 
@@ -197,6 +199,13 @@ export class BarbershopStoreService {
 
   private state = signal<AppState>(this.loadInitialState());
   isReady = signal(false);
+  lastTurnTransition = signal<{
+    appointmentId: string;
+    status: AppointmentStatus;
+    barberName: string;
+    chairCode: string;
+    seq: number;
+  } | null>(null);
   private pendingSave: Promise<boolean> = Promise.resolve(true);
 
   constructor() {
@@ -784,6 +793,7 @@ export class BarbershopStoreService {
         return apt;
       }),
     }));
+    this.emitTurnTransition(target.id, 'called', target.barberName, target.chairCode);
   }
 
   // Permite disparar el aviso del barbero directo desde la vista del cliente durante la demo
@@ -797,21 +807,291 @@ export class BarbershopStoreService {
   }
 
   confirmClientAtChair(appointmentId: string): void {
+    const target = this.appointments().find((a) => a.id === appointmentId);
     this.updateState((prev) => ({
       ...prev,
       appointments: prev.appointments.map((apt) =>
         apt.id === appointmentId ? { ...apt, status: 'in_service' } : apt
       ),
     }));
+    if (target) {
+      this.emitTurnTransition(target.id, 'in_service', target.barberName, target.chairCode);
+    }
   }
 
   completeService(appointmentId: string): void {
+    const target = this.appointments().find((a) => a.id === appointmentId);
     this.updateState((prev) => ({
       ...prev,
       appointments: prev.appointments.map((apt) =>
         apt.id === appointmentId ? { ...apt, status: 'completed' } : apt
       ),
     }));
+    if (target) {
+      this.emitTurnTransition(target.id, 'completed', target.barberName, target.chairCode);
+    }
+  }
+
+  // Registra o actualiza en el cliente el catálogo recibido de un barbero por BLE o Wi-Fi Direct.
+  upsertRemoteBarberCatalog(barber: BarberProfile): void {
+    this.updateState((prev) => {
+      const hasAccount = prev.registeredAccounts.some(
+        (acc) => acc.role === 'barber' && acc.barberId === barber.id
+      );
+      const nextAccounts = hasAccount
+        ? prev.registeredAccounts
+        : [
+            ...prev.registeredAccounts,
+            {
+              id: `remote-${barber.id}`,
+              name: barber.name,
+              email: `${barber.id}@pontejevi.local`,
+              role: 'barber' as UserRole,
+              provider: 'demo' as const,
+              barberId: barber.id,
+              avatarInitials: barber.initials || computeInitials(barber.name),
+            },
+          ];
+
+      const exists = prev.barbers.some((b) => b.id === barber.id);
+      const nextBarbers = exists
+        ? prev.barbers.map((b) => (b.id === barber.id ? { ...b, ...barber } : b))
+        : [barber, ...prev.barbers];
+
+      return {
+        ...prev,
+        registeredAccounts: nextAccounts,
+        barbers: nextBarbers,
+      };
+    });
+  }
+
+  // Inserta o actualiza en la cola del barbero una cita enviada por otro dispositivo vía BLE o Wi-Fi Direct.
+  receivePeerAppointment(incoming: AppointmentItem): { appointment: AppointmentItem; queuePosition: number } {
+    const activeBarber = this.activeBarberProfile();
+    const normalized: AppointmentItem = {
+      ...incoming,
+      barberId: activeBarber?.id || incoming.barberId,
+      barberName: activeBarber?.name || incoming.barberName,
+      shopName: activeBarber?.shopName || incoming.shopName,
+      chairCode: incoming.chairCode || activeBarber?.chairLabel || 'Silla #1',
+    };
+
+    this.updateState((prev) => {
+      const exists = prev.appointments.some((apt) => apt.id === normalized.id);
+      const appointments = exists
+        ? prev.appointments.map((apt) => (apt.id === normalized.id ? normalized : apt))
+        : [normalized, ...prev.appointments];
+      return { ...prev, appointments };
+    });
+
+    const waiting = this.barberWaitingQueue();
+    const idx = waiting.findIndex((apt) => apt.id === normalized.id);
+    return {
+      appointment: normalized,
+      queuePosition: idx >= 0 ? idx + 1 : waiting.length,
+    };
+  }
+
+  // Aplica en el teléfono del cliente una actualización de turno enviada en vivo desde la tableta del barbero.
+  applyRemoteTurnStatus(appointmentId: string, status: AppointmentStatus, chairCode?: string): boolean {
+    const existing = this.appointments().find((apt) => apt.id === appointmentId);
+    if (!existing) {
+      return false;
+    }
+    const calledAt = status === 'called' ? new Date().toISOString() : existing.calledAt;
+    this.updateState((prev) => ({
+      ...prev,
+      appointments: prev.appointments.map((apt) =>
+        apt.id === appointmentId
+          ? {
+              ...apt,
+              status,
+              chairCode: chairCode || apt.chairCode,
+              calledAt,
+            }
+          : apt
+      ),
+    }));
+    return true;
+  }
+
+  private emitTurnTransition(
+    appointmentId: string,
+    status: AppointmentStatus,
+    barberName: string,
+    chairCode: string
+  ): void {
+    this.lastTurnTransition.update((prev) => ({
+      appointmentId,
+      status,
+      barberName,
+      chairCode,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+  }
+
+  // Construye un pase NFC/BLE compacto a partir del turno activo o de la silla del barbero.
+  buildConnectivityTurnPass(): NfcPassPayload {
+    const activeApt =
+      this.currentRole() === 'barber'
+        ? this.barberInServiceAppointment() ??
+          this.barberCalledAppointment() ??
+          this.barberWaitingQueue()[0] ??
+          null
+        : this.clientFocusAppointment();
+
+    if (activeApt) {
+      return {
+        v: 1,
+        type: 'appointment_pass',
+        barberId: activeApt.barberId,
+        barberName: activeApt.barberName,
+        shopName: activeApt.shopName,
+        chairCode: activeApt.chairCode,
+        appointmentId: activeApt.id,
+        clientName: activeApt.clientName,
+        serviceName: activeApt.serviceName,
+        issuedAt: new Date().toISOString(),
+      };
+    }
+
+    const barber = this.activeBarberProfile();
+    return {
+      v: 1,
+      type: 'chair_checkin',
+      barberId: barber.id,
+      barberName: barber.name,
+      shopName: barber.shopName,
+      chairCode: barber.chairLabel,
+      serviceName: barber.services.find((s) => s.active)?.name ?? barber.services[0]?.name,
+      issuedAt: new Date().toISOString(),
+    };
+  }
+
+  // Aplica un check-in recibido por etiqueta NFC y actualiza la cola de turnos de forma durable.
+  applyNfcCheckIn(pass: NfcPassPayload): NfcCheckInResult {
+    const user = this.currentUser();
+    const barber = this.barbers().find((b) => b.id === pass.barberId);
+    if (!barber) {
+      return {
+        ok: false,
+        outcome: 'barber_not_found',
+        message: 'El barbero indicado en la etiqueta NFC no está registrado en la app.',
+      };
+    }
+
+    if (user?.role === 'barber') {
+      const candidates = this.appointments().filter(
+        (apt) => apt.barberId === barber.id && apt.status !== 'completed'
+      );
+      const target =
+        (pass.appointmentId
+          ? candidates.find((apt) => apt.id === pass.appointmentId)
+          : undefined) ??
+        candidates.find((apt) => apt.status === 'called' || apt.status === 'confirmed' || apt.status === 'pending') ??
+        candidates[0];
+
+      if (!target) {
+        return {
+          ok: false,
+          outcome: 'no_waiting_appointment',
+          message: `Etiqueta de ${pass.chairCode} leída, pero no hay turnos en espera para asignar.`,
+        };
+      }
+
+      if (target.status === 'in_service') {
+        return {
+          ok: true,
+          outcome: 'already_in_service',
+          appointmentId: target.id,
+          message: `${target.clientName} ya está en atención en ${pass.chairCode}.`,
+        };
+      }
+
+      this.confirmClientAtChair(target.id);
+      return {
+        ok: true,
+        outcome: 'seated',
+        appointmentId: target.id,
+        message: `Check-in NFC aplicado: ${target.clientName} pasó a ${pass.chairCode}.`,
+      };
+    }
+
+    const clientId = user?.id ?? 'client-walddys';
+    const clientName = user?.name ?? 'Cliente Ponte Jevi';
+    const clientAppointments = this.appointments().filter(
+      (apt) => apt.clientId === clientId && apt.status !== 'completed'
+    );
+    const existing =
+      (pass.appointmentId
+        ? clientAppointments.find((apt) => apt.id === pass.appointmentId)
+        : undefined) ?? clientAppointments.find((apt) => apt.barberId === barber.id);
+
+    if (existing) {
+      if (existing.status === 'in_service') {
+        return {
+          ok: true,
+          outcome: 'already_in_service',
+          appointmentId: existing.id,
+          message: `Tu turno (${existing.serviceName}) ya estaba en atención en ${pass.chairCode}.`,
+        };
+      }
+      this.confirmClientAtChair(existing.id);
+      return {
+        ok: true,
+        outcome: 'seated',
+        appointmentId: existing.id,
+        message: `Check-in NFC confirmado: pasaste a ${pass.chairCode} con ${barber.name}.`,
+      };
+    }
+
+    const service =
+      barber.services.find((s) => s.active && (!pass.serviceName || s.name === pass.serviceName)) ??
+      barber.services.find((s) => s.active) ??
+      barber.services[0];
+
+    if (!service) {
+      return {
+        ok: false,
+        outcome: 'barber_not_found',
+        message: 'El barbero no tiene servicios disponibles para crear el turno NFC.',
+      };
+    }
+
+    const now = new Date();
+    const created: AppointmentItem = {
+      id: `apt-nfc-${Date.now()}`,
+      clientId,
+      clientName,
+      clientPhone: user?.phone,
+      barberId: barber.id,
+      barberName: barber.name,
+      shopName: barber.shopName,
+      serviceId: service.id,
+      serviceName: service.name,
+      priceDop: service.priceDop,
+      durationMinutes: service.durationMinutes,
+      dateLabel: 'Hoy',
+      timeLabel: now.toLocaleTimeString('es-DO', { hour: 'numeric', minute: '2-digit' }),
+      status: 'in_service',
+      chairCode: pass.chairCode || barber.chairLabel,
+      notes: 'Check-in rápido por NFC',
+      referenceImage: 'assets/brand/guia-degradado.svg',
+      createdAt: now.toISOString(),
+    };
+
+    this.updateState((prev) => ({
+      ...prev,
+      appointments: [created, ...prev.appointments],
+    }));
+
+    return {
+      ok: true,
+      outcome: 'created_and_seated',
+      appointmentId: created.id,
+      message: `Turno express NFC creado y en silla (${pass.chairCode} · ${barber.name}).`,
+    };
   }
 
   addBarberService(
