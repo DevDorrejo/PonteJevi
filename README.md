@@ -46,14 +46,42 @@ npm run build
 npx cap sync android
 ```
 
-## AP4: conectividad y modo offline
+## Entrega AP4
 
-Para probarlo en Android, abre la aplicación con WiFi y activa el modo avión.
-Crea una cita y comprueba que aparezca como «Guardado local». Al volver el
-WiFi, la aplicación procesa el cambio automáticamente en un destino local de
-prueba y muestra el resultado en el banner.
+La sincronización de esta práctica utiliza un destino local de prueba. La
+rúbrica no exige un backend. El plugin informa el estado de la red, que no
+garantiza acceso a internet.
 
-- [Detector de red](src/app/core/services/network.service.ts)
-- [Indicador de conexión](src/app/shared/components/network-banner/)
-- [Guardado local y cola de cambios](src/app/core/services/offline-storage.service.ts)
-- [Inicio de la sincronización](src/app/core/services/barbershop-store.service.ts)
+El estado de la app, las operaciones pendientes y la copia de demostración se
+guardan juntos con Ionic Storage bajo la clave `ponte_jevi_offline_v2`. Una
+operación incluye sus datos y se procesa en orden; si la escritura falla, sigue
+pendiente. También se recuperan los pendientes al abrir la app con conexión.
+Los perfiles y las cuentas permanecen en el almacenamiento de este dispositivo;
+la cola de AP4 cubre las citas y los servicios.
+
+Pruebas y compilación del proyecto:
+
+```bash
+npm test
+npm run build
+npx cap sync android
+```
+
+## Conectividad móvil (Bluetooth LE, Wi-Fi Direct y NFC)
+
+- **Pestaña Conectar (`/connectivity`):** conectividad inalámbrica entre dispositivos para sincronizar la tableta del barbero y el teléfono del cliente sin depender de Internet:
+  - **Bluetooth LE (`src/app/core/services/bluetooth.service.ts` + `PonteJeviBleServerPlugin.java`):** escaneo y conexión GATT mediante `@capacitor-community/bluetooth-le` (y **Web Bluetooth API** en navegador) y modo recepción anfitrión para anunciar el servicio `0000ffe0`, recibir citas y emitir llamados en vivo.
+  - **Wi-Fi Direct (`src/app/core/services/wifi-direct.service.ts` + `PonteJeviWifiDirectPlugin.java`):** enlace P2P directo (`WifiP2pManager` + socket TCP `8988`) para transferir citas completas con fotos de referencia del corte y catálogos sin router.
+  - **NFC (`src/app/core/services/nfc.service.ts` + `PonteJeviNfcPlugin.java`):** lectura y escritura NDEF condicional cuando el dispositivo físico dispone de chip NFC.
+- **Permisos Android:** declarados en `android/app/src/main/AndroidManifest.xml` (`BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, `BLUETOOTH_ADVERTISE`, `NEARBY_WIFI_DEVICES`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`, `ACCESS_FINE_LOCATION`, `NFC`).
+
+## Servicios de Localización y Sensores
+
+- **Pestaña Mapa (`/location`):** integración de geolocalización real, mapa interactivo, geofencing con Haversine y sensores del dispositivo (`src/app/features/location/`):
+  - **Geolocalización y rastreo (`@capacitor/geolocation` + `src/app/core/services/geolocation.service.ts`):** lectura puntual (`getCurrentPosition()`) mostrando latitud, longitud y precisión junto al marcador azul (`#2563eb` con borde blanco); rastreo continuo (`watchPosition()`) con cálculo de distancia acumulada, polilínea azul en tiempo real y liberación limpia de escucha (`clearWatch()`).
+  - **Mapa interactivo (`leaflet` + OpenStreetMap):** mapa con marcador personalizado del usuario, anillo de precisión GPS, trazado de ruta, marcador/círculo de geocerca, interruptor flotante **Mapa interactivo** para crear o eliminar puntos desde su burbuja y controles flotantes contextuales (**Mi ubicación** y **Ver zona**).
+  - **Manejo de permisos y errores (`src/app/core/models/location.model.ts`):** verificación automática al entrar y clasificación explícita de errores (`PERMISSION_DENIED`, `GPS_DISABLED`, `NO_SIGNAL`, `TIMEOUT`, `UNSUPPORTED`) con banner flotante sobre el mapa e historial diagnóstico.
+  - **Simulación de geofencing (Fórmula de Haversine):** cálculo de distancia geodésica (`R = 6,371 km`), detección de estado **Dentro / Fuera**, radio configurable (`25 m – 2,000 m`), zonas rápidas, registro de eventos de entrada/salida y simulador interactivo con marcador azul arrastrable (`#3b82f6`).
+  - **Sensores de movimiento (`@capacitor/motion` + `src/app/core/services/motion-sensor.service.ts`):** lectura en tiempo real de acelerómetro (`X`, `Y`, `Z`, gravedad y rotación) y orientación/giroscopio (`alpha`, `beta`, `gamma`), más gesto de sacudida configurable para refrescar el GPS.
+- **Permisos Android (`android/app/src/main/AndroidManifest.xml`):** `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` y `<uses-feature android:name="android.hardware.location.gps" android:required="false" />`.
+- **Verificación (`npm test`):** **26/26 pruebas unitarias aprobadas** (`tests/location.test.mjs`, `tests/connectivity.test.mjs`, `tests/offline-storage.test.mjs`) y compilación Android validada sobre Samsung Galaxy Tab S10 FE (`SM-X520`, Android 17).

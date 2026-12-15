@@ -17,6 +17,8 @@ import { addIcons } from 'ionicons';
 import {
   addCircleOutline,
   addOutline,
+  alertCircleOutline,
+  bluetoothOutline,
   calendarOutline,
   callOutline,
   checkmarkCircleOutline,
@@ -25,33 +27,51 @@ import {
   closeOutline,
   cloudDoneOutline,
   cloudOfflineOutline,
+  compassOutline,
   createOutline,
   cutOutline,
   expandOutline,
+  flagOutline,
   flashOutline,
+  hardwareChipOutline,
   imageOutline,
+  linkOutline,
+  locateOutline,
   locationOutline,
   lockClosedOutline,
   logOutOutline,
   mailOutline,
+  mapOutline,
+  navigateOutline,
   notificationsOutline,
   peopleOutline,
   personOutline,
+  phonePortraitOutline,
+  playOutline,
+  pulseOutline,
+  radioOutline,
   refreshOutline,
   searchOutline,
+  sendOutline,
   settingsOutline,
   shieldCheckmarkOutline,
   sparklesOutline,
+  speedometerOutline,
   star,
+  stopCircleOutline,
   storefrontOutline,
   swapHorizontalOutline,
   syncOutline,
+  terminalOutline,
   timeOutline,
   trashOutline,
+  unlinkOutline,
+  warningOutline,
   wifiOutline,
 } from 'ionicons/icons';
 import { Subscription, filter } from 'rxjs';
 import { BarbershopStoreService } from './core/services/barbershop-store.service';
+import { ConnectivitySyncService } from './core/services/connectivity-sync.service';
 import { NetworkService } from './core/services/network.service';
 import { NetworkBannerComponent } from './shared/components/network-banner/network-banner.component';
 
@@ -75,6 +95,16 @@ const CLIENT_TABS: NavTabItem[] = [
     icon: 'add-circle-outline',
   },
   {
+    label: 'Conectar',
+    url: '/connectivity',
+    icon: 'bluetooth-outline',
+  },
+  {
+    label: 'Mapa',
+    url: '/location',
+    icon: 'location-outline',
+  },
+  {
     label: 'Perfil',
     url: '/client/profile',
     icon: 'person-outline',
@@ -92,6 +122,16 @@ const BARBER_TABS: NavTabItem[] = [
     label: 'Servicios',
     url: '/pro/services',
     icon: 'cut-outline',
+  },
+  {
+    label: 'Conectar',
+    url: '/connectivity',
+    icon: 'bluetooth-outline',
+  },
+  {
+    label: 'Mapa',
+    url: '/location',
+    icon: 'location-outline',
   },
   {
     label: 'Perfil Pro',
@@ -123,6 +163,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private modalCtrl = inject(ModalController);
   private alertCtrl = inject(AlertController);
   private network = inject(NetworkService);
+  private connectivitySync = inject(ConnectivitySyncService);
   store = inject(BarbershopStoreService);
 
   currentUrl = signal<string>('/auth');
@@ -149,6 +190,8 @@ export class AppComponent implements OnInit, OnDestroy {
     addIcons({
       addCircleOutline,
       addOutline,
+      alertCircleOutline,
+      bluetoothOutline,
       calendarOutline,
       callOutline,
       checkmarkCircleOutline,
@@ -157,29 +200,46 @@ export class AppComponent implements OnInit, OnDestroy {
       closeOutline,
       cloudDoneOutline,
       cloudOfflineOutline,
+      compassOutline,
       createOutline,
       cutOutline,
       expandOutline,
+      flagOutline,
       flashOutline,
+      hardwareChipOutline,
       imageOutline,
+      linkOutline,
+      locateOutline,
       locationOutline,
       lockClosedOutline,
       logOutOutline,
       mailOutline,
+      mapOutline,
+      navigateOutline,
       notificationsOutline,
       peopleOutline,
       personOutline,
+      phonePortraitOutline,
+      playOutline,
+      pulseOutline,
+      radioOutline,
       refreshOutline,
       searchOutline,
+      sendOutline,
       settingsOutline,
       shieldCheckmarkOutline,
       sparklesOutline,
+      speedometerOutline,
       star,
+      stopCircleOutline,
       storefrontOutline,
       swapHorizontalOutline,
       syncOutline,
+      terminalOutline,
       timeOutline,
       trashOutline,
+      unlinkOutline,
+      warningOutline,
       wifiOutline,
     });
   }

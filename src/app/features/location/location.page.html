@@ -1,0 +1,544 @@
+<ion-content class="ion-padding pj-content-pad">
+  <div class="pj-loc-container">
+    <header class="pj-loc-header">
+      <span class="pj-brand-kicker">PONTE JEVI RD</span>
+      <h1 class="pj-page-title pj-compact-title">Ubicación y Sensores</h1>
+    </header>
+
+    <div class="pj-segment-wrap">
+      <ion-segment [value]="activeTab()" (ionChange)="onTabChange($event)" class="pj-loc-segment">
+        <ion-segment-button value="gps">
+          <ion-label>GPS y Mapa</ion-label>
+        </ion-segment-button>
+        <ion-segment-button value="geofence">
+          <ion-label>Geofencing</ion-label>
+        </ion-segment-button>
+        <ion-segment-button value="sensors">
+          <ion-label>Sensores</ion-label>
+        </ion-segment-button>
+      </ion-segment>
+    </div>
+
+    <!-- Mapa interactivo Leaflet.js + OpenStreetMap sin barra ni pie externo -->
+    <ion-card class="pj-card pj-map-card" [class.pj-map-hidden]="activeTab() === 'sensors'">
+      <div class="pj-map-stage">
+        <div
+          #mapContainer
+          class="pj-leaflet-map"
+          aria-label="Mapa interactivo de ubicación y geocerca"
+        ></div>
+
+        @if (bannerState(); as banner) {
+          <div class="pj-map-banner" role="alert">
+            <ion-icon name="alert-circle-outline" class="pj-banner-icon"></ion-icon>
+            <div class="pj-banner-copy">
+              <div class="pj-banner-head">
+                <span class="pj-error-code">{{ banner.code }}</span>
+                <strong>{{ banner.title }}</strong>
+              </div>
+              <p>{{ banner.message }}</p>
+            </div>
+            <ion-button class="pj-banner-cta" size="small" (click)="onBannerAction()">
+              {{ banner.actionLabel }}
+            </ion-button>
+            @if (banner.dismissible) {
+              <button
+                type="button"
+                class="pj-icon-close"
+                aria-label="Cerrar aviso"
+                (click)="geo.clearError()"
+              >
+                <ion-icon name="close-outline"></ion-icon>
+              </button>
+            }
+          </div>
+        }
+
+        @if (activeTab() === 'geofence') {
+          <div class="pj-map-tap-pill">
+            <span class="pj-tap-label">Mapa interactivo</span>
+            <ion-toggle
+              class="pj-compact-toggle"
+              aria-label="Activar mapa interactivo"
+              [checked]="tapMapSetsGeofence()"
+              (ionChange)="tapMapSetsGeofence.set($any($event).detail.checked)"
+            ></ion-toggle>
+          </div>
+        }
+
+        <div class="pj-map-fabs">
+          <button
+            type="button"
+            class="pj-map-fab"
+            [class.pj-fab-busy]="geo.isLocating()"
+            aria-label="Mi ubicación"
+            (click)="onMyLocationTap()"
+          >
+            <ion-icon name="locate-outline"></ion-icon>
+          </button>
+
+          @if (activeTab() === 'geofence' && geo.geofenceZone()) {
+            <button
+              type="button"
+              class="pj-map-fab pj-fab-secondary"
+              aria-label="Ver zona"
+              (click)="centerOnGeofence()"
+            >
+              <ion-icon name="flag-outline"></ion-icon>
+            </button>
+          }
+        </div>
+      </div>
+    </ion-card>
+
+    <!-- Pestaña 1: GPS y Rastreo continuo compacto -->
+    @if (activeTab() === 'gps') {
+      <section aria-label="Panel GPS y rastreo continuo">
+        <ion-card class="pj-card pj-compact-card">
+          <ion-card-content>
+            <div class="pj-gps-head">
+              <h2 class="pj-section-title">Ubicación y rastreo</h2>
+              @if (geo.currentPosition(); as pos) {
+                <span class="pj-updated-chip">Actualizado: {{ fmtTime(pos.timestamp) }}</span>
+              }
+            </div>
+
+            <div class="pj-metrics-grid pj-metrics-3">
+              <div class="pj-metric-box">
+                <span class="pj-metric-label">Latitud</span>
+                <strong class="pj-metric-val">{{ fmtCoord(geo.currentPosition()?.latitude) }}</strong>
+              </div>
+              <div class="pj-metric-box">
+                <span class="pj-metric-label">Longitud</span>
+                <strong class="pj-metric-val">{{ fmtCoord(geo.currentPosition()?.longitude) }}</strong>
+              </div>
+              <div class="pj-metric-box">
+                <span class="pj-metric-label">Precisión</span>
+                <strong class="pj-metric-val">
+                  @if (geo.currentPosition(); as pos) {
+                    ± {{ pos.accuracy.toFixed(1) }} m
+                  } @else {
+                    —
+                  }
+                </strong>
+              </div>
+            </div>
+
+            <div class="pj-track-bar">
+              <ion-button
+                [class]="geo.isTracking() ? 'pj-danger-btn' : 'pj-gold-btn'"
+                size="small"
+                (click)="onToggleTracking()"
+              >
+                <ion-icon
+                  slot="start"
+                  [name]="geo.isTracking() ? 'stop-circle-outline' : 'play-outline'"
+                ></ion-icon>
+                {{ geo.isTracking() ? 'Detener rastreo' : 'Iniciar rastreo' }}
+              </ion-button>
+
+              <div class="pj-track-stats">
+                <span>Lecturas: <strong>{{ geo.updateCount() }}</strong></span>
+                <span>·</span>
+                <span>Distancia: <strong>{{ fmtDist(geo.totalDistanceMeters()) }}</strong></span>
+              </div>
+
+              @if (geo.trackPath().length > 0) {
+                <ion-button
+                  class="pj-dark-btn"
+                  size="small"
+                  fill="outline"
+                  (click)="onClearTrack()"
+                >
+                  <ion-icon slot="start" name="trash-outline"></ion-icon>
+                  Limpiar
+                </ion-button>
+              }
+            </div>
+
+            @if (recentTrackReadings().length > 0) {
+              <div class="pj-sublist-wrap">
+                <h3 class="pj-sublist-title">Últimas lecturas (watchPosition)</h3>
+                <ion-list class="pj-list" lines="none">
+                  @for (pt of recentTrackReadings(); track pt.timestamp) {
+                    <div class="pj-log-row">
+                      <span>{{ fmtCoord(pt.latitude, 5) }}, {{ fmtCoord(pt.longitude, 5) }}</span>
+                      <span>±{{ pt.accuracy.toFixed(0) }} m · {{ fmtTime(pt.timestamp) }}</span>
+                    </div>
+                  }
+                </ion-list>
+              </div>
+            }
+
+            @if (geo.errorHistory().length > 0) {
+              <div class="pj-sublist-wrap">
+                <h3 class="pj-sublist-title">Diagnóstico GPS</h3>
+                <ion-list class="pj-list" lines="none">
+                  @for (item of geo.errorHistory().slice(0, 3); track item.timestamp + item.code) {
+                    <div class="pj-log-row">
+                      <span><strong class="pj-txt-danger">{{ item.code }}</strong> · {{ item.title }}</span>
+                      <span>{{ fmtTime(item.timestamp) }}</span>
+                    </div>
+                  }
+                </ion-list>
+              </div>
+            }
+          </ion-card-content>
+        </ion-card>
+      </section>
+    }
+
+    <!-- Pestaña 2: Geofencing compacto con Fórmula de Haversine -->
+    @if (activeTab() === 'geofence') {
+      <section aria-label="Panel de geofencing Haversine">
+        <ion-card class="pj-card pj-compact-card">
+          <ion-card-content>
+            <div class="pj-gf-grid">
+              <div>
+                @if (!geo.geofenceZone()) {
+                  <div class="pj-gf-banner pj-gf-waiting">
+                    <ion-icon name="location-outline"></ion-icon>
+                    <div>
+                      <strong>SIN ZONA ACTIVA</strong>
+                      <span>Activa Mapa interactivo y toca el mapa, o elige una zona.</span>
+                    </div>
+                  </div>
+                } @else {
+                  @if (geo.geofenceEvaluation(); as evalRes) {
+                    <div
+                      class="pj-gf-banner"
+                      [class.pj-gf-inside]="evalRes.isInside"
+                      [class.pj-gf-outside]="!evalRes.isInside"
+                    >
+                      <ion-icon
+                        [name]="evalRes.isInside ? 'checkmark-circle-outline' : 'warning-outline'"
+                      ></ion-icon>
+                      <div>
+                        <strong>
+                          {{ evalRes.isInside ? 'DENTRO DE LA ZONA' : 'FUERA DE LA ZONA' }}
+                        </strong>
+                        <span>
+                          {{ evalRes.zone.name }}
+                          @if (geo.isUsingSimulatedGeofencePoint()) {
+                            · Punto simulado (arrastrable)
+                          }
+                        </span>
+                      </div>
+                    </div>
+
+                    <div class="pj-metrics-grid pj-metrics-3">
+                      <div class="pj-metric-box">
+                        <span class="pj-metric-label">Distancia</span>
+                        <strong class="pj-metric-val">{{ fmtDist(evalRes.distanceMeters) }}</strong>
+                      </div>
+                      <div class="pj-metric-box">
+                        <span class="pj-metric-label">Radio</span>
+                        <strong class="pj-metric-val">{{ fmtDist(evalRes.radiusMeters) }}</strong>
+                      </div>
+                      <div class="pj-metric-box">
+                        <span class="pj-metric-label">
+                          {{ evalRes.isInside ? 'Margen' : 'Exceso' }}
+                        </span>
+                        <strong class="pj-metric-val">{{ fmtDist(evalRes.marginMeters) }}</strong>
+                      </div>
+                    </div>
+                  } @else {
+                    <div class="pj-gf-banner pj-gf-waiting">
+                      <ion-icon name="location-outline"></ion-icon>
+                      <div>
+                        <strong>ESPERANDO UBICACIÓN</strong>
+                        <span>Pulsa el botón de ubicación o Simular movimiento.</span>
+                      </div>
+                    </div>
+                  }
+                }
+
+                @if (geo.geofenceZone(); as activeZone) {
+                  <p class="pj-formula-line">
+                    Haversine (R = 6,371 km) · Centro {{ fmtCoord(activeZone.center.latitude, 4) }}, {{ fmtCoord(activeZone.center.longitude, 4) }}
+                  </p>
+                }
+
+                <div class="pj-sim-bar">
+                  <ion-button
+                    [class]="isSimulatingWalk() ? 'pj-danger-btn' : 'pj-dark-btn'"
+                    [fill]="isSimulatingWalk() ? 'solid' : 'outline'"
+                    size="small"
+                    [disabled]="!geo.geofenceZone()"
+                    (click)="onToggleGeofenceSimulation()"
+                  >
+                    <ion-icon
+                      slot="start"
+                      [name]="isSimulatingWalk() ? 'stop-circle-outline' : 'play-outline'"
+                    ></ion-icon>
+                    {{ isSimulatingWalk() ? 'Detener' : 'Simular movimiento' }}
+                  </ion-button>
+
+                  @if (geo.isUsingSimulatedGeofencePoint()) {
+                    <ion-button
+                      class="pj-dark-btn"
+                      fill="outline"
+                      size="small"
+                      (click)="onClearSimulatedPoint()"
+                    >
+                      Volver a GPS real
+                    </ion-button>
+                  }
+                </div>
+              </div>
+
+              <div>
+                <div class="pj-filter-row pj-compact-chips">
+                  @for (zone of presetZones; track zone.id) {
+                    <ion-chip
+                      [class.pj-chip-active]="geo.geofenceZone()?.id === zone.id"
+                      (click)="onSelectPresetZone(zone)"
+                    >
+                      {{ zone.name }}
+                    </ion-chip>
+                  }
+                  <ion-chip
+                    [class.pj-chip-active]="geo.geofenceZone()?.name === 'Mi ubicación actual'"
+                    (click)="onUseCurrentLocationAsGeofence()"
+                  >
+                    Mi ubicación
+                  </ion-chip>
+                </div>
+
+                <div class="pj-slider-head">
+                  <span class="pj-field-label">Radio: {{ fmtDist(geo.geofenceRadiusMeters()) }}</span>
+                  <button
+                    type="button"
+                    class="pj-link-toggle"
+                    (click)="showManualCoords.set(!showManualCoords())"
+                  >
+                    {{ showManualCoords() ? 'Ocultar manual' : 'Coordenadas manuales' }}
+                  </button>
+                </div>
+
+                <ion-range
+                  class="pj-compact-range"
+                  [min]="25"
+                  [max]="2000"
+                  [step]="25"
+                  [value]="geo.geofenceRadiusMeters()"
+                  (ionChange)="onRangeRadiusChange($event)"
+                  aria-label="Radio de geocerca en metros"
+                ></ion-range>
+
+                @if (showManualCoords()) {
+                  <div class="pj-manual-row">
+                    <ion-input
+                      class="pj-text-input"
+                      type="number"
+                      step="0.0001"
+                      placeholder="Latitud"
+                      aria-label="Latitud manual"
+                      [ngModel]="manualLatInput()"
+                      (ngModelChange)="manualLatInput.set($event)"
+                    ></ion-input>
+                    <ion-input
+                      class="pj-text-input"
+                      type="number"
+                      step="0.0001"
+                      placeholder="Longitud"
+                      aria-label="Longitud manual"
+                      [ngModel]="manualLngInput()"
+                      (ngModelChange)="manualLngInput.set($event)"
+                    ></ion-input>
+                    <ion-button class="pj-dark-btn" size="small" fill="outline" (click)="onApplyManualGeofence()">
+                      Aplicar
+                    </ion-button>
+                  </div>
+                }
+              </div>
+            </div>
+          </ion-card-content>
+        </ion-card>
+
+        @if (geo.geofenceEvents().length > 0) {
+          <ion-card class="pj-card pj-compact-card">
+            <ion-card-content>
+              <h2 class="pj-section-title">Historial de entradas y salidas</h2>
+              <ion-list class="pj-list" lines="none">
+                @for (ev of geo.geofenceEvents().slice(0, 5); track ev.id) {
+                  <div class="pj-log-row">
+                    <span>
+                      <strong [class.pj-txt-ok]="ev.type === 'enter'" [class.pj-txt-warn]="ev.type === 'exit'">
+                        {{ ev.type === 'enter' ? 'Entró a la zona' : 'Salió de la zona' }}
+                      </strong>
+                      · {{ ev.zoneName }}
+                    </span>
+                    <span>{{ fmtDist(ev.distanceMeters) }} / {{ fmtDist(ev.radiusMeters) }} · {{ fmtTime(ev.timestamp) }}</span>
+                  </div>
+                }
+              </ion-list>
+            </ion-card-content>
+          </ion-card>
+        }
+      </section>
+    }
+
+    <!-- Pestaña 3: Sensores (@capacitor/motion) -->
+    @if (activeTab() === 'sensors') {
+      <section aria-label="Panel de sensores de movimiento" class="pj-tab-grid">
+        <ion-card class="pj-card pj-full-span">
+          <ion-card-content>
+            <div class="pj-sensor-head">
+              <div>
+                <h2 class="pj-section-title">Sensores &#64;capacitor/motion</h2>
+                <p class="pj-empty-copy">Estado: {{ sensorStatusText() }} · Muestras: {{ motion.sampleCount() }}</p>
+              </div>
+              <ion-button
+                [class]="motion.isActive() ? 'pj-danger-btn' : 'pj-gold-btn'"
+                (click)="onToggleSensors()"
+              >
+                <ion-icon
+                  slot="start"
+                  [name]="motion.isActive() ? 'stop-circle-outline' : 'pulse-outline'"
+                ></ion-icon>
+                {{ motion.isActive() ? 'Detener sensores' : 'Activar sensores' }}
+              </ion-button>
+            </div>
+
+            @if (motion.lastError(); as mErr) {
+              <p class="pj-error-msg pj-mt-sm">{{ mErr }}</p>
+            }
+
+            <div class="pj-sensor-controls">
+              <ion-item lines="none" class="pj-toggle-item">
+                <ion-label>Agitar para actualizar GPS (Sacudidas: {{ motion.shakeCount() }})</ion-label>
+                <ion-toggle
+                  [checked]="shakeToRefreshGps()"
+                  (ionChange)="shakeToRefreshGps.set($any($event).detail.checked)"
+                ></ion-toggle>
+              </ion-item>
+
+              <div class="pj-threshold-row">
+                <span class="pj-field-label">Umbral de sacudida: {{ motion.shakeThreshold() }} m/s²</span>
+                <ion-range
+                  [min]="8"
+                  [max]="30"
+                  [step]="1"
+                  [value]="motion.shakeThreshold()"
+                  (ionChange)="onShakeThresholdChange($event)"
+                  aria-label="Umbral de detección de sacudida"
+                ></ion-range>
+              </div>
+            </div>
+          </ion-card-content>
+        </ion-card>
+
+        <ion-card class="pj-card">
+          <ion-card-content>
+            <div class="pj-card-head-icon">
+              <ion-icon name="phone-portrait-outline"></ion-icon>
+              <h2 class="pj-section-title">Acelerómetro (m/s²)</h2>
+            </div>
+
+            @if (motion.accel(); as acc) {
+              <div class="pj-axis-list">
+                <div class="pj-axis-row">
+                  <div class="pj-axis-labels">
+                    <span>Eje X (Lineal)</span>
+                    <strong>{{ acc.x.toFixed(2) }} m/s²</strong>
+                  </div>
+                  <div class="pj-bar-track">
+                    <div class="pj-bar-fill" [style.width.%]="axisPercent(acc.x)"></div>
+                  </div>
+                </div>
+                <div class="pj-axis-row">
+                  <div class="pj-axis-labels">
+                    <span>Eje Y (Lineal)</span>
+                    <strong>{{ acc.y.toFixed(2) }} m/s²</strong>
+                  </div>
+                  <div class="pj-bar-track">
+                    <div class="pj-bar-fill" [style.width.%]="axisPercent(acc.y)"></div>
+                  </div>
+                </div>
+                <div class="pj-axis-row">
+                  <div class="pj-axis-labels">
+                    <span>Eje Z (Lineal)</span>
+                    <strong>{{ acc.z.toFixed(2) }} m/s²</strong>
+                  </div>
+                  <div class="pj-bar-track">
+                    <div class="pj-bar-fill" [style.width.%]="axisPercent(acc.z)"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pj-metrics-grid">
+                <div class="pj-metric-box">
+                  <span class="pj-metric-label">Magnitud |a|</span>
+                  <strong class="pj-metric-val">{{ acc.magnitude.toFixed(2) }} m/s²</strong>
+                </div>
+                <div class="pj-metric-box">
+                  <span class="pj-metric-label">Lineal</span>
+                  <strong class="pj-metric-val">{{ acc.linearMagnitude.toFixed(2) }} m/s²</strong>
+                </div>
+                <div class="pj-metric-box">
+                  <span class="pj-metric-label">Con gravedad (X, Y, Z)</span>
+                  <strong class="pj-metric-val pj-sm-val">
+                    {{ acc.gx.toFixed(1) }}, {{ acc.gy.toFixed(1) }}, {{ acc.gz.toFixed(1) }}
+                  </strong>
+                </div>
+                <div class="pj-metric-box">
+                  <span class="pj-metric-label">Rotación (α, β, γ) °/s</span>
+                  <strong class="pj-metric-val pj-sm-val">
+                    {{ acc.rotationAlpha.toFixed(1) }}, {{ acc.rotationBeta.toFixed(1) }}, {{ acc.rotationGamma.toFixed(1) }} · {{ acc.interval.toFixed(0) }} ms
+                  </strong>
+                </div>
+              </div>
+            } @else {
+              <p class="pj-empty-copy">Activa los sensores para visualizar los ejes X, Y, Z y la magnitud en tiempo real.</p>
+            }
+          </ion-card-content>
+        </ion-card>
+
+        <ion-card class="pj-card">
+          <ion-card-content>
+            <div class="pj-card-head-icon">
+              <ion-icon name="compass-outline"></ion-icon>
+              <h2 class="pj-section-title">Giroscopio / Orientación (°)</h2>
+            </div>
+
+            @if (motion.orientation(); as ori) {
+              <div class="pj-compass-wrap">
+                <div class="pj-compass-dial" aria-hidden="true">
+                  <span class="pj-compass-n">N</span>
+                  <div
+                    class="pj-compass-needle"
+                    [style.transform]="'rotate(' + ori.alpha + 'deg)'"
+                  ></div>
+                  <div
+                    class="pj-tilt-bubble"
+                    [style.transform]="
+                      'translate(' + tiltOffsetPx(ori.gamma) + 'px, ' + tiltOffsetPx(ori.beta) + 'px)'
+                    "
+                  ></div>
+                </div>
+
+                <div class="pj-metrics-grid pj-metrics-3">
+                  <div class="pj-metric-box">
+                    <span class="pj-metric-label">Alpha (Brújula)</span>
+                    <strong class="pj-metric-val">{{ ori.alpha.toFixed(1) }}°</strong>
+                  </div>
+                  <div class="pj-metric-box">
+                    <span class="pj-metric-label">Beta (Frontal)</span>
+                    <strong class="pj-metric-val">{{ ori.beta.toFixed(1) }}°</strong>
+                  </div>
+                  <div class="pj-metric-box">
+                    <span class="pj-metric-label">Gamma (Lateral)</span>
+                    <strong class="pj-metric-val">{{ ori.gamma.toFixed(1) }}°</strong>
+                  </div>
+                </div>
+              </div>
+            } @else {
+              <p class="pj-empty-copy">Activa los sensores para medir inclinación y orientación angular del dispositivo.</p>
+            }
+          </ion-card-content>
+        </ion-card>
+      </section>
+    }
+  </div>
+</ion-content>

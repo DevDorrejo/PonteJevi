@@ -58,6 +58,18 @@ export const routes: Routes = [
       import('./features/pro-settings/pro-settings.page').then((m) => m.ProSettingsPage),
   },
   {
+    path: 'connectivity',
+    canActivate: [requireAuthGuard],
+    loadComponent: () =>
+      import('./features/connectivity/connectivity.page').then((m) => m.ConnectivityPage),
+  },
+  {
+    path: 'location',
+    canActivate: [requireAuthGuard],
+    loadComponent: () =>
+      import('./features/location/location.page').then((m) => m.LocationPage),
+  },
+  {
     path: '**',
     redirectTo: 'auth',
   },
