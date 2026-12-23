@@ -1,0 +1,10 @@
+<svg width="160" height="120" viewBox="0 0 160 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="160" height="120" rx="16" fill="#17191C"/>
+  <rect x="6" y="6" width="148" height="108" rx="12" stroke="#34373C" stroke-width="1.5"/>
+  <path d="M52 44L108 76M108 44L52 76" stroke="#F7F4EC" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="80" cy="60" r="4" fill="#121417" stroke="#DAB978" stroke-width="2"/>
+  <circle cx="48" cy="41" r="8" stroke="#DAB978" stroke-width="2.5"/>
+  <circle cx="48" cy="79" r="8" stroke="#DAB978" stroke-width="2.5"/>
+  <path d="M66 28H94M70 33H90" stroke="#DAB978" stroke-width="2" stroke-linecap="round" stroke-opacity="0.75"/>
+  <text x="80" y="106" text-anchor="middle" fill="#DAB978" font-family="Manrope, sans-serif" font-size="10.5" font-weight="800" letter-spacing="1.0">CORTE CLÁSICO</text>
+</svg>

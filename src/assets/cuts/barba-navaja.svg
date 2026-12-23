@@ -1,0 +1,9 @@
+<svg width="160" height="120" viewBox="0 0 160 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="160" height="120" rx="16" fill="#17191C"/>
+  <rect x="6" y="6" width="148" height="108" rx="12" stroke="#34373C" stroke-width="1.5"/>
+  <path d="M46 68L82 32C85 29 90 29 93 32L98 37L62 73C58 77 51 77 46 73V68Z" fill="#DAB978" fill-opacity="0.22" stroke="#DAB978" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M84 44L114 74C116 76 116 80 114 82L111 85L79 53" stroke="#F7F4EC" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="80" cy="48" r="3.5" fill="#121417" stroke="#DAB978" stroke-width="2"/>
+  <path d="M52 84H106" stroke="#DAB978" stroke-width="1.6" stroke-dasharray="4 4" stroke-linecap="round" stroke-opacity="0.65"/>
+  <text x="80" y="106" text-anchor="middle" fill="#DAB978" font-family="Manrope, sans-serif" font-size="10.5" font-weight="800" letter-spacing="1.0">BARBA NAVAJA</text>
+</svg>
