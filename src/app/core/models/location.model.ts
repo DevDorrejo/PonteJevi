@@ -1,4 +1,4 @@
-// Modelos de geolocalización, geocerca Haversine, manejo de errores y sensores de movimiento.
+// Modelos de geolocalización, geocerca Haversine y manejo de errores.
 
 export interface GeoPoint {
   latitude: number;
@@ -61,29 +61,6 @@ export interface GeofenceTransitionEvent {
   zoneName: string;
   distanceMeters: number;
   radiusMeters: number;
-  timestamp: number;
-}
-
-export interface AccelReading {
-  x: number;
-  y: number;
-  z: number;
-  gx: number;
-  gy: number;
-  gz: number;
-  magnitude: number;
-  linearMagnitude: number;
-  rotationAlpha: number;
-  rotationBeta: number;
-  rotationGamma: number;
-  interval: number;
-  timestamp: number;
-}
-
-export interface OrientationReading {
-  alpha: number;
-  beta: number;
-  gamma: number;
   timestamp: number;
 }
 
@@ -262,10 +239,6 @@ export function classifyLocationError(error: unknown, now = Date.now()): Locatio
     rawMessage: rawMessage || undefined,
     timestamp: now,
   };
-}
-
-export function computeVectorMagnitude(x: number, y: number, z: number): number {
-  return Math.sqrt(x * x + y * y + z * z);
 }
 
 export function formatDistance(meters: number): string {

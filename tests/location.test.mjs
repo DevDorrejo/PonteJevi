@@ -13,10 +13,6 @@ import {
   GEOLOCATION_ADAPTER_OVERRIDE,
   GeolocationService,
 } from '../src/app/core/services/geolocation.service.ts';
-import {
-  MOTION_ADAPTER_OVERRIDE,
-  MotionSensorService,
-} from '../src/app/core/services/motion-sensor.service.ts';
 
 function createNoopNgZone() {
   return { run: (fn) => fn() };
@@ -404,82 +400,4 @@ test('GeolocationService simula movimiento en geocerca sin alterar currentPositi
   assert.equal(geo.isUsingSimulatedGeofencePoint(), false);
   assert.equal(geo.geofenceEvaluation()?.isInside, false);
   assert.ok((geo.geofenceEvaluation()?.distanceMeters ?? 0) > 4000);
-});
-
-test('MotionSensorService lee acelerómetro, orientación, detecta sacudidas y libera listeners', async (t) => {
-  let accelCb;
-  let orientationCb;
-  let accelRemoved = false;
-  let orientationRemoved = false;
-
-  const fakeMotionAdapter = {
-    async requestPermission() {
-      return 'granted';
-    },
-    async addAccelListener(cb) {
-      accelCb = cb;
-      return {
-        remove: async () => {
-          accelRemoved = true;
-        },
-      };
-    },
-    async addOrientationListener(cb) {
-      orientationCb = cb;
-      return {
-        remove: async () => {
-          orientationRemoved = true;
-        },
-      };
-    },
-  };
-
-  const injector = createEnvironmentInjector([
-    { provide: NgZone, useValue: createNoopNgZone() },
-    { provide: MOTION_ADAPTER_OVERRIDE, useValue: fakeMotionAdapter },
-    { provide: MotionSensorService, useClass: MotionSensorService },
-  ]);
-  t.after(() => injector.destroy());
-
-  const motion = injector.get(MotionSensorService);
-  let shakes = 0;
-  assert.equal(await motion.startListening(() => { shakes += 1; }), true);
-  assert.equal(motion.isActive(), true);
-
-  accelCb({
-    acceleration: { x: 0.4, y: 0.2, z: 0.1 },
-    accelerationIncludingGravity: { x: 0.4, y: 0.2, z: 9.81 },
-    rotationRate: { alpha: 1, beta: 2, gamma: 3 },
-    interval: 16,
-  });
-  assert.equal(motion.sampleCount(), 1);
-  assert.ok(motion.accel());
-  assert.equal(shakes, 0);
-
-  orientationCb({ alpha: 120.5, beta: 14.2, gamma: -5.3 });
-  assert.equal(motion.orientation()?.alpha, 120.5);
-  assert.equal(motion.sampleCount(), 2);
-
-  // Sacudida fuerte (> 15 m/s²)
-  accelCb({
-    acceleration: { x: 18, y: 4, z: 2 },
-    accelerationIncludingGravity: { x: 18, y: 4, z: 11.81 },
-    rotationRate: { alpha: 30, beta: 10, gamma: 5 },
-    interval: 16,
-  });
-  // Segunda sacudida inmediata dentro del cooldown (1500 ms) no debe incrementar
-  accelCb({
-    acceleration: { x: 20, y: 1, z: 1 },
-    accelerationIncludingGravity: { x: 20, y: 1, z: 10.81 },
-    rotationRate: { alpha: 20, beta: 5, gamma: 2 },
-    interval: 16,
-  });
-
-  assert.equal(shakes, 1);
-  assert.equal(motion.shakeCount(), 1);
-
-  await motion.stopListening();
-  assert.equal(motion.isActive(), false);
-  assert.equal(accelRemoved, true);
-  assert.equal(orientationRemoved, true);
 });

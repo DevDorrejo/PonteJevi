@@ -12,9 +12,6 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        registerPlugin(PonteJeviNfcPlugin.class);
-        registerPlugin(PonteJeviBleServerPlugin.class);
-        registerPlugin(PonteJeviWifiDirectPlugin.class);
         super.onCreate(savedInstanceState);
 
         final int brandBg = Color.parseColor("#101113");
