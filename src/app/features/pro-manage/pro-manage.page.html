@@ -1,0 +1,204 @@
+<ion-content class="pj-mgr-content">
+  <div class="pj-mgr-wrap">
+    <header class="pj-mgr-header">
+      <div>
+        <span class="pj-kicker">NEGOCIO COMPLETO</span>
+        <h1>Barbería</h1>
+      </div>
+      <button type="button" class="pj-avatar-btn" (click)="openSettings()">
+        {{ store.currentUser()?.avatarInitials || 'JM' }}
+      </button>
+    </header>
+
+    <div class="pj-seg-row" role="tablist">
+      <button type="button" [class.active]="activeTab() === 'shops'" (click)="activeTab.set('shops')">Locales</button>
+      <button type="button" [class.active]="activeTab() === 'barbers'" (click)="activeTab.set('barbers')">Barberos</button>
+      <button type="button" [class.active]="activeTab() === 'cuts'" (click)="activeTab.set('cuts')">Cortes</button>
+      <button type="button" [class.active]="activeTab() === 'services'" (click)="activeTab.set('services')">Servicios</button>
+    </div>
+
+    @if (activeTab() === 'shops') {
+      <button type="button" class="pj-add-btn" (click)="openShopModal()">
+        <ion-icon name="add-outline"></ion-icon>
+        <span>Nuevo local o sucursal</span>
+      </button>
+      <div class="pj-stack">
+        @for (shop of shops(); track shop.id) {
+          <article class="pj-row-card">
+            <div class="pj-row-head">
+              <div>
+                <strong>{{ shop.name }}</strong>
+                <p>{{ shop.address }} · {{ shop.district }}</p>
+                <small>{{ shop.workingHours }}</small>
+              </div>
+              <button
+                type="button"
+                class="pj-status-chip"
+                [class.off]="!shop.isOpen"
+                (click)="toggleShopOpen(shop.id)"
+              >
+                {{ shop.isOpen ? 'ABIERTO' : 'CERRADO' }}
+              </button>
+            </div>
+          </article>
+        }
+      </div>
+    }
+
+    @if (activeTab() === 'barbers') {
+      <button type="button" class="pj-add-btn" (click)="openBarberModal()">
+        <ion-icon name="add-outline"></ion-icon>
+        <span>Agregar barbero</span>
+      </button>
+      <div class="pj-stack">
+        @for (barber of barbers(); track barber.id) {
+          <article class="pj-row-card">
+            <div class="pj-row-head">
+              <div class="pj-barber-flex">
+                <span class="pj-mini-av">{{ barber.initials }}</span>
+                <div>
+                  <strong>{{ barber.name }}</strong>
+                  <p>{{ barber.shopName }} · {{ barber.chairLabel }}</p>
+                  <small>{{ barber.specialty }}</small>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="pj-status-chip"
+                [class.off]="!barber.isAvailable"
+                (click)="toggleBarberAvailable(barber.id)"
+              >
+                {{ barber.isAvailable ? 'ACTIVO' : 'PAUSA' }}
+              </button>
+            </div>
+          </article>
+        }
+      </div>
+    }
+
+    @if (activeTab() === 'cuts') {
+      <button type="button" class="pj-add-btn" (click)="openServiceModal('Corte')">
+        <ion-icon name="add-outline"></ion-icon>
+        <span>Nuevo corte visual</span>
+      </button>
+      <div class="pj-cuts-grid">
+        @for (srv of cutsList(); track srv.id) {
+          <article class="pj-cut-card">
+            <img [src]="serviceImg(srv)" [alt]="srv.name" />
+            <div class="pj-cut-info">
+              <strong>{{ srv.name }}</strong>
+              <span>{{ srv.durationMinutes }} min · RD$ {{ srv.priceDop }}</span>
+              <small>{{ srv.barberName }}</small>
+            </div>
+          </article>
+        }
+      </div>
+    }
+
+    @if (activeTab() === 'services') {
+      <button type="button" class="pj-add-btn" (click)="openServiceModal('Corte y Barba')">
+        <ion-icon name="add-outline"></ion-icon>
+        <span>Nuevo servicio</span>
+      </button>
+      <div class="pj-stack">
+        @for (srv of allServices(); track srv.id) {
+          <article class="pj-row-card">
+            <div class="pj-row-head">
+              <div>
+                <strong>{{ srv.name }}</strong>
+                <p>{{ srv.category }} · {{ srv.durationMinutes }} min · RD$ {{ srv.priceDop }}</p>
+                <small>{{ srv.barberName }} · {{ srv.shopName }}</small>
+              </div>
+              <button
+                type="button"
+                class="pj-status-chip"
+                [class.off]="!srv.active"
+                (click)="toggleService(srv.barberId, srv.id)"
+              >
+                {{ srv.active ? 'ACTIVO' : 'PAUSA' }}
+              </button>
+            </div>
+          </article>
+        }
+      </div>
+    }
+  </div>
+
+  <!-- Add Shop Modal -->
+  <ion-modal [isOpen]="isShopModalOpen()" (didDismiss)="isShopModalOpen.set(false)" [initialBreakpoint]="0.65" [breakpoints]="[0, 0.65]">
+    <ng-template>
+      <div class="pj-modal-sheet">
+        <div class="pj-modal-head">
+          <h2>Nuevo local</h2>
+          <button type="button" class="pj-close-btn" (click)="isShopModalOpen.set(false)"><ion-icon name="close-outline"></ion-icon></button>
+        </div>
+        <label class="pj-field"><span>Nombre</span><input type="text" [(ngModel)]="shopName" placeholder="Sucursal Naco" /></label>
+        <label class="pj-field"><span>Sector</span><input type="text" [(ngModel)]="shopDistrict" /></label>
+        <label class="pj-field"><span>Dirección</span><input type="text" [(ngModel)]="shopAddress" /></label>
+        <label class="pj-field"><span>Horario</span><input type="text" [(ngModel)]="shopHours" /></label>
+        <button type="button" class="pj-primary-btn" (click)="saveShop()">Guardar local</button>
+      </div>
+    </ng-template>
+  </ion-modal>
+
+  <!-- Add Barber Modal -->
+  <ion-modal [isOpen]="isBarberModalOpen()" (didDismiss)="isBarberModalOpen.set(false)" [initialBreakpoint]="0.65" [breakpoints]="[0, 0.65]">
+    <ng-template>
+      <div class="pj-modal-sheet">
+        <div class="pj-modal-head">
+          <h2>Nuevo barbero</h2>
+          <button type="button" class="pj-close-btn" (click)="isBarberModalOpen.set(false)"><ion-icon name="close-outline"></ion-icon></button>
+        </div>
+        <label class="pj-field"><span>Nombre</span><input type="text" [(ngModel)]="barberName" placeholder="Ej. Rafael Núñez" /></label>
+        <label class="pj-field"><span>Local asignado</span>
+          <select [(ngModel)]="barberShopId">
+            @for (s of shops(); track s.id) {
+              <option [value]="s.id">{{ s.name }}</option>
+            }
+          </select>
+        </label>
+        <label class="pj-field"><span>Especialidad</span><input type="text" [(ngModel)]="barberSpecialty" /></label>
+        <label class="pj-field"><span>Silla</span><input type="text" [(ngModel)]="barberChair" /></label>
+        <button type="button" class="pj-primary-btn" (click)="saveBarber()">Guardar barbero</button>
+      </div>
+    </ng-template>
+  </ion-modal>
+
+  <!-- Add Service / Cut Modal -->
+  <ion-modal [isOpen]="isServiceModalOpen()" (didDismiss)="isServiceModalOpen.set(false)" [initialBreakpoint]="0.88" [breakpoints]="[0, 0.88]">
+    <ng-template>
+      <div class="pj-modal-sheet">
+        <div class="pj-modal-head">
+          <h2>Agregar al catálogo</h2>
+          <button type="button" class="pj-close-btn" (click)="isServiceModalOpen.set(false)"><ion-icon name="close-outline"></ion-icon></button>
+        </div>
+        <div class="pj-preset-row">
+          @for (p of presets; track p.key) {
+            <button type="button" class="pj-preset-btn" [class.selected]="srvPresetKey === p.key" (click)="selectPreset(p.key)">
+              <img [src]="p.imageUrl" [alt]="p.label" />
+              <span>{{ p.label }}</span>
+            </button>
+          }
+        </div>
+        <label class="pj-upload-btn">
+          <ion-icon name="camera-outline"></ion-icon>
+          <span>Subir foto propia</span>
+          <input type="file" accept="image/*" hidden (change)="onFilePicked($event)" />
+        </label>
+        <label class="pj-field"><span>Barbero</span>
+          <select [(ngModel)]="srvBarberId">
+            @for (b of barbers(); track b.id) {
+              <option [value]="b.id">{{ b.name }} · {{ b.shopName }}</option>
+            }
+          </select>
+        </label>
+        <label class="pj-field"><span>Nombre</span><input type="text" [(ngModel)]="srvName" /></label>
+        <div class="pj-two-col">
+          <label class="pj-field"><span>Precio (RD$)</span><input type="number" [(ngModel)]="srvPrice" /></label>
+          <label class="pj-field"><span>Minutos</span><input type="number" [(ngModel)]="srvDuration" /></label>
+        </div>
+        <button type="button" class="pj-primary-btn" (click)="saveService()">Guardar</button>
+      </div>
+    </ng-template>
+  </ion-modal>
+</ion-content>

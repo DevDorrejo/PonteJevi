@@ -1,295 +1,132 @@
+import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
-import {
-  ActionSheetController,
-  AlertController,
-  IonButton,
-  IonCard,
-  IonCardContent,
-  IonContent,
-  IonFab,
-  IonFabButton,
-  IonIcon,
-  IonItem,
-  IonItemOption,
-  IonItemOptions,
-  IonItemSliding,
-  IonLabel,
-  IonList,
-  IonRefresher,
-  IonRefresherContent,
-  IonSegment,
-  IonSegmentButton,
-  ToastController,
-} from '@ionic/angular/standalone';
-import { AppointmentItem } from '../../core/models/barber.model';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import { IonContent, IonIcon, IonModal, ToastController } from '@ionic/angular/standalone';
+import { AppointmentItem, BarberProfile } from '../../core/models/barber.model';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
-import { LongPressDirective } from '../../shared/directives/long-press.directive';
+import { ScheduleChatPanelComponent } from '../../shared/components/schedule-chat-panel/schedule-chat-panel.component';
 
 @Component({
   selector: 'app-pro-queue',
   standalone: true,
-  imports: [
-    RouterLink,
-    LongPressDirective,
-    IonButton,
-    IonCard,
-    IonCardContent,
-    IonContent,
-    IonFab,
-    IonFabButton,
-    IonIcon,
-    IonItem,
-    IonItemOption,
-    IonItemOptions,
-    IonItemSliding,
-    IonLabel,
-    IonList,
-    IonRefresher,
-    IonRefresherContent,
-    IonSegment,
-    IonSegmentButton,
-  ],
+  imports: [CommonModule, FormsModule, IonContent, IonIcon, IonModal, ScheduleChatPanelComponent],
   templateUrl: './pro-queue.page.html',
   styleUrls: ['./pro-queue.page.scss'],
 })
 export class ProQueuePage {
-  store = inject(BarbershopStoreService);
   private router = inject(Router);
   private toastCtrl = inject(ToastController);
-  private actionSheetCtrl = inject(ActionSheetController);
-  private alertCtrl = inject(AlertController);
+  store = inject(BarbershopStoreService);
 
-  activeTab = signal<'waiting' | 'completed'>('waiting');
-  pressingId = signal<string | null>(null);
+  selectedShopId = signal<string>('all');
+  selectedBarberId = signal<string>('all');
+  isWalkInModalOpen = signal(false);
 
-  visibleQueue = computed(() =>
-    this.activeTab() === 'waiting'
-      ? this.store.barberWaitingQueue()
-      : this.store.barberCompletedAppointments()
-  );
+  walkInClientName = '';
+  walkInBarberId = '';
+  walkInServiceId = '';
+  walkInNotes = '';
 
-  onTabChange(event: CustomEvent): void {
-    const val = event.detail.value;
-    if (val === 'waiting' || val === 'completed') {
-      this.activeTab.set(val);
+  isShopOwner = computed(() => this.store.currentRole() === 'shop_owner');
+  ownerShops = computed(() => this.store.currentOwnerShops());
+  ownerBarbers = computed(() => this.store.currentOwnerBarbers());
+
+  filteredQueue = computed<AppointmentItem[]>(() => {
+    const shopId = this.selectedShopId();
+    const barberId = this.selectedBarberId();
+    return this.store
+      .barberWaitingQueue()
+      .filter((apt) => (shopId === 'all' ? true : apt.shopId === shopId))
+      .filter((apt) => (barberId === 'all' ? true : apt.barberId === barberId))
+      .sort((a, b) => {
+        const rank = (s: AppointmentItem['status']) =>
+          s === 'in_service' ? 0 : s === 'called' ? 1 : 2;
+        const diff = rank(a.status) - rank(b.status);
+        if (diff !== 0) return diff;
+        return (a.queueOrder ?? 99) - (b.queueOrder ?? 99);
+      });
+  });
+
+  walkInServices = computed(() => {
+    const barber = this.store.getBarberById(this.walkInBarberId);
+    return barber?.services.filter((s) => s.active) ?? [];
+  });
+
+  openSettings(): void {
+    void this.router.navigateByUrl('/pro/settings');
+  }
+
+  openWalkInModal(): void {
+    const defaultBarber = this.ownerBarbers()[0] as BarberProfile | undefined;
+    this.walkInBarberId = defaultBarber?.id ?? '';
+    this.walkInServiceId = defaultBarber?.services.find((s) => s.active)?.id ?? '';
+    this.walkInClientName = '';
+    this.walkInNotes = '';
+    this.isWalkInModalOpen.set(true);
+  }
+
+  onWalkInBarberChange(): void {
+    const services = this.walkInServices();
+    this.walkInServiceId = services[0]?.id ?? '';
+  }
+
+  async addWalkIn(): Promise<void> {
+    if (!this.walkInBarberId) {
+      return;
+    }
+    const created = this.store.addWalkInAppointment({
+      barberId: this.walkInBarberId,
+      clientName: this.walkInClientName || 'Cliente presencial',
+      serviceId: this.walkInServiceId || undefined,
+      notes: this.walkInNotes,
+    });
+    if (created) {
+      this.isWalkInModalOpen.set(false);
+      await this.toast(`${created.clientName} agregado a la fila presencial`);
     }
   }
 
-  handleRefresh(event: CustomEvent): void {
-    this.store.refreshFromStorage();
-    setTimeout(async () => {
-      (event.target as HTMLIonRefresherElement).complete();
-      const toast = await this.toastCtrl.create({
-        message: 'Lista de turnos sincronizada',
-        duration: 1400,
-        position: 'bottom',
-        color: 'dark',
-      });
-      await toast.present();
-    }, 350);
+  async callClient(appt: AppointmentItem): Promise<void> {
+    this.store.callClientToChair(appt.id);
+    await this.toast(`Llamando a ${appt.clientName} · ${appt.chairCode}`);
   }
 
-  async switchQuickToClient(): Promise<void> {
-    this.store.switchDemoRole('client');
-    await this.router.navigateByUrl('/client/home', { replaceUrl: true });
+  async startService(appt: AppointmentItem): Promise<void> {
+    this.store.confirmClientAtChair(appt.id);
+    await this.toast(`${appt.clientName} en silla`);
   }
 
-  async callClient(appointment: AppointmentItem): Promise<void> {
-    this.store.callClientToChair(appointment.id);
-    const toast = await this.toastCtrl.create({
-      message: `Llamando a ${appointment.clientName} (${appointment.chairCode})`,
-      duration: 2200,
-      position: 'bottom',
-      color: 'warning',
-    });
-    await toast.present();
+  async finishService(appt: AppointmentItem): Promise<void> {
+    this.store.completeService(appt.id);
+    await this.toast(`Corte completado · ${appt.clientName}`);
   }
 
-  async seatClient(appointment: AppointmentItem): Promise<void> {
-    this.store.confirmClientAtChair(appointment.id);
-    const toast = await this.toastCtrl.create({
-      message: `${appointment.clientName} pasó a silla`,
-      duration: 1800,
-      position: 'bottom',
-      color: 'success',
-    });
-    await toast.present();
+  async markNoShow(appt: AppointmentItem): Promise<void> {
+    this.store.markNoShow(appt.id);
+    await this.toast(`${appt.clientName} marcado como no llegó`);
   }
 
-  async finishService(appointment: AppointmentItem): Promise<void> {
-    this.store.completeService(appointment.id);
-    const toast = await this.toastCtrl.create({
-      message: `Servicio finalizado · RD$ ${appointment.priceDop}`,
+  statusLabel(status: AppointmentItem['status']): string {
+    switch (status) {
+      case 'in_service':
+        return 'EN SILLA';
+      case 'called':
+        return 'LLAMADO';
+      case 'pending':
+        return 'PENDIENTE';
+      default:
+        return 'EN FILA';
+    }
+  }
+
+  private async toast(message: string): Promise<void> {
+    const t = await this.toastCtrl.create({
+      message,
       duration: 2000,
-      position: 'bottom',
-      color: 'success',
-    });
-    await toast.present();
-  }
-
-  onItemSwipe(event: Event, appointment: AppointmentItem, sliding: IonItemSliding): void {
-    const detail = (event as CustomEvent<{ side?: string }>).detail;
-    if (appointment.status === 'completed') {
-      void sliding.close();
-      return;
-    }
-    if (detail?.side === 'start') {
-      void this.openEditAppointment(appointment, sliding);
-    } else if (detail?.side === 'end') {
-      void this.removeAppointment(appointment, sliding);
-    }
-  }
-
-  async openEditAppointment(
-    appointment: AppointmentItem,
-    sliding?: IonItemSliding
-  ): Promise<void> {
-    await sliding?.close();
-    const alert = await this.alertCtrl.create({
-      header: 'Editar turno',
-      subHeader: `${appointment.clientName} · ${appointment.serviceName}`,
-      inputs: [
-        {
-          name: 'dateLabel',
-          type: 'text',
-          value: appointment.dateLabel,
-          placeholder: 'Día (ej. Hoy, Mañana)',
-        },
-        {
-          name: 'timeLabel',
-          type: 'text',
-          value: appointment.timeLabel,
-          placeholder: 'Hora (ej. 5:30 PM)',
-        },
-        {
-          name: 'notes',
-          type: 'text',
-          value: appointment.notes ?? '',
-          placeholder: 'Nota del turno (opcional)',
-        },
-      ],
-      buttons: [
-        {
-          text: 'Cancelar',
-          role: 'cancel',
-        },
-        {
-          text: 'Guardar cambios',
-          handler: async (data: { dateLabel?: string; timeLabel?: string; notes?: string }) => {
-            const ok = this.store.updateAppointment(appointment.id, {
-              dateLabel: data?.dateLabel ?? '',
-              timeLabel: data?.timeLabel ?? '',
-              notes: data?.notes ?? '',
-            });
-            const toast = await this.toastCtrl.create({
-              message: ok
-                ? `Turno actualizado: ${appointment.clientName}`
-                : 'Completa el día y la hora para guardar.',
-              duration: 1800,
-              position: 'bottom',
-              color: ok ? 'success' : 'warning',
-            });
-            await toast.present();
-            return ok;
-          },
-        },
-      ],
-    });
-    await alert.present();
-  }
-
-  async removeAppointment(
-    appointment: AppointmentItem,
-    sliding?: IonItemSliding
-  ): Promise<void> {
-    await sliding?.close();
-    const removed = this.store.cancelAppointment(appointment.id);
-    if (!removed) {
-      return;
-    }
-
-    const toast = await this.toastCtrl.create({
-      message: `Turno eliminado: ${removed.clientName}`,
-      duration: 3400,
-      position: 'bottom',
+      position: 'top',
       color: 'dark',
-      buttons: [
-        {
-          text: 'Deshacer',
-          role: 'cancel',
-          handler: () => {
-            this.store.restoreAppointment(removed);
-          },
-        },
-      ],
     });
-    await toast.present();
-  }
-
-  async openQueueActions(appointment: AppointmentItem): Promise<void> {
-    this.pressingId.set(appointment.id);
-
-    const buttons: Array<{
-      text: string;
-      role?: string;
-      handler: () => void;
-    }> = [];
-
-    if (appointment.status === 'confirmed' || appointment.status === 'pending') {
-      buttons.push({
-        text: 'Llamar a silla',
-        handler: () => {
-          void this.callClient(appointment);
-        },
-      });
-    }
-
-    if (appointment.status === 'called') {
-      buttons.push({
-        text: 'Marcar en silla',
-        handler: () => {
-          void this.seatClient(appointment);
-        },
-      });
-    }
-
-    if (appointment.status !== 'completed') {
-      buttons.push(
-        {
-          text: 'Editar turno',
-          handler: () => {
-            void this.openEditAppointment(appointment);
-          },
-        },
-        {
-          text: 'Finalizar corte',
-          handler: () => {
-            void this.finishService(appointment);
-          },
-        },
-        {
-          text: 'Borrar turno',
-          role: 'destructive',
-          handler: () => {
-            void this.removeAppointment(appointment);
-          },
-        }
-      );
-    }
-
-    buttons.push({
-      text: 'Cerrar',
-      role: 'cancel',
-      handler: () => {},
-    });
-
-    const sheet = await this.actionSheetCtrl.create({
-      header: `${appointment.clientName} · ${appointment.serviceName}`,
-      buttons,
-    });
-    await sheet.present();
-    await sheet.onDidDismiss();
-    this.pressingId.set(null);
+    await t.present();
   }
 }

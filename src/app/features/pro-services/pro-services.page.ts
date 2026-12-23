@@ -1,246 +1,216 @@
+import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import { IonContent, IonIcon, IonModal, ToastController } from '@ionic/angular/standalone';
 import {
-  ActionSheetController,
-  IonButton,
-  IonCard,
-  IonCardContent,
-  IonChip,
-  IonContent,
-  IonHeader,
-  IonIcon,
-  IonInput,
-  IonItem,
-  IonItemOption,
-  IonItemOptions,
-  IonItemSliding,
-  IonLabel,
-  IonList,
-  IonModal,
-  IonTitle,
-  IonToggle,
-  IonToolbar,
-  ToastController,
-} from '@ionic/angular/standalone';
-import { ServiceItem } from '../../core/models/barber.model';
+  CUT_PRESETS,
+  FREE_PLAN_MAX_ACTIVE_SERVICES,
+  ServiceItem,
+  getPresetImageUrl,
+} from '../../core/models/barber.model';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
-import { NetworkService } from '../../core/services/network.service';
-import { LongPressDirective } from '../../shared/directives/long-press.directive';
-
-const SERVICE_CATEGORIES = ['Corte', 'Corte y Barba', 'Barba', 'Cejas y Detalles'];
+import { SupabaseService } from '../../core/services/supabase.service';
 
 @Component({
   selector: 'app-pro-services',
   standalone: true,
-  imports: [
-    FormsModule,
-    LongPressDirective,
-    IonButton,
-    IonCard,
-    IonCardContent,
-    IonChip,
-    IonContent,
-    IonHeader,
-    IonIcon,
-    IonInput,
-    IonItem,
-    IonItemOption,
-    IonItemOptions,
-    IonItemSliding,
-    IonLabel,
-    IonList,
-    IonModal,
-    IonTitle,
-    IonToggle,
-    IonToolbar,
-  ],
+  imports: [CommonModule, FormsModule, IonContent, IonIcon, IonModal],
   templateUrl: './pro-services.page.html',
   styleUrls: ['./pro-services.page.scss'],
 })
 export class ProServicesPage {
-  store = inject(BarbershopStoreService);
-  private network = inject(NetworkService);
+  private router = inject(Router);
   private toastCtrl = inject(ToastController);
-  private actionSheetCtrl = inject(ActionSheetController);
+  private supabase = inject(SupabaseService);
+  store = inject(BarbershopStoreService);
 
-  categories = SERVICE_CATEGORIES;
-  barber = computed(() => this.store.activeBarberProfile());
-  services = computed(() => this.barber().services);
-  pressingId = signal<string | null>(null);
+  presets = CUT_PRESETS;
+  maxActive = FREE_PLAN_MAX_ACTIVE_SERVICES;
 
-  // Campos para crear servicio nuevo
-  newName = '';
-  newCategory = 'Corte';
-  newDuration = 40;
-  newPrice = 700;
+  isCutModalOpen = signal(false);
+  isShopModalOpen = signal(false);
+  editingServiceId = signal<string | null>(null);
 
-  // Estado del modal de edición
-  isEditModalOpen = signal<boolean>(false);
-  editingServiceId = '';
-  editName = '';
-  editCategory = 'Corte';
-  editDuration = 40;
-  editPrice = 700;
+  cutName = '';
+  cutCategory = 'Corte';
+  cutDuration = 35;
+  cutPrice = 550;
+  cutPresetKey = 'skin-fade';
+  cutImageUrl = getPresetImageUrl('skin-fade');
 
-  toggleService(service: ServiceItem): void {
-    this.store.toggleServiceActive(this.barber().id, service.id);
+  shopName = '';
+  shopDistrict = '';
+  shopAddress = '';
+  shopHours = '';
+
+  barber = computed(() => this.store.currentBarberProfile());
+  shop = computed(() => {
+    const b = this.barber();
+    return b ? this.store.getShopForBarber(b.id) : null;
+  });
+  services = computed(() => this.barber()?.services ?? []);
+  activeCount = computed(() => this.services().filter((s) => s.active).length);
+  isFreePlan = computed(() => this.store.currentPlanTier() === 'free');
+  progressPercent = computed(() =>
+    Math.min(100, Math.round((this.activeCount() / this.maxActive) * 100))
+  );
+
+  openSettings(): void {
+    void this.router.navigateByUrl('/pro/settings');
   }
 
-  async addService(): Promise<void> {
-    const created = this.store.addBarberService(this.barber().id, {
-      name: this.newName,
-      category: this.newCategory,
-      durationMinutes: Number(this.newDuration),
-      priceDop: Number(this.newPrice),
-    });
+  openNewCutModal(): void {
+    this.editingServiceId.set(null);
+    this.cutName = '';
+    this.cutCategory = 'Corte';
+    this.cutDuration = 35;
+    this.cutPrice = 550;
+    this.cutPresetKey = 'skin-fade';
+    this.cutImageUrl = getPresetImageUrl('skin-fade');
+    this.isCutModalOpen.set(true);
+  }
 
-    if (!created) {
-      const toast = await this.toastCtrl.create({
-        message: 'Completa el nombre del servicio, una duración mayor a 0 y el precio en RD$.',
-        duration: 2200,
-        position: 'bottom',
-        color: 'warning',
+  openEditCutModal(srv: ServiceItem): void {
+    this.editingServiceId.set(srv.id);
+    this.cutName = srv.name;
+    this.cutCategory = srv.category;
+    this.cutDuration = srv.durationMinutes;
+    this.cutPrice = srv.priceDop;
+    this.cutPresetKey = srv.presetKey || 'skin-fade';
+    this.cutImageUrl = srv.imageUrl || getPresetImageUrl(srv.presetKey);
+    this.isCutModalOpen.set(true);
+  }
+
+  selectPreset(key: string): void {
+    const preset = this.presets.find((p) => p.key === key);
+    if (!preset) return;
+    this.cutPresetKey = preset.key;
+    this.cutImageUrl = preset.imageUrl;
+    if (!this.editingServiceId()) {
+      this.cutName = preset.label;
+      this.cutCategory = preset.category;
+      this.cutDuration = preset.suggestedDuration;
+      this.cutPrice = preset.suggestedPriceDop;
+    }
+  }
+
+  async onFilePicked(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    const ownerId = this.store.currentUser()?.id;
+    if (!file || !ownerId) return;
+    try {
+      this.cutImageUrl = await this.supabase.uploadCutImage(ownerId, file);
+    } catch {
+      await this.toast('No se pudo cargar la foto seleccionada');
+    }
+  }
+
+  async saveCut(): Promise<void> {
+    const b = this.barber();
+    if (!b || !this.cutName.trim()) return;
+
+    const editingId = this.editingServiceId();
+    const result = editingId
+      ? this.store.updateBarberService(b.id, editingId, {
+          name: this.cutName,
+          category: this.cutCategory,
+          durationMinutes: this.cutDuration,
+          priceDop: this.cutPrice,
+          presetKey: this.cutPresetKey,
+          imageUrl: this.cutImageUrl,
+        })
+      : this.store.addBarberService(b.id, {
+          name: this.cutName,
+          category: this.cutCategory,
+          durationMinutes: this.cutDuration,
+          priceDop: this.cutPrice,
+          presetKey: this.cutPresetKey,
+          imageUrl: this.cutImageUrl,
+          active: true,
+        });
+
+    if (!result.ok) {
+      await this.toast(result.error ?? 'No se pudo guardar el corte');
+      return;
+    }
+    this.isCutModalOpen.set(false);
+    await this.toast(editingId ? 'Corte actualizado' : 'Corte agregado a tu catálogo');
+  }
+
+  async toggleActive(srv: ServiceItem): Promise<void> {
+    const b = this.barber();
+    if (!b) return;
+    const res = this.store.toggleServiceActive(b.id, srv.id);
+    if (!res.ok) {
+      await this.toast(res.error ?? 'Límite alcanzado');
+    }
+  }
+
+  deleteCut(srv: ServiceItem): void {
+    const b = this.barber();
+    if (!b) return;
+    this.store.deleteBarberService(b.id, srv.id);
+  }
+
+  openShopModal(): void {
+    const s = this.shop();
+    this.shopName = s?.name ?? this.barber()?.shopName ?? '';
+    this.shopDistrict = s?.district ?? this.barber()?.district ?? '';
+    this.shopAddress = s?.address ?? this.barber()?.address ?? '';
+    this.shopHours = s?.workingHours ?? this.barber()?.workingHours ?? '';
+    this.isShopModalOpen.set(true);
+  }
+
+  async saveShop(): Promise<void> {
+    const s = this.shop();
+    if (s) {
+      this.store.updateShop(s.id, {
+        name: this.shopName,
+        district: this.shopDistrict,
+        address: this.shopAddress,
+        workingHours: this.shopHours,
       });
-      await toast.present();
-      return;
-    }
-
-    if (!await this.store.waitForSave()) {
-      return;
-    }
-
-    this.newName = '';
-    const isOffline = !this.network.isOnline();
-    const toast = await this.toastCtrl.create({
-      message: isOffline
-        ? 'Estás sin conexión, el servicio se guardó localmente para sincronizarlo luego.'
-        : `Servicio agregado: ${created.name} (RD$ ${created.priceDop})`,
-      duration: isOffline ? 2800 : 2000,
-      position: 'bottom',
-      color: isOffline ? 'warning' : 'success',
-    });
-    await toast.present();
-  }
-
-  onServiceSwipe(event: Event, service: ServiceItem, sliding: IonItemSliding): void {
-    const detail = (event as CustomEvent<{ side?: string }>).detail;
-    if (detail?.side === 'start') {
-      void this.openEditService(service, sliding);
-    } else if (detail?.side === 'end') {
-      void this.deleteService(service, sliding);
-    }
-  }
-
-  async openEditService(service: ServiceItem, sliding?: IonItemSliding): Promise<void> {
-    await sliding?.close();
-    this.editingServiceId = service.id;
-    this.editName = service.name;
-    this.editCategory = service.category;
-    this.editDuration = service.durationMinutes;
-    this.editPrice = service.priceDop;
-    this.isEditModalOpen.set(true);
-  }
-
-  async openServiceActions(service: ServiceItem): Promise<void> {
-    this.pressingId.set(service.id);
-    const sheet = await this.actionSheetCtrl.create({
-      header: `${service.name} · RD$ ${service.priceDop}`,
-      buttons: [
-        {
-          text: 'Editar servicio',
-          handler: () => {
-            void this.openEditService(service);
-          },
-        },
-        {
-          text: service.active ? 'Pausar servicio' : 'Activar servicio',
-          handler: () => {
-            this.toggleService(service);
-          },
-        },
-        {
-          text: 'Borrar servicio',
-          role: 'destructive',
-          handler: () => {
-            void this.deleteService(service);
-          },
-        },
-        {
-          text: 'Cerrar',
-          role: 'cancel',
-          handler: () => {},
-        },
-      ],
-    });
-    await sheet.present();
-    await sheet.onDidDismiss();
-    this.pressingId.set(null);
-  }
-
-  closeEditModal(): void {
-    this.isEditModalOpen.set(false);
-    this.editingServiceId = '';
-  }
-
-  async saveEditedService(): Promise<void> {
-    if (!this.editingServiceId) {
-      return;
-    }
-    const ok = this.store.updateBarberService(this.barber().id, this.editingServiceId, {
-      name: this.editName,
-      category: this.editCategory,
-      durationMinutes: Number(this.editDuration),
-      priceDop: Number(this.editPrice),
-    });
-
-    if (!ok) {
-      const toast = await this.toastCtrl.create({
-        message: 'Revisa que el nombre, la duración y el precio sean válidos.',
-        duration: 2000,
-        position: 'bottom',
-        color: 'warning',
+    } else if (this.barber()) {
+      this.store.updateBarberProfile({
+        barberId: this.barber()!.id,
+        shopName: this.shopName,
+        district: this.shopDistrict,
+        address: this.shopAddress,
+        workingHours: this.shopHours,
       });
-      await toast.present();
-      return;
     }
-
-    if (!await this.store.waitForSave()) {
-      return;
-    }
-
-    this.isEditModalOpen.set(false);
-    const toast = await this.toastCtrl.create({
-      message: `Servicio actualizado: ${this.editName.trim()}`,
-      duration: 1800,
-      position: 'bottom',
-      color: 'success',
-    });
-    await toast.present();
+    this.isShopModalOpen.set(false);
+    await this.toast('Local actualizado');
   }
 
-  async deleteService(service: ServiceItem, sliding?: IonItemSliding): Promise<void> {
-    await sliding?.close();
-    const barberId = this.barber().id;
-    const removed = this.store.deleteBarberService(barberId, service.id);
-    if (!removed) {
-      return;
+  toggleShopOpen(): void {
+    const s = this.shop();
+    if (s) {
+      this.store.toggleShopOpen(s.id);
     }
+  }
 
-    const toast = await this.toastCtrl.create({
-      message: `Servicio eliminado: ${removed.name}`,
-      duration: 3200,
-      position: 'bottom',
+  async upgradeNow(): Promise<void> {
+    const res = this.store.upgradeBarberToBarbershop(this.shop()?.name);
+    if (res.ok) {
+      await this.toast('¡Cuenta actualizada a Barbería! Catálogo y locales ilimitados.');
+      await this.router.navigateByUrl('/pro/manage');
+    }
+  }
+
+  cutImage(srv: ServiceItem): string {
+    return srv.imageUrl || getPresetImageUrl(srv.presetKey);
+  }
+
+  private async toast(message: string): Promise<void> {
+    const t = await this.toastCtrl.create({
+      message,
+      duration: 2400,
+      position: 'top',
       color: 'dark',
-      buttons: [
-        {
-          text: 'Deshacer',
-          role: 'cancel',
-          handler: () => {
-            this.store.restoreBarberService(barberId, removed);
-          },
-        },
-      ],
     });
-    await toast.present();
+    await t.present();
   }
 }

@@ -1,133 +1,75 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { Component, OnInit, computed, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
-import {
-  IonButton,
-  IonCard,
-  IonCardContent,
-  IonContent,
-  IonIcon,
-  IonInput,
-  IonItem,
-  IonLabel,
-  IonSegment,
-  IonSegmentButton,
-  ToastController,
-} from '@ionic/angular/standalone';
-import { BarberKind, UserAccount } from '../../core/models/barber.model';
+import { Router, RouterLink } from '@angular/router';
+import { IonContent, IonIcon, ToastController } from '@ionic/angular/standalone';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 
 @Component({
   selector: 'app-pro-settings',
   standalone: true,
-  imports: [
-    FormsModule,
-    IonButton,
-    IonCard,
-    IonCardContent,
-    IonContent,
-    IonIcon,
-    IonInput,
-    IonItem,
-    IonLabel,
-    IonSegment,
-    IonSegmentButton,
-  ],
+  imports: [CommonModule, FormsModule, RouterLink, IonContent, IonIcon],
   templateUrl: './pro-settings.page.html',
   styleUrls: ['./pro-settings.page.scss'],
 })
 export class ProSettingsPage implements OnInit {
-  store = inject(BarbershopStoreService);
   private router = inject(Router);
   private toastCtrl = inject(ToastController);
+  store = inject(BarbershopStoreService);
 
-  editName = '';
-  editEmail = '';
-  editShopName = '';
-  editKind: BarberKind = 'barbershop';
-  editDistrict = '';
-  editSpecialty = '';
-  editWorkingHours = '';
-  editChairLabel = '';
+  name = '';
+  shopName = '';
+  specialty = '';
+  district = '';
+  workingHours = '';
+
+  isFreePlan = computed(() => this.store.currentPlanTier() === 'free');
+  barber = computed(() => this.store.currentBarberProfile());
 
   ngOnInit(): void {
-    this.loadProfileForm();
-  }
-
-  private loadProfileForm(): void {
-    const user = this.store.currentUser();
-    const barber = this.store.activeBarberProfile();
-    this.editName = barber?.name ?? user?.name ?? '';
-    this.editEmail = user?.email ?? '';
-    this.editShopName = barber?.shopName ?? '';
-    this.editKind = barber?.kind ?? 'barbershop';
-    this.editDistrict = barber?.district ?? '';
-    this.editSpecialty = barber?.specialty ?? '';
-    this.editWorkingHours = barber?.workingHours ?? '';
-    this.editChairLabel = barber?.chairLabel ?? '';
-  }
-
-  onKindChange(event: CustomEvent): void {
-    const val = event.detail.value as BarberKind;
-    if (val === 'barbershop' || val === 'independent') {
-      this.editKind = val;
+    const b = this.barber();
+    if (b) {
+      this.name = b.name;
+      this.shopName = b.shopName;
+      this.specialty = b.specialty;
+      this.district = b.district;
+      this.workingHours = b.workingHours;
     }
   }
 
-  async saveBarberProfile(): Promise<void> {
-    const res = this.store.updateBarberProfile({
-      name: this.editName,
-      email: this.editEmail,
-      shopName: this.editShopName,
-      kind: this.editKind,
-      district: this.editDistrict,
-      specialty: this.editSpecialty,
-      workingHours: this.editWorkingHours,
-      chairLabel: this.editChairLabel,
-    });
-
-    if (!res.ok) {
-      const toast = await this.toastCtrl.create({
-        message: res.error ?? 'No se pudo actualizar tu perfil.',
-        duration: 2200,
-        position: 'bottom',
-        color: 'warning',
+  async saveSettings(): Promise<void> {
+    const b = this.barber();
+    if (b) {
+      this.store.updateBarberProfile({
+        barberId: b.id,
+        name: this.name,
+        shopName: this.shopName,
+        specialty: this.specialty,
+        district: this.district,
+        workingHours: this.workingHours,
       });
-      await toast.present();
-      return;
     }
-
-    const toast = await this.toastCtrl.create({
-      message: 'Perfil de barbero guardado correctamente.',
+    const t = await this.toastCtrl.create({
+      message: 'Perfil del negocio guardado',
       duration: 2000,
-      position: 'bottom',
-      color: 'success',
-    });
-    await toast.present();
-  }
-
-  async switchToClient(clientAccount: UserAccount): Promise<void> {
-    this.store.loginAsAccount(clientAccount.id);
-    const toast = await this.toastCtrl.create({
-      message: `Cambiado a vista Cliente: ${clientAccount.name}`,
-      duration: 1800,
-      position: 'bottom',
+      position: 'top',
       color: 'dark',
     });
-    await toast.present();
-    await this.router.navigateByUrl('/client/home', { replaceUrl: true });
+    await t.present();
   }
 
-  async resetSimulation(): Promise<void> {
-    this.store.resetSimulation();
-    const toast = await this.toastCtrl.create({
-      message: 'Turnos vaciados para iniciar otra prueba.',
-      duration: 1800,
-      position: 'bottom',
-      color: 'dark',
-    });
-    await toast.present();
-    await this.router.navigateByUrl('/pro/queue');
+  async upgrade(): Promise<void> {
+    const res = this.store.upgradeBarberToBarbershop(this.shopName);
+    if (res.ok) {
+      const t = await this.toastCtrl.create({
+        message: 'Plan actualizado a Barbería',
+        duration: 2200,
+        position: 'top',
+        color: 'dark',
+      });
+      await t.present();
+      await this.router.navigateByUrl('/pro/manage', { replaceUrl: true });
+    }
   }
 
   async logout(): Promise<void> {

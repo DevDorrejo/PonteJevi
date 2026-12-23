@@ -1,247 +1,178 @@
-<ion-content class="ion-padding pj-content-pad">
-  <header class="pj-srv-header">
-    <span class="pj-brand-kicker">PONTE JEVI PRO</span>
-    <h1 class="pj-page-title">Mis servicios</h1>
-    <p class="pj-page-subtitle">
-      Agrega, edita o pausa servicios de {{ barber().name }}. Todo se refleja directo en Agendar.
-    </p>
-  </header>
+<ion-content class="pj-srv-content">
+  <div class="pj-srv-wrap">
+    <header class="pj-srv-header">
+      <div>
+        <span class="pj-kicker">CATÁLOGO PERSONAL</span>
+        <h1>Mis Cortes</h1>
+      </div>
+      <button type="button" class="pj-avatar-btn" (click)="openSettings()">
+        {{ store.currentUser()?.avatarInitials || 'CR' }}
+      </button>
+    </header>
 
-  <ion-card class="pj-card">
-    <ion-card-content>
-      <h2 class="pj-block-title">Agregar nuevo servicio</h2>
-      <div class="pj-form-stack">
-        <div class="pj-field-group">
-          <label class="pj-field-label" for="new-srv-name">Nombre del servicio</label>
-          <ion-item lines="none" class="pj-input-box">
-            <ion-input
-              id="new-srv-name"
-              type="text"
-              [(ngModel)]="newName"
-              placeholder="Ej. Mid Fade + Barba Vapor"
-            ></ion-input>
-          </ion-item>
-          <small class="pj-field-help">Nombre exacto que verá el cliente al reservar su cita.</small>
+    <!-- Free Plan Meter Banner -->
+    @if (isFreePlan()) {
+      <section class="pj-plan-banner">
+        <div class="pj-plan-top">
+          <span class="pj-plan-badge">PLAN GRATIS · {{ activeCount() }}/{{ maxActive }}</span>
+          <button type="button" class="pj-upgrade-btn" (click)="upgradeNow()">
+            Subir a Barbería
+          </button>
         </div>
+        <p>1 barbero · tu local o estudio (1) · hasta 6 cortes activos.</p>
+        <div class="pj-progress-track">
+          <div class="pj-progress-fill" [style.width.%]="progressPercent()"></div>
+        </div>
+      </section>
+    }
 
-        <div class="pj-field-group">
-          <span class="pj-field-label">Categoría del servicio</span>
-          <div class="pj-cat-row">
-            @for (cat of categories; track cat) {
-              <ion-chip
-                [class.pj-chip-active]="newCategory === cat"
-                (click)="newCategory = cat"
-              >
-                <ion-label>{{ cat }}</ion-label>
-              </ion-chip>
-            }
+    <!-- Personal Shop Card (1 included in Free Plan) -->
+    @if (shop(); as s) {
+      <section class="pj-shop-card">
+        <div class="pj-shop-top">
+          <div>
+            <span class="pj-shop-kicker">MI LOCAL / ESTUDIO (1)</span>
+            <h2>{{ s.name }}</h2>
+            <p>{{ s.address }} · {{ s.district }}</p>
           </div>
-          <small class="pj-field-help">Clasificación para organizar tu lista de servicios.</small>
+          <button
+            type="button"
+            class="pj-open-badge"
+            [class.closed]="!s.isOpen"
+            (click)="toggleShopOpen()"
+          >
+            {{ s.isOpen ? 'ABIERTO' : 'CERRADO' }}
+          </button>
         </div>
+        <button type="button" class="pj-edit-shop-btn" (click)="openShopModal()">
+          <ion-icon name="create-outline"></ion-icon>
+          <span>Editar local</span>
+        </button>
+      </section>
+    }
+
+    <button type="button" class="pj-add-btn" (click)="openNewCutModal()">
+      <ion-icon name="add-outline"></ion-icon>
+      <span>Agregar corte o servicio</span>
+    </button>
+
+    <div class="pj-cuts-grid">
+      @for (srv of services(); track srv.id) {
+        <article class="pj-cut-card" [class.inactive]="!srv.active">
+          <img [src]="cutImage(srv)" [alt]="srv.name" class="pj-cut-img" />
+          <div class="pj-cut-body">
+            <strong>{{ srv.name }}</strong>
+            <span>{{ srv.durationMinutes }} min · RD$ {{ srv.priceDop }}</span>
+            <div class="pj-cut-actions">
+              <button type="button" class="pj-chip-toggle" (click)="toggleActive(srv)">
+                {{ srv.active ? 'Activo' : 'Pausado' }}
+              </button>
+              <button type="button" class="pj-icon-mini" (click)="openEditCutModal(srv)">
+                <ion-icon name="create-outline"></ion-icon>
+              </button>
+              <button type="button" class="pj-icon-mini danger" (click)="deleteCut(srv)">
+                <ion-icon name="trash-outline"></ion-icon>
+              </button>
+            </div>
+          </div>
+        </article>
+      }
+    </div>
+  </div>
+
+  <!-- Cut Create/Edit Modal -->
+  <ion-modal
+    [isOpen]="isCutModalOpen()"
+    (didDismiss)="isCutModalOpen.set(false)"
+    [initialBreakpoint]="0.88"
+    [breakpoints]="[0, 0.88]"
+  >
+    <ng-template>
+      <div class="pj-modal-sheet">
+        <div class="pj-modal-head">
+          <h2>{{ editingServiceId() ? 'Editar corte' : 'Nuevo corte' }}</h2>
+          <button type="button" class="pj-close-btn" (click)="isCutModalOpen.set(false)">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </div>
+
+        <span class="pj-kicker">ELIGE UNA PLANTILLA O SUBE UNA FOTO</span>
+        <div class="pj-preset-row">
+          @for (p of presets; track p.key) {
+            <button
+              type="button"
+              class="pj-preset-btn"
+              [class.selected]="cutPresetKey === p.key"
+              (click)="selectPreset(p.key)"
+            >
+              <img [src]="p.imageUrl" [alt]="p.label" />
+              <span>{{ p.label }}</span>
+            </button>
+          }
+        </div>
+
+        <label class="pj-upload-btn">
+          <ion-icon name="camera-outline"></ion-icon>
+          <span>Subir foto propia</span>
+          <input type="file" accept="image/*" hidden (change)="onFilePicked($event)" />
+        </label>
+
+        <label class="pj-field">
+          <span>Nombre del corte o servicio</span>
+          <input type="text" [(ngModel)]="cutName" placeholder="Ej. Skin Fade + Barba" />
+        </label>
 
         <div class="pj-two-col">
-          <div class="pj-field-group">
-            <label class="pj-field-label" for="new-srv-duration">Duración estimada</label>
-            <ion-item lines="none" class="pj-input-box">
-              <ion-input
-                id="new-srv-duration"
-                type="number"
-                [(ngModel)]="newDuration"
-                placeholder="40"
-              ></ion-input>
-              <span slot="end" class="pj-unit-tag">min</span>
-            </ion-item>
-            <small class="pj-field-help">Minutos promedio en silla.</small>
-          </div>
-
-          <div class="pj-field-group">
-            <label class="pj-field-label" for="new-srv-price">Precio en pesos</label>
-            <ion-item lines="none" class="pj-input-box">
-              <span slot="start" class="pj-unit-tag">RD$</span>
-              <ion-input
-                id="new-srv-price"
-                type="number"
-                [(ngModel)]="newPrice"
-                placeholder="700"
-              ></ion-input>
-            </ion-item>
-            <small class="pj-field-help">Monto total que paga el cliente.</small>
-          </div>
+          <label class="pj-field">
+            <span>Precio (RD$)</span>
+            <input type="number" [(ngModel)]="cutPrice" min="0" />
+          </label>
+          <label class="pj-field">
+            <span>Duración (min)</span>
+            <input type="number" [(ngModel)]="cutDuration" min="5" />
+          </label>
         </div>
 
-        <ion-button expand="block" class="pj-gold-cta" (click)="addService()">
-          <ion-icon slot="start" name="add-outline"></ion-icon>
-          AGREGAR SERVICIO
-        </ion-button>
+        <button type="button" class="pj-primary-btn" (click)="saveCut()">Guardar</button>
       </div>
-    </ion-card-content>
-  </ion-card>
+    </ng-template>
+  </ion-modal>
 
-  <section class="pj-catalog-list">
-    <h2 class="pj-section-label">Catálogo de servicios ({{ services().length }})</h2>
-    @if (services().length === 0) {
-      <div class="pj-empty-box">
-        Aún no tienes servicios agregados. Crea uno arriba para que los clientes puedan reservarte.
-      </div>
-    } @else {
-      <ion-list class="pj-list">
-        @for (srv of services(); track srv.id) {
-          <ion-item-sliding
-            #slidingItem
-            class="pj-sliding-item"
-            [class.pj-srv-paused]="!srv.active"
-            (ionSwipe)="onServiceSwipe($event, srv, slidingItem)"
-          >
-            <ion-item-options side="start">
-              <ion-item-option
-                color="primary"
-                expandable="true"
-                (click)="openEditService(srv, slidingItem)"
-              >
-                <ion-icon slot="top" name="create-outline"></ion-icon>
-                Editar
-              </ion-item-option>
-            </ion-item-options>
-
-            <ion-item
-              lines="none"
-              appLongPress
-              (longPressTriggered)="openServiceActions(srv)"
-              [class.pj-pressing]="pressingId() === srv.id"
-            >
-              <div class="pj-srv-item-inner">
-                <div class="pj-srv-row">
-                  <div class="pj-srv-info">
-                    <span class="pj-srv-cat">{{ srv.category }}</span>
-                    @if (srv.syncStatus === 'pending') {
-                      <span class="pj-sync-pending-pill">Guardado local</span>
-                    }
-                    <h3>{{ srv.name }}</h3>
-                    <p>
-                      {{ srv.durationMinutes }} min ·
-                      <strong class="pj-price-tag">RD$ {{ srv.priceDop }}</strong>
-                    </p>
-                  </div>
-                  <ion-toggle
-                    [checked]="srv.active"
-                    (ionChange)="toggleService(srv)"
-                    (click)="$event.stopPropagation()"
-                    aria-label="Activar o pausar servicio"
-                  ></ion-toggle>
-                </div>
-
-                <div class="pj-srv-actions">
-                  <button type="button" class="pj-srv-action-btn" (click)="openEditService(srv)">
-                    <ion-icon name="create-outline"></ion-icon>
-                    <span>Editar</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="pj-srv-action-btn pj-srv-delete-btn"
-                    (click)="deleteService(srv)"
-                  >
-                    <ion-icon name="trash-outline"></ion-icon>
-                    <span>Eliminar</span>
-                  </button>
-                </div>
-              </div>
-            </ion-item>
-
-            <ion-item-options side="end">
-              <ion-item-option
-                color="danger"
-                expandable="true"
-                (click)="deleteService(srv, slidingItem)"
-              >
-                <ion-icon slot="top" name="trash-outline"></ion-icon>
-                Borrar
-              </ion-item-option>
-            </ion-item-options>
-          </ion-item-sliding>
-        }
-      </ion-list>
-      <p class="pj-hint">
-        Gestos: desliza a la derecha para editar · a la izquierda para borrar · mantén presionado para abrir opciones al momento.
-      </p>
-    }
-  </section>
-
-  <ion-modal [isOpen]="isEditModalOpen()" (didDismiss)="closeEditModal()">
+  <!-- Edit Personal Shop Modal -->
+  <ion-modal
+    [isOpen]="isShopModalOpen()"
+    (didDismiss)="isShopModalOpen.set(false)"
+    [initialBreakpoint]="0.68"
+    [breakpoints]="[0, 0.68]"
+  >
     <ng-template>
-      <ion-header>
-        <ion-toolbar class="pj-modal-toolbar">
-          <ion-title>Editar servicio</ion-title>
-          <ion-button slot="end" fill="clear" class="pj-modal-close-btn" (click)="closeEditModal()">
+      <div class="pj-modal-sheet">
+        <div class="pj-modal-head">
+          <h2>Editar mi local</h2>
+          <button type="button" class="pj-close-btn" (click)="isShopModalOpen.set(false)">
             <ion-icon name="close-outline"></ion-icon>
-          </ion-button>
-        </ion-toolbar>
-      </ion-header>
-      <ion-content class="ion-padding pj-modal-content">
-        <div class="pj-form-stack">
-          <div class="pj-field-group">
-            <label class="pj-field-label" for="edit-srv-name">Nombre del servicio</label>
-            <ion-item lines="none" class="pj-input-box">
-              <ion-input
-                id="edit-srv-name"
-                type="text"
-                [value]="editName"
-                (ionInput)="editName = '' + ($any($event).detail.value ?? '')"
-                placeholder="Ej. Skin Fade + Barba"
-              ></ion-input>
-            </ion-item>
-            <small class="pj-field-help">Nombre visible en tu catálogo.</small>
-          </div>
-
-          <div class="pj-field-group">
-            <span class="pj-field-label">Categoría del servicio</span>
-            <div class="pj-cat-row">
-              @for (cat of categories; track cat) {
-                <ion-chip
-                  [class.pj-chip-active]="editCategory === cat"
-                  (click)="editCategory = cat"
-                >
-                  <ion-label>{{ cat }}</ion-label>
-                </ion-chip>
-              }
-            </div>
-          </div>
-
-          <div class="pj-two-col">
-            <div class="pj-field-group">
-              <label class="pj-field-label" for="edit-srv-duration">Duración estimada</label>
-              <ion-item lines="none" class="pj-input-box">
-                <ion-input
-                  id="edit-srv-duration"
-                  type="number"
-                  [value]="editDuration"
-                  (ionInput)="editDuration = +($any($event).detail.value ?? 0)"
-                ></ion-input>
-                <span slot="end" class="pj-unit-tag">min</span>
-              </ion-item>
-              <small class="pj-field-help">Tiempo en minutos.</small>
-            </div>
-
-            <div class="pj-field-group">
-              <label class="pj-field-label" for="edit-srv-price">Precio en pesos</label>
-              <ion-item lines="none" class="pj-input-box">
-                <span slot="start" class="pj-unit-tag">RD$</span>
-                <ion-input
-                  id="edit-srv-price"
-                  type="number"
-                  [value]="editPrice"
-                  (ionInput)="editPrice = +($any($event).detail.value ?? 0)"
-                ></ion-input>
-              </ion-item>
-              <small class="pj-field-help">Precio total RD$.</small>
-            </div>
-          </div>
-
-          <ion-button expand="block" class="pj-gold-cta" (click)="saveEditedService()">
-            <ion-icon slot="start" name="checkmark-outline"></ion-icon>
-            GUARDAR CAMBIOS
-          </ion-button>
+          </button>
         </div>
-      </ion-content>
+
+        <label class="pj-field">
+          <span>Nombre del local o estudio</span>
+          <input type="text" [(ngModel)]="shopName" />
+        </label>
+        <label class="pj-field">
+          <span>Sector / ciudad</span>
+          <input type="text" [(ngModel)]="shopDistrict" />
+        </label>
+        <label class="pj-field">
+          <span>Dirección</span>
+          <input type="text" [(ngModel)]="shopAddress" />
+        </label>
+        <label class="pj-field">
+          <span>Horario</span>
+          <input type="text" [(ngModel)]="shopHours" />
+        </label>
+
+        <button type="button" class="pj-primary-btn" (click)="saveShop()">Guardar local</button>
+      </div>
     </ng-template>
   </ion-modal>
 </ion-content>
