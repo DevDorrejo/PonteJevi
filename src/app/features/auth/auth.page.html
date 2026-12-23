@@ -1,256 +1,224 @@
-<ion-content class="ion-padding pj-auth-content">
-  <div class="pj-auth-shell">
-    <header class="pj-auth-hero">
-      <div class="pj-brand-row">
-        <span class="pj-brand-kicker">PONTE JEVI RD</span>
-        <span class="pj-demo-pill">ACCESO</span>
-      </div>
-      <h1 class="pj-page-title">Tu turno sin esperas</h1>
-      <p class="pj-page-subtitle">
-        Reserva con barberos registrados o administra tu propia barbería en vivo.
-      </p>
-    </header>
+<ion-content class="pj-auth-content">
+  <div class="pj-auth-wrap">
+    <div class="pj-brand-hero">
+      <img
+        src="assets/brand/ponte-jevi-logo.svg"
+        alt="Logo Ponte Jevi RD"
+        class="pj-logo-img"
+      />
+      <h1>PONTE JEVI RD</h1>
+      <p>Tu corte al punto, sin esperar en fila.</p>
+    </div>
 
-    <section class="pj-auth-card">
-      <ion-segment [value]="mode()" (ionChange)="onModeChange($event)" class="pj-mode-segment">
-        <ion-segment-button value="login">
-          <ion-label>Iniciar sesión</ion-label>
-        </ion-segment-button>
-        <ion-segment-button value="register">
-          <ion-label>Crear cuenta</ion-label>
-        </ion-segment-button>
-      </ion-segment>
-
-      @if (errorMessage()) {
-        <div class="pj-error-banner" role="alert">
-          {{ errorMessage() }}
-        </div>
-      }
-
-      @if (mode() === 'login') {
-        <form class="pj-form-stack" (ngSubmit)="submitLogin()">
-          <label class="pj-field-label" for="login-email">Correo electrónico</label>
-          <ion-item lines="none" class="pj-input-item">
-            <ion-icon slot="start" name="mail-outline"></ion-icon>
-            <ion-input
-              id="login-email"
-              type="email"
-              name="loginEmail"
-              [(ngModel)]="loginEmail"
-              placeholder="tu.correo@gmail.com"
-              autocomplete="email"
-            ></ion-input>
-          </ion-item>
-
-          <label class="pj-field-label" for="login-pass">Contraseña</label>
-          <ion-item lines="none" class="pj-input-item">
-            <ion-icon slot="start" name="lock-closed-outline"></ion-icon>
-            <ion-input
-              id="login-pass"
-              type="password"
-              name="loginPassword"
-              [(ngModel)]="loginPassword"
-              placeholder="••••••"
-              autocomplete="current-password"
-            ></ion-input>
-          </ion-item>
-
-          <ion-button expand="block" type="submit" class="pj-gold-cta">
-            INICIAR SESIÓN
-          </ion-button>
-        </form>
-      } @else {
-        <form class="pj-form-stack" (ngSubmit)="submitRegister()">
-          <span class="pj-field-label">Tipo de cuenta</span>
-          <ion-segment
-            [value]="registerRole()"
-            (ionChange)="onRegisterRoleChange($event)"
-            class="pj-role-segment"
-          >
-            <ion-segment-button value="client">
-              <ion-label>Cliente</ion-label>
-            </ion-segment-button>
-            <ion-segment-button value="barber">
-              <ion-label>Barbero</ion-label>
-            </ion-segment-button>
-          </ion-segment>
-
-          <label class="pj-field-label" for="reg-name">Nombre completo</label>
-          <ion-item lines="none" class="pj-input-item">
-            <ion-icon slot="start" name="person-outline"></ion-icon>
-            <ion-input
-              id="reg-name"
-              type="text"
-              name="registerName"
-              [(ngModel)]="registerName"
-              placeholder="Tu nombre completo"
-            ></ion-input>
-          </ion-item>
-
-          <label class="pj-field-label" for="reg-email">Correo electrónico</label>
-          <ion-item lines="none" class="pj-input-item">
-            <ion-icon slot="start" name="mail-outline"></ion-icon>
-            <ion-input
-              id="reg-email"
-              type="email"
-              name="registerEmail"
-              [(ngModel)]="registerEmail"
-              placeholder="tu.correo@gmail.com"
-            ></ion-input>
-          </ion-item>
-
-          <label class="pj-field-label" for="reg-pass">Contraseña (mín. 4 caracteres)</label>
-          <ion-item lines="none" class="pj-input-item">
-            <ion-icon slot="start" name="lock-closed-outline"></ion-icon>
-            <ion-input
-              id="reg-pass"
-              type="password"
-              name="registerPassword"
-              [(ngModel)]="registerPassword"
-              placeholder="Crea una contraseña"
-            ></ion-input>
-          </ion-item>
-
-          <ion-button expand="block" type="submit" class="pj-gold-cta">
-            CREAR CUENTA
-          </ion-button>
-        </form>
-      }
-
-      <div class="pj-divider">
-        <span>o continúa con Google</span>
-      </div>
-
-      <button type="button" class="pj-google-btn" (click)="openGmailModal()">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-          <path
-            fill="#4285F4"
-            d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3.02h3.88c2.27-2.09 3.54-5.17 3.54-8.89Z"
-          />
-          <path
-            fill="#34A853"
-            d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.88-3.02c-1.07.72-2.44 1.15-4.05 1.15-3.12 0-5.76-2.11-6.71-4.95H1.29v3.11A11.99 11.99 0 0 0 12 24Z"
-          />
-          <path
-            fill="#FBBC05"
-            d="M5.29 14.27A7.2 7.2 0 0 1 4.91 12c0-.79.14-1.56.38-2.27V6.62H1.29A11.99 11.99 0 0 0 0 12c0 1.94.46 3.78 1.29 5.38l4-3.11Z"
-          />
-          <path
-            fill="#EA4335"
-            d="M12 4.78c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.94 1.19 15.23 0 12 0 7.31 0 3.26 2.69 1.29 6.62l4 3.11c.95-2.84 3.59-4.95 6.71-4.95Z"
-          />
-        </svg>
-        <span>Continuar con Google (Gmail)</span>
+    <div class="pj-mode-segment" role="tablist" aria-label="Modo de acceso">
+      <button
+        type="button"
+        [class.active]="mode() === 'login'"
+        (click)="setMode('login')"
+      >
+        Iniciar sesión
       </button>
-    </section>
+      <button
+        type="button"
+        [class.active]="mode() === 'register'"
+        (click)="setMode('register')"
+      >
+        Crear cuenta
+      </button>
+    </div>
 
-    <section class="pj-demo-card" aria-label="Cuentas registradas en la app">
-      <div class="pj-demo-header">
-        <ion-icon name="shield-checkmark-outline"></ion-icon>
-        <div>
-          <h2>Cuentas existentes ({{ store.existingClients().length + store.existingBarbers().length }})</h2>
-          <p>Solo clientes y barberos registrados en el sistema</p>
+    @if (mode() === 'login') {
+      <form class="pj-auth-card" (ngSubmit)="submitLogin()">
+        <label class="pj-field">
+          <span>Correo electrónico</span>
+          <input
+            type="email"
+            name="loginEmail"
+            [(ngModel)]="loginEmail"
+            placeholder="tu@correo.com"
+            required
+          />
+        </label>
+
+        <label class="pj-field">
+          <span>Contraseña</span>
+          <input
+            type="password"
+            name="loginPassword"
+            [(ngModel)]="loginPassword"
+            placeholder="••••••••"
+            required
+          />
+        </label>
+
+        @if (authError()) {
+          <p class="pj-error-text">{{ authError() }}</p>
+        }
+
+        <button type="submit" class="pj-primary-btn">Entrar a mi cuenta</button>
+      </form>
+
+      <div class="pj-divider"><span>o continúa con</span></div>
+
+      <button
+        type="button"
+        class="pj-google-btn"
+        (click)="isGoogleModalOpen.set(true)"
+      >
+        <span class="pj-g-badge">G</span>
+        <span>Continuar con Google</span>
+      </button>
+    } @else {
+      <form class="pj-auth-card" (ngSubmit)="submitRegister()">
+        <span class="pj-section-label">TIPO DE CUENTA</span>
+
+        <div class="pj-role-grid">
+          <button
+            type="button"
+            class="pj-role-card"
+            [class.selected]="selectedRole() === 'client'"
+            (click)="selectRole('client')"
+          >
+            <div class="pj-role-head">
+              <strong>Cliente</strong>
+              <span class="pj-role-pill">GRATIS</span>
+            </div>
+            <p>Agenda cortes, sigue tu ruta y chatea con tu barbero de confianza.</p>
+          </button>
+
+          <button
+            type="button"
+            class="pj-role-card"
+            [class.selected]="selectedRole() === 'barber'"
+            (click)="selectRole('barber')"
+          >
+            <div class="pj-role-head">
+              <strong>Barbero Independiente</strong>
+              <span class="pj-role-pill pj-pill-gold">PLAN GRATIS</span>
+            </div>
+            <p>1 barbero · tu local o estudio (1) · hasta 6 cortes.</p>
+          </button>
+
+          <button
+            type="button"
+            class="pj-role-card"
+            [class.selected]="selectedRole() === 'shop_owner'"
+            (click)="selectRole('shop_owner')"
+          >
+            <div class="pj-role-head">
+              <strong>Barbería</strong>
+              <span class="pj-role-pill pj-pill-green">NEGOCIO COMPLETO</span>
+            </div>
+            <p>Múltiples locales, barberos, catálogo ilimitado y agenda unificada.</p>
+          </button>
         </div>
-      </div>
 
-      <div class="pj-demo-grid">
-        @for (client of store.existingClients(); track client.id) {
-          <button
-            type="button"
-            class="pj-demo-btn pj-demo-client"
-            (click)="enterAccount(client)"
-          >
-            <span class="pj-demo-role">CLIENTE</span>
-            <strong>{{ client.name }}</strong>
-            <small>{{ client.email }}</small>
-          </button>
+        <label class="pj-field">
+          <span>Nombre completo</span>
+          <input
+            type="text"
+            name="regName"
+            [(ngModel)]="regName"
+            placeholder="Ej. Carlos Reyes"
+            required
+          />
+        </label>
+
+        @if (selectedRole() !== 'client') {
+          <label class="pj-field">
+            <span>{{ selectedRole() === 'shop_owner' ? 'Nombre de tu barbería' : 'Nombre de tu local o estudio' }}</span>
+            <input
+              type="text"
+              name="regShopName"
+              [(ngModel)]="regShopName"
+              [placeholder]="selectedRole() === 'shop_owner' ? 'Barbería El Clásico RD' : 'Studio Carlos Fade'"
+            />
+          </label>
         }
 
-        @for (barber of store.existingBarbers(); track barber.id) {
-          <button
-            type="button"
-            class="pj-demo-btn pj-demo-barber"
-            (click)="enterAccount(barber)"
-          >
-            <span class="pj-demo-role">BARBERO PRO</span>
-            <strong>{{ barber.name }}</strong>
-            <small>{{ barber.email }}</small>
-          </button>
+        <label class="pj-field">
+          <span>Correo electrónico</span>
+          <input
+            type="email"
+            name="regEmail"
+            [(ngModel)]="regEmail"
+            placeholder="correo@ejemplo.com"
+            required
+          />
+        </label>
+
+        <label class="pj-field">
+          <span>Contraseña</span>
+          <input
+            type="password"
+            name="regPassword"
+            [(ngModel)]="regPassword"
+            placeholder="Mínimo 6 caracteres"
+          />
+        </label>
+
+        @if (authError()) {
+          <p class="pj-error-text">{{ authError() }}</p>
         }
+
+        <button type="submit" class="pj-primary-btn">Crear cuenta</button>
+      </form>
+    }
+
+    <div class="pj-demo-box">
+      <span class="pj-demo-label">DEMO RÁPIDA (SOLO PRUEBAS LOCALES)</span>
+      <div class="pj-demo-row">
+        <button type="button" class="pj-demo-chip active" (click)="quickDemo('client')">
+          Cliente
+        </button>
+        <button type="button" class="pj-demo-chip" (click)="quickDemo('barber')">
+          Barbero Gratis
+        </button>
+        <button type="button" class="pj-demo-chip" (click)="quickDemo('shop_owner')">
+          Barbería
+        </button>
       </div>
-    </section>
+    </div>
+
+    <p class="pj-auth-foot">
+      ¿Eres barbero o tienes una barbería? Elige tu plan gratis al registrarte.
+    </p>
   </div>
 
-  <ion-modal [isOpen]="isGmailModalOpen()" (didDismiss)="closeGmailModal()">
+  <ion-modal
+    [isOpen]="isGoogleModalOpen()"
+    (didDismiss)="isGoogleModalOpen.set(false)"
+    [initialBreakpoint]="0.52"
+    [breakpoints]="[0, 0.52]"
+  >
     <ng-template>
-      <ion-header>
-        <ion-toolbar class="pj-modal-toolbar">
-          <ion-title>Elegir cuenta de Google</ion-title>
-          <ion-button slot="end" fill="clear" class="pj-modal-close-btn" (click)="closeGmailModal()">
+      <div class="pj-modal-sheet">
+        <div class="pj-modal-head">
+          <h2>Continuar con Google</h2>
+          <button type="button" class="pj-icon-close" (click)="isGoogleModalOpen.set(false)">
             <ion-icon name="close-outline"></ion-icon>
-          </ion-button>
-        </ion-toolbar>
-      </ion-header>
-      <ion-content class="ion-padding pj-modal-content">
-        <p class="pj-modal-note">
-          Escoge una cuenta Gmail rápida para pruebas o escribe tu correo Gmail:
-        </p>
-
-        <ion-list class="pj-list">
-          @for (acc of gmailPresets; track acc.email) {
-            <ion-item
-              button
-              detail="true"
-              class="pj-gmail-row"
-              (click)="selectPresetGmail(acc.email, acc.name, acc.role)"
-            >
-              <div slot="start" class="pj-gmail-avatar">{{ acc.avatarInitials }}</div>
-              <ion-label>
-                <h3>{{ acc.name }}</h3>
-                <p>{{ acc.email }}</p>
-              </ion-label>
-              <span slot="end" class="pj-role-tag">
-                {{ acc.role === 'barber' ? 'Barbero' : 'Cliente' }}
-              </span>
-            </ion-item>
-          }
-        </ion-list>
-
-        <div class="pj-custom-gmail-box">
-          <h3>Otro correo Gmail</h3>
-          <ion-segment
-            [value]="customGmailRole()"
-            (ionChange)="customGmailRole.set($any($event).detail.value)"
-            class="pj-role-segment"
-          >
-            <ion-segment-button value="client">
-              <ion-label>Cliente</ion-label>
-            </ion-segment-button>
-            <ion-segment-button value="barber">
-              <ion-label>Barbero</ion-label>
-            </ion-segment-button>
-          </ion-segment>
-
-          <ion-item lines="none" class="pj-input-item">
-            <ion-input
-              type="text"
-              [(ngModel)]="customGmailName"
-              placeholder="Tu nombre (opcional)"
-            ></ion-input>
-          </ion-item>
-          <ion-item lines="none" class="pj-input-item">
-            <ion-input
-              type="email"
-              [(ngModel)]="customGmailAddress"
-              placeholder="usuario@gmail.com"
-            ></ion-input>
-          </ion-item>
-
-          <ion-button expand="block" class="pj-gold-cta" (click)="submitCustomGmail()">
-            CONTINUAR CON GMAIL
-          </ion-button>
+          </button>
         </div>
-      </ion-content>
+        <p class="pj-modal-sub">Selecciona una cuenta demo para probar el acceso rápido:</p>
+        <div class="pj-google-list">
+          @for (acc of googleAccounts; track acc.email) {
+            <button
+              type="button"
+              class="pj-google-account"
+              (click)="continueWithGoogleAccount(acc.email, acc.name, acc.role)"
+            >
+              <span class="pj-avatar-mini">{{ acc.avatarInitials }}</span>
+              <span class="pj-google-meta">
+                <strong>{{ acc.name }}</strong>
+                <small>{{ acc.email }}</small>
+              </span>
+              <span class="pj-role-pill">
+                {{ acc.role === 'shop_owner' ? 'Barbería' : acc.role === 'barber' ? 'Barbero' : 'Cliente' }}
+              </span>
+            </button>
+          }
+        </div>
+      </div>
     </ng-template>
   </ion-modal>
 </ion-content>

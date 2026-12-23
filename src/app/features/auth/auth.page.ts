@@ -1,23 +1,14 @@
-import { Component, inject, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import {
-  IonButton,
   IonContent,
-  IonHeader,
   IonIcon,
-  IonInput,
-  IonItem,
-  IonLabel,
-  IonList,
   IonModal,
-  IonSegment,
-  IonSegmentButton,
-  IonTitle,
-  IonToolbar,
   ToastController,
 } from '@ionic/angular/standalone';
-import { UserAccount, UserRole } from '../../core/models/barber.model';
+import { UserRole } from '../../core/models/barber.model';
 import {
   BarbershopStoreService,
   GOOGLE_DEMO_ACCOUNTS,
@@ -26,144 +17,98 @@ import {
 @Component({
   selector: 'app-auth',
   standalone: true,
-  imports: [
-    FormsModule,
-    IonButton,
-    IonContent,
-    IonHeader,
-    IonIcon,
-    IonInput,
-    IonItem,
-    IonLabel,
-    IonList,
-    IonModal,
-    IonSegment,
-    IonSegmentButton,
-    IonTitle,
-    IonToolbar,
-  ],
+  imports: [CommonModule, FormsModule, IonContent, IonIcon, IonModal],
   templateUrl: './auth.page.html',
   styleUrls: ['./auth.page.scss'],
 })
-export class AuthPage {
-  store = inject(BarbershopStoreService);
+export class AuthPage implements OnInit {
   private router = inject(Router);
   private toastCtrl = inject(ToastController);
+  store = inject(BarbershopStoreService);
 
   mode = signal<'login' | 'register'>('login');
-  registerRole = signal<UserRole>('client');
-  errorMessage = signal<string>('');
-  isGmailModalOpen = signal<boolean>(false);
+  selectedRole = signal<UserRole>('client');
+  isGoogleModalOpen = signal(false);
 
-  loginEmail = '';
-  loginPassword = '';
+  loginEmail = 'cliente@pontejevi.do';
+  loginPassword = 'demo1234';
+  authError = signal<string | null>(null);
 
-  registerName = '';
-  registerEmail = '';
-  registerPassword = '';
+  regName = '';
+  regEmail = '';
+  regPassword = '';
+  regShopName = '';
+  regDistrict = 'Santo Domingo';
 
-  customGmailAddress = '';
-  customGmailName = '';
-  customGmailRole = signal<UserRole>('client');
+  googleAccounts = GOOGLE_DEMO_ACCOUNTS;
 
-  gmailPresets = GOOGLE_DEMO_ACCOUNTS;
-
-  onModeChange(event: CustomEvent): void {
-    const val = event.detail.value;
-    if (val === 'login' || val === 'register') {
-      this.mode.set(val);
-      this.errorMessage.set('');
+  ngOnInit(): void {
+    if (this.store.isAuthenticated()) {
+      void this.navigateHome();
     }
   }
 
-  onRegisterRoleChange(event: CustomEvent): void {
-    const role = event.detail.value as UserRole;
-    if (role === 'client' || role === 'barber') {
-      this.registerRole.set(role);
-    }
+  setMode(next: 'login' | 'register'): void {
+    this.mode.set(next);
+    this.authError.set(null);
+  }
+
+  selectRole(role: UserRole): void {
+    this.selectedRole.set(role);
+    this.authError.set(null);
   }
 
   async submitLogin(): Promise<void> {
-    this.errorMessage.set('');
+    this.authError.set(null);
     const result = this.store.loginWithPassword(this.loginEmail, this.loginPassword);
-    if (!result.ok || !result.user) {
-      this.errorMessage.set(result.error ?? 'No se pudo iniciar sesión.');
+    if (!result.ok) {
+      this.authError.set(result.error ?? 'No se pudo iniciar sesión.');
       return;
     }
-    await this.navigateForRole(result.user.role, `Bienvenido, ${result.user.name}`);
+    await this.navigateHome();
   }
 
   async submitRegister(): Promise<void> {
-    this.errorMessage.set('');
-    const result = this.store.registerAccount(
-      this.registerName,
-      this.registerEmail,
-      this.registerPassword,
-      this.registerRole()
-    );
-    if (!result.ok || !result.user) {
-      this.errorMessage.set(result.error ?? 'No se pudo completar el registro.');
+    this.authError.set(null);
+    const result = this.store.registerAccount({
+      name: this.regName,
+      email: this.regEmail,
+      password: this.regPassword,
+      role: this.selectedRole(),
+      shopName: this.regShopName,
+      district: this.regDistrict,
+    });
+    if (!result.ok) {
+      this.authError.set(result.error ?? 'No se pudo crear la cuenta.');
       return;
     }
-    await this.navigateForRole(
-      result.user.role,
-      `Cuenta creada como ${result.user.role === 'barber' ? 'Barbero' : 'Cliente'}`
-    );
+    await this.toast('Cuenta creada. ¡Bienvenido a Ponte Jevi RD!');
+    await this.navigateHome();
   }
 
-  openGmailModal(): void {
-    this.errorMessage.set('');
-    this.isGmailModalOpen.set(true);
+  async quickDemo(role: UserRole): Promise<void> {
+    this.store.loginWithDemo(role);
+    await this.navigateHome();
   }
 
-  closeGmailModal(): void {
-    this.isGmailModalOpen.set(false);
+  async continueWithGoogleAccount(email: string, name: string, role: UserRole): Promise<void> {
+    this.store.loginWithGoogle(email, name, role);
+    this.isGoogleModalOpen.set(false);
+    await this.navigateHome();
   }
 
-  async selectPresetGmail(email: string, name: string, role: UserRole): Promise<void> {
-    this.isGmailModalOpen.set(false);
-    const user = this.store.loginWithGoogle(email, name, role);
-    await this.navigateForRole(user.role, `Sesión Gmail iniciada: ${user.email}`);
+  private async navigateHome(): Promise<void> {
+    const dest = this.store.isProUser() ? '/pro/queue' : '/client/home';
+    await this.router.navigateByUrl(dest, { replaceUrl: true });
   }
 
-  async submitCustomGmail(): Promise<void> {
-    const trimmed = this.customGmailAddress.trim().toLowerCase();
-    if (!trimmed || !trimmed.includes('@')) {
-      const toast = await this.toastCtrl.create({
-        message: 'Escribe un correo Gmail válido (ej. nombre@gmail.com).',
-        duration: 2000,
-        position: 'bottom',
-        color: 'warning',
-      });
-      await toast.present();
-      return;
-    }
-
-    const displayName = this.customGmailName.trim() || trimmed.split('@')[0];
-    this.isGmailModalOpen.set(false);
-    const user = this.store.loginWithGoogle(trimmed, displayName, this.customGmailRole());
-    await this.navigateForRole(user.role, `Conectado con Google: ${user.email}`);
-  }
-
-  async enterAccount(account: UserAccount): Promise<void> {
-    const user = this.store.loginAsAccount(account.id);
-    if (!user) {
-      return;
-    }
-    const label = user.role === 'barber' ? 'Sesión Barbero activa' : 'Sesión Cliente activa';
-    await this.navigateForRole(user.role, `${label} · ${user.name}`);
-  }
-
-  private async navigateForRole(role: UserRole, toastMessage: string): Promise<void> {
-    const toast = await this.toastCtrl.create({
-      message: toastMessage,
-      duration: 1800,
-      position: 'bottom',
+  private async toast(message: string): Promise<void> {
+    const t = await this.toastCtrl.create({
+      message,
+      duration: 2200,
+      position: 'top',
       color: 'dark',
     });
-    await toast.present();
-    await this.router.navigateByUrl(role === 'barber' ? '/pro/queue' : '/client/home', {
-      replaceUrl: true,
-    });
+    await t.present();
   }
 }
