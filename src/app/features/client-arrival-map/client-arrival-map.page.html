@@ -1,0 +1,108 @@
+<ion-content class="pj-map-content" [scrollY]="false">
+  <div class="pj-map-layout">
+    <div #mapContainer class="pj-leaflet-host"></div>
+
+    <!-- Top HUD -->
+    <div class="pj-map-top">
+      <div class="pj-mode-row">
+        <button
+          type="button"
+          class="pj-mode-btn"
+          [class.active]="routeSync.travelMode() === 'driving'"
+          (click)="selectMode('driving')"
+        >
+          <ion-icon name="car-outline"></ion-icon>
+          <span>Conduciendo</span>
+        </button>
+        <button
+          type="button"
+          class="pj-mode-btn"
+          [class.active]="routeSync.travelMode() === 'walking'"
+          (click)="selectMode('walking')"
+        >
+          <ion-icon name="walk-outline"></ion-icon>
+          <span>Caminando</span>
+        </button>
+      </div>
+
+      <div class="pj-gps-row">
+        <button type="button" class="pj-hud-chip" (click)="locateUser()">
+          <ion-icon name="locate-outline"></ion-icon>
+          <span>Mi GPS</span>
+        </button>
+        <button
+          type="button"
+          class="pj-hud-chip"
+          [class.active-gold]="simulating()"
+          (click)="toggleSimulation()"
+        >
+          <ion-icon [name]="simulating() ? 'radio-button-on-outline' : 'play-outline'"></ion-icon>
+          <span>{{ simulating() ? 'Simulando...' : 'Simular llegada' }}</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom Arrival Sync Card -->
+    <section class="pj-arrival-hud">
+      @if (arrivalEval(); as ev) {
+        <div class="pj-sync-top">
+          <span
+            class="pj-sync-badge"
+            [class.state-wait]="ev.state === 'wait'"
+            [class.state-now]="ev.state === 'leave_now'"
+            [class.state-late]="ev.state === 'late'"
+            [class.state-arrived]="ev.state === 'arrived'"
+          >
+            {{ ev.badgeLabel }}
+          </span>
+          <span class="pj-route-source">
+            {{ routeSync.routeEstimate()?.source === 'osrm' ? 'Ruta en vivo' : 'Estimación offline' }}
+          </span>
+        </div>
+
+        <h2>{{ ev.headline }}</h2>
+        <p>{{ ev.detail }}</p>
+
+        <div class="pj-metrics-row">
+          <div>
+            <strong>{{ ev.routeMinutes }} min</strong>
+            <span>Ruta</span>
+          </div>
+          <div>
+            <strong>{{ distanceText(ev.distanceMeters) }}</strong>
+            <span>Distancia</span>
+          </div>
+          <div>
+            <strong>~{{ ev.turnReadyMinutes }} min</strong>
+            <span>Tu turno</span>
+          </div>
+        </div>
+      } @else {
+        <h2>{{ targetShop()?.name || 'Elige un turno' }}</h2>
+        <p>Agenda un corte en Mi Turno para sincronizar tu salida en tiempo real.</p>
+      }
+
+      <label class="pj-toggle-row">
+        <span>Compartir mi ETA en vivo con el barbero</span>
+        <button
+          type="button"
+          class="pj-switch"
+          [class.on]="routeSync.shareEtaLive()"
+          (click)="toggleShareEta()"
+          role="switch"
+          [attr.aria-checked]="routeSync.shareEtaLive()"
+        >
+          <span class="pj-knob"></span>
+        </button>
+      </label>
+
+      <div class="pj-hud-actions">
+        <a routerLink="/client/home" class="pj-secondary-btn">Ver mi turno</a>
+        <button type="button" class="pj-primary-hud-btn" (click)="notifyBarberInChat()">
+          <ion-icon name="chatbubble-outline"></ion-icon>
+          <span>Avisar en chat</span>
+        </button>
+      </div>
+    </section>
+  </div>
+</ion-content>

@@ -1,123 +1,61 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { Component, OnInit, computed, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
-import {
-  IonButton,
-  IonCard,
-  IonCardContent,
-  IonContent,
-  IonIcon,
-  IonInput,
-  IonItem,
-  IonLabel,
-  IonList,
-  IonRefresher,
-  IonRefresherContent,
-  ToastController,
-} from '@ionic/angular/standalone';
-import { UserAccount } from '../../core/models/barber.model';
+import { Router, RouterLink } from '@angular/router';
+import { IonContent, IonIcon, ToastController } from '@ionic/angular/standalone';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 
 @Component({
   selector: 'app-client-profile',
   standalone: true,
-  imports: [
-    FormsModule,
-    IonButton,
-    IonCard,
-    IonCardContent,
-    IonContent,
-    IonIcon,
-    IonInput,
-    IonItem,
-    IonLabel,
-    IonList,
-    IonRefresher,
-    IonRefresherContent,
-  ],
+  imports: [CommonModule, FormsModule, RouterLink, IonContent, IonIcon],
   templateUrl: './client-profile.page.html',
   styleUrls: ['./client-profile.page.scss'],
 })
 export class ClientProfilePage implements OnInit {
-  store = inject(BarbershopStoreService);
   private router = inject(Router);
   private toastCtrl = inject(ToastController);
+  store = inject(BarbershopStoreService);
 
-  editName = '';
-  editEmail = '';
-  editPhone = '';
-  editPreferredNote = '';
+  name = '';
+  phone = '';
+  preferredCutNote = '';
+  trustedBarberId: string | null = null;
+  openTrustedCatalogFirst = true;
+
+  trustedBarber = computed(() => this.store.getBarberById(this.trustedBarberId));
 
   ngOnInit(): void {
-    this.loadClientForm();
-  }
-
-  private loadClientForm(): void {
     const user = this.store.currentUser();
-    this.editName = user?.name ?? '';
-    this.editEmail = user?.email ?? '';
-    this.editPhone = user?.phone ?? '';
-    this.editPreferredNote = user?.preferredCutNote ?? '';
-  }
-
-  handleRefresh(event: CustomEvent): void {
-    this.store.refreshFromStorage();
-    this.loadClientForm();
-    setTimeout(() => {
-      (event.target as HTMLIonRefresherElement).complete();
-    }, 300);
-  }
-
-  async saveClientData(): Promise<void> {
-    const res = this.store.updateClientProfile({
-      name: this.editName,
-      email: this.editEmail,
-      phone: this.editPhone,
-      preferredCutNote: this.editPreferredNote,
-    });
-
-    if (!res.ok) {
-      const toast = await this.toastCtrl.create({
-        message: res.error ?? 'No se pudieron guardar los datos.',
-        duration: 2200,
-        position: 'bottom',
-        color: 'warning',
-      });
-      await toast.present();
-      return;
+    if (user) {
+      this.name = user.name;
+      this.phone = user.phone ?? '';
+      this.preferredCutNote = user.preferredCutNote ?? '';
+      this.trustedBarberId = user.trustedBarberId ?? null;
+      this.openTrustedCatalogFirst = user.openTrustedCatalogFirst ?? true;
     }
-
-    const toast = await this.toastCtrl.create({
-      message: 'Tus datos personales fueron actualizados.',
-      duration: 2000,
-      position: 'bottom',
-      color: 'success',
-    });
-    await toast.present();
   }
 
-  async switchToBarber(barberAcc: UserAccount): Promise<void> {
-    this.store.loginAsAccount(barberAcc.id);
-    const toast = await this.toastCtrl.create({
-      message: `Cambiado a vista Barbero: ${barberAcc.name}`,
-      duration: 1800,
-      position: 'bottom',
-      color: 'dark',
-    });
-    await toast.present();
-    await this.router.navigateByUrl('/pro/queue', { replaceUrl: true });
+  toggleOpenFirst(): void {
+    this.openTrustedCatalogFirst = !this.openTrustedCatalogFirst;
+    this.store.setOpenTrustedCatalogFirst(this.openTrustedCatalogFirst);
   }
 
-  async resetBlankClient(): Promise<void> {
-    this.store.resetSimulation();
-    const toast = await this.toastCtrl.create({
-      message: 'Turnos reiniciados en blanco para empezar otra prueba.',
+  async saveProfile(): Promise<void> {
+    this.store.updateClientProfile({
+      name: this.name,
+      phone: this.phone,
+      preferredCutNote: this.preferredCutNote,
+      trustedBarberId: this.trustedBarberId,
+      openTrustedCatalogFirst: this.openTrustedCatalogFirst,
+    });
+    const t = await this.toastCtrl.create({
+      message: 'Perfil actualizado',
       duration: 2000,
-      position: 'bottom',
+      position: 'top',
       color: 'dark',
     });
-    await toast.present();
-    await this.router.navigateByUrl('/client/home');
+    await t.present();
   }
 
   async logout(): Promise<void> {

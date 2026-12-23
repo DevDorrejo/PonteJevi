@@ -1,280 +1,282 @@
-<ion-content class="ion-padding pj-content-pad">
-  <ion-refresher slot="fixed" (ionRefresh)="handleRefresh($event)">
-    <ion-refresher-content
-      pullingText="Desliza para actualizar estado"
-      refreshingSpinner="crescent"
-    ></ion-refresher-content>
-  </ion-refresher>
-
-  <header class="pj-home-header">
-    <div>
-      <span class="pj-brand-kicker">PONTE JEVI RD</span>
-      <h1 class="pj-page-title">Mi turno</h1>
-      <p class="pj-page-subtitle">
-        Hola, {{ store.currentUser()?.name ?? 'Cliente' }} · Desliza abajo para sincronizar
-      </p>
-    </div>
-
-    <button type="button" class="pj-role-pill-btn" (click)="switchQuickToBarber()">
-      <ion-icon name="swap-horizontal-outline"></ion-icon>
-      <span>Barbero</span>
-    </button>
-  </header>
-
-  @if (store.clientFocusAppointment(); as focus) {
-    @if (focus.status === 'called') {
-      <ion-card
-        class="pj-status-card pj-status-called"
-        appLongPress
-        (longPressTriggered)="openAppointmentActions(focus)"
-        [class.pj-pressing]="pressingId() === focus.id"
-      >
-        <ion-card-content>
-          <div class="pj-status-top">
-            <span class="pj-called-pill">
-              <ion-icon name="notifications-outline"></ion-icon>
-              LLAMADO A SILLA
-            </span>
-            <span class="pj-chair-tag">{{ focus.chairCode }}</span>
-          </div>
-
-          <h2 class="pj-called-title">¡{{ focus.barberName }} te está llamando!</h2>
-          <p class="pj-called-desc">
-            Turno de {{ focus.clientName }} · {{ focus.serviceName }} · RD$ {{ focus.priceDop }}
-          </p>
-
-          <div class="pj-steps-row" aria-label="Progreso del turno">
-            <span class="pj-step pj-step-done">Reservada ✓</span>
-            <span class="pj-step-line pj-step-line-active"></span>
-            <span class="pj-step pj-step-current">¡Llamando!</span>
-            <span class="pj-step-line"></span>
-            <span class="pj-step">En silla</span>
-          </div>
-
-          <ion-button expand="block" class="pj-gold-cta" (click)="confirmArrival(focus)">
-            YA ESTOY AQUÍ · PASAR A SILLA →
-          </ion-button>
-        </ion-card-content>
-      </ion-card>
-    } @else if (focus.status === 'in_service') {
-      <ion-card
-        class="pj-status-card pj-status-service"
-        appLongPress
-        (longPressTriggered)="openAppointmentActions(focus)"
-        [class.pj-pressing]="pressingId() === focus.id"
-      >
-        <ion-card-content>
-          <div class="pj-status-top">
-            <span class="pj-service-pill">
-              <ion-icon name="cut-outline"></ion-icon>
-              EN ATENCIÓN
-            </span>
-            <span class="pj-chair-tag">{{ focus.chairCode }}</span>
-          </div>
-          <h2 class="pj-focus-title">{{ focus.serviceName }}</h2>
-          <p class="pj-called-desc">
-            En silla con {{ focus.barberName }} · {{ focus.durationMinutes }} min
-          </p>
-          <div class="pj-steps-row">
-            <span class="pj-step pj-step-done">Reservada ✓</span>
-            <span class="pj-step-line pj-step-line-active"></span>
-            <span class="pj-step pj-step-done">Llamado ✓</span>
-            <span class="pj-step-line pj-step-line-active"></span>
-            <span class="pj-step pj-step-current">En silla</span>
-          </div>
-        </ion-card-content>
-      </ion-card>
-    } @else {
-      <ion-card
-        class="pj-status-card pj-status-waiting"
-        appLongPress
-        (longPressTriggered)="openAppointmentActions(focus)"
-        [class.pj-pressing]="pressingId() === focus.id"
-      >
-        <ion-card-content>
-          <div class="pj-status-top">
-            <span class="pj-wait-pill">TURNO CONFIRMADO</span>
-            <span class="pj-chair-tag">{{ focus.dateLabel }} · {{ focus.timeLabel }}</span>
-          </div>
-          <h2 class="pj-focus-title">{{ focus.serviceName }}</h2>
-          <p class="pj-called-desc">
-            {{ focus.clientName }} · {{ focus.barberName }} ({{ focus.shopName }})
-          </p>
-          <div class="pj-steps-row">
-            <span class="pj-step pj-step-done">Reservada ✓</span>
-            <span class="pj-step-line pj-step-line-active"></span>
-            <span class="pj-step pj-step-current">En espera</span>
-            <span class="pj-step-line"></span>
-            <span class="pj-step">En silla</span>
-          </div>
-
-          <div class="pj-sim-actions">
-            <ion-button expand="block" class="pj-dark-cta" (click)="simulateCall(focus)">
-              <ion-icon slot="start" name="flash-outline"></ion-icon>
-              SIMULAR LLAMADO DEL BARBERO
-            </ion-button>
-          </div>
-        </ion-card-content>
-      </ion-card>
-    }
-  } @else {
-    <ion-card class="pj-status-card pj-empty-hero">
-      <ion-card-content>
-        <div class="pj-empty-icon">
-          <ion-icon name="cut-outline"></ion-icon>
+<ion-content class="pj-screen-content">
+  <div class="pj-screen-pad">
+    <!-- Top Header -->
+    <header class="pj-home-header">
+      <div class="pj-brand-left">
+        <img src="assets/brand/ponte-jevi-logo.svg" alt="Ponte Jevi RD" class="pj-mini-logo" />
+        <div>
+          <span class="pj-kicker">PONTE JEVI RD</span>
+          <h1 class="pj-title">Mi Turno</h1>
         </div>
-        <h2>Aún no tienes citas reservadas</h2>
-        <p>
-          Agenda tu primera cita con un barbero registrado para ver su avance en vivo aquí.
-        </p>
-        <ion-button expand="block" routerLink="/client/book" class="pj-gold-cta">
-          AGENDAR MI PRIMER TURNO →
-        </ion-button>
-      </ion-card-content>
-    </ion-card>
-  }
+      </div>
 
-  <div class="pj-section-bar">
-    <ion-segment
-      [value]="activeTab()"
-      (ionChange)="onTabChange($event)"
-      class="pj-tabs-segment"
-    >
-      <ion-segment-button value="upcoming">
-        <ion-label>Próximas ({{ store.clientUpcoming().length }})</ion-label>
-      </ion-segment-button>
-      <ion-segment-button value="history">
-        <ion-label>Historial ({{ store.clientHistory().length }})</ion-label>
-      </ion-segment-button>
-    </ion-segment>
+      <button type="button" class="pj-avatar-btn" (click)="openProfile()" aria-label="Abrir perfil">
+        {{ store.currentUser()?.avatarInitials || 'WD' }}
+      </button>
+    </header>
+
+    <!-- Active Turn Card -->
+    @if (activeAppointment(); as appt) {
+      <section class="pj-turn-card" [class.pj-called-ring]="appt.status === 'called'">
+        <div class="pj-turn-top">
+          <span class="pj-queue-pill" [class.pj-pill-alert]="appt.status === 'called'">
+            <span class="pj-dot"></span>
+            {{ queueBadgeText() }}
+          </span>
+          <span class="pj-ready-time">
+            @if (appt.status === 'called') {
+              ¡Pasa a {{ appt.chairCode }}!
+            } @else if (appt.status === 'in_service') {
+              En atención
+            } @else {
+              Listo en ~{{ turnReadyMinutes() }} min
+            }
+          </span>
+        </div>
+
+        <div class="pj-turn-main">
+          <div class="pj-cut-icon-box">
+            <ion-icon name="cut-outline" aria-hidden="true"></ion-icon>
+          </div>
+          <div class="pj-turn-details">
+            <h2>{{ appt.shopName }}</h2>
+            <p>{{ appt.barberName }} · {{ appt.chairCode }} · {{ appt.dateLabel }} {{ appt.timeLabel }}</p>
+            <strong class="pj-gold-meta">
+              {{ appt.serviceName }} · {{ appt.durationMinutes }} min · RD$ {{ appt.priceDop }}
+            </strong>
+          </div>
+        </div>
+
+        <div class="pj-sync-strip">
+          <a routerLink="/client/arrival" class="pj-route-pill">
+            <ion-icon name="time-outline" aria-hidden="true"></ion-icon>
+            <span>
+              @if (leaveInMinutes() > 0) {
+                Sal en {{ leaveInMinutes() }} min · Ruta {{ routeMinutes() }} min
+              } @else {
+                Sal ahora · Ruta {{ routeMinutes() }} min
+              }
+            </span>
+          </a>
+          <a routerLink="/client/arrival" class="pj-route-link">Ver ruta →</a>
+        </div>
+
+        <app-schedule-chat-panel
+          [appointmentId]="appt.id"
+          [peerName]="appt.barberName"
+          [viewerId]="store.currentUser()?.id || ''"
+          [viewerRole]="'client'"
+          [viewerName]="store.currentUser()?.name || 'Cliente'"
+          [etaMinutes]="routeMinutes()"
+        ></app-schedule-chat-panel>
+      </section>
+    } @else {
+      <section class="pj-empty-turn">
+        <ion-icon name="calendar-outline" aria-hidden="true"></ion-icon>
+        <h2>Sin turno activo ahora</h2>
+        <p>Agenda tu próximo corte con tu barbero de confianza en dos toques.</p>
+      </section>
+    }
+
+    <!-- Primary CTA -->
+    <button type="button" class="pj-primary-cta" (click)="openBookingModal()">
+      <ion-icon name="add-outline" aria-hidden="true"></ion-icon>
+      <span>Agendar nuevo corte</span>
+    </button>
+
+    <!-- Mi Barbero de Confianza Card -->
+    @if (trustedBarber(); as trusted) {
+      <section class="pj-trusted-card">
+        <div class="pj-trusted-top">
+          <span class="pj-trusted-kicker">
+            <ion-icon name="star" aria-hidden="true"></ion-icon>
+            MI BARBERO DE CONFIANZA
+          </span>
+          <button type="button" class="pj-text-action" (click)="isTrustedPickerOpen.set(true)">
+            Cambiar
+          </button>
+        </div>
+
+        <div class="pj-trusted-body">
+          <div class="pj-trusted-avatar">{{ trusted.initials }}</div>
+          <div class="pj-trusted-info">
+            <strong>{{ trusted.name }} · {{ trusted.shopName }}</strong>
+            <span>Abre su catálogo primero al iniciar</span>
+          </div>
+          <button type="button" class="pj-gold-mini-btn" (click)="openBookingModal(trusted.id)">
+            Ver cortes →
+          </button>
+        </div>
+      </section>
+    } @else {
+      <button type="button" class="pj-trusted-empty" (click)="isTrustedPickerOpen.set(true)">
+        <ion-icon name="star-outline"></ion-icon>
+        <span>Elegir mi barbero de confianza</span>
+      </button>
+    }
   </div>
 
-  @if (visibleAppointments().length === 0) {
-    <div class="pj-compact-empty">
-      @if (activeTab() === 'upcoming') {
-        No tienes turnos activos. Toca el botón <strong>+</strong> o entra en <strong>Agendar</strong>.
-      } @else {
-        Aquí aparecerán tus cortes finalizados cuando el barbero termine la atención.
-      }
-    </div>
-  } @else {
-    <ion-list class="pj-list">
-      @for (apt of visibleAppointments(); track apt.id) {
-        <ion-item-sliding
-          #slidingItem
-          class="pj-sliding-item"
-          (ionSwipe)="onItemSwipe($event, apt, slidingItem)"
-        >
-          @if (apt.status !== 'completed') {
-            <ion-item-options side="start">
-              <ion-item-option
-                color="primary"
-                expandable="true"
-                (click)="openEditAppointment(apt, slidingItem)"
-              >
-                <ion-icon slot="top" name="create-outline"></ion-icon>
-                Editar
-              </ion-item-option>
-            </ion-item-options>
-          }
-
-          <ion-item
-            lines="none"
-            appLongPress
-            (longPressTriggered)="openAppointmentActions(apt)"
-            [class.pj-pressing]="pressingId() === apt.id"
-          >
-            <div class="pj-apt-row">
-              <div class="pj-apt-main">
-                <div class="pj-apt-head">
-                  <span
-                    class="pj-mini-badge"
-                    [class.pj-badge-called]="apt.status === 'called'"
-                    [class.pj-badge-service]="apt.status === 'in_service'"
-                    [class.pj-badge-done]="apt.status === 'completed'"
-                  >
-                    {{ statusLabel(apt.status) }}
-                  </span>
-                  <span class="pj-apt-time">{{ apt.dateLabel }} · {{ apt.timeLabel }}</span>
-                  @if (apt.syncStatus === 'pending') {
-                    <span class="pj-sync-pending-pill">Guardado local</span>
-                  }
-                </div>
-                <h3>{{ apt.serviceName }}</h3>
-                <p>{{ apt.clientName }} · {{ apt.barberName }}</p>
-              </div>
-              <div class="pj-apt-side">
-                <span class="pj-price-tag">RD$ {{ apt.priceDop }}</span>
-                <small>{{ apt.durationMinutes }} min</small>
-              </div>
-            </div>
-          </ion-item>
-
-          @if (apt.status !== 'completed') {
-            <ion-item-options side="end">
-              <ion-item-option
-                color="danger"
-                expandable="true"
-                (click)="cancelWithUndo(apt, slidingItem)"
-              >
-                <ion-icon slot="top" name="trash-outline"></ion-icon>
-                Borrar
-              </ion-item-option>
-            </ion-item-options>
-          }
-        </ion-item-sliding>
-      }
-    </ion-list>
-    <p class="pj-gesture-hint">
-      Gestos: desliza a la derecha para editar · a la izquierda para borrar · mantén presionado ~0.6s para abrir opciones al momento.
-    </p>
-  }
-
-  <ion-fab vertical="bottom" horizontal="end" slot="fixed">
-    <ion-fab-button routerLink="/client/book" aria-label="Agendar nuevo turno" class="pj-fab-gold">
-      <ion-icon name="add-outline"></ion-icon>
-    </ion-fab-button>
-  </ion-fab>
-
-  <ion-modal [isOpen]="isZoomModalOpen()" (didDismiss)="closeZoomModal()">
+  <!-- Inline Booking Modal (Opens Trusted Barber Catalog First) -->
+  <ion-modal
+    [isOpen]="isBookModalOpen()"
+    (didDismiss)="isBookModalOpen.set(false)"
+    [initialBreakpoint]="0.92"
+    [breakpoints]="[0, 0.92]"
+  >
     <ng-template>
-      <ion-header>
-        <ion-toolbar class="pj-modal-toolbar">
-          <ion-title>{{ previewTitle() }}</ion-title>
-          <ion-button slot="end" fill="clear" class="pj-modal-close-btn" (click)="closeZoomModal()">
-            <ion-icon name="close-outline"></ion-icon>
-          </ion-button>
-        </ion-toolbar>
-      </ion-header>
-      <ion-content class="ion-padding pj-modal-content">
-        <div class="pj-zoom-frame">
-          <img
-            [src]="previewImageSrc()"
-            alt="Guía de referencia del corte"
-            class="pj-zoom-img"
-            appPinchZoom
-            #zoomRef="appPinchZoom"
-            (zoomChange)="currentZoom.set($event)"
-          />
-        </div>
-        <div class="pj-zoom-controls">
-          <span class="pj-zoom-badge">Zoom: {{ currentZoom() }}x</span>
-          <div class="pj-zoom-btns">
-            <ion-button size="small" fill="outline" class="pj-zoom-pill-btn" (click)="zoomRef.setScale(1)">
-              1x
-            </ion-button>
-            <ion-button size="small" fill="outline" class="pj-zoom-pill-btn" (click)="zoomRef.setScale(2.2)">
-              2.2x
-            </ion-button>
-            <ion-button size="small" fill="outline" color="warning" (click)="zoomRef.resetZoom()">
-              Reset
-            </ion-button>
+      <div class="pj-modal-wrap">
+        <div class="pj-modal-top">
+          <div>
+            <h2>{{ showAllBarbersInModal() ? 'Explorar barberos' : 'Catálogo · Mi Barbero' }}</h2>
+            <p class="pj-modal-sub-text">
+              {{ showAllBarbersInModal() ? 'Elige otro barbero o barbería disponible' : (selectedBarber()?.shopName || 'Selecciona tu corte') }}
+            </p>
           </div>
+          <button type="button" class="pj-circle-close" (click)="isBookModalOpen.set(false)">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
         </div>
-        <p class="pj-zoom-tip">
-          Usa pellizco con dos dedos o doble toque sobre la guía para acercar los detalles del degradado.
+
+        @if (!showAllBarbersInModal() && selectedBarber(); as barber) {
+          <div class="pj-banner-trusted">
+            <div>
+              <span class="pj-trusted-kicker">
+                <ion-icon [name]="isSelectedBarberTrusted() ? 'star' : 'storefront-outline'"></ion-icon>
+                {{ isSelectedBarberTrusted() ? 'MI BARBERO DE CONFIANZA' : 'BARBERO SELECCIONADO' }}
+              </span>
+              <strong>{{ barber.name }} · {{ barber.district }}</strong>
+            </div>
+            <button type="button" class="pj-outline-chip" (click)="toggleExploreOthers()">
+              Explorar otros
+            </button>
+          </div>
+
+          <div class="pj-cut-grid">
+            @for (srv of activeServicesForSelected(); track srv.id) {
+              <button
+                type="button"
+                class="pj-cut-card"
+                [class.selected]="selectedServiceId() === srv.id"
+                (click)="selectedServiceId.set(srv.id)"
+              >
+                <img [src]="serviceImage(srv)" [alt]="srv.name" class="pj-cut-thumb" />
+                <div class="pj-cut-meta">
+                  <strong>{{ srv.name }}</strong>
+                  <span>{{ srv.durationMinutes }} min</span>
+                  <span class="pj-cut-price">RD$ {{ srv.priceDop }}</span>
+                </div>
+              </button>
+            }
+          </div>
+
+          <span class="pj-label-sm">DÍA Y HORA</span>
+          <div class="pj-day-row">
+            @for (day of store.daySlots; track day.id) {
+              <button
+                type="button"
+                class="pj-slot-chip"
+                [class.selected]="selectedDayId() === day.id"
+                (click)="selectDay(day.id)"
+              >
+                {{ day.label }}
+              </button>
+            }
+          </div>
+
+          <div class="pj-time-grid">
+            @for (slot of selectedDaySlots().timeSlots; track slot) {
+              <button
+                type="button"
+                class="pj-slot-chip"
+                [class.selected]="selectedTimeSlot() === slot"
+                (click)="selectedTimeSlot.set(slot)"
+              >
+                {{ slot }}
+              </button>
+            }
+          </div>
+
+          <label class="pj-note-field">
+            <span>Nota para tu barbero (opcional)</span>
+            <input
+              type="text"
+              [(ngModel)]="bookingNotes"
+              placeholder="Ej. fade medio con barba natural"
+            />
+          </label>
+
+          <button
+            type="button"
+            class="pj-primary-cta"
+            [disabled]="!selectedServiceId()"
+            (click)="confirmBooking()"
+          >
+            Confirmar turno
+          </button>
+        } @else {
+          <label class="pj-search-box">
+            <ion-icon name="search-outline"></ion-icon>
+            <input
+              type="text"
+              [(ngModel)]="searchTerm"
+              placeholder="Buscar barbero, local o sector..."
+            />
+          </label>
+
+          <div class="pj-barber-list">
+            @for (b of filteredBarbers(); track b.id) {
+              <button type="button" class="pj-barber-row" (click)="selectBarberForBooking(b)">
+                <div class="pj-trusted-avatar">{{ b.initials }}</div>
+                <div class="pj-barber-info">
+                  <strong>{{ b.name }}</strong>
+                  <span>{{ b.shopName }} · {{ b.district }}</span>
+                  <small>{{ b.specialty }}</small>
+                </div>
+                <ion-icon name="chevron-forward-outline"></ion-icon>
+              </button>
+            }
+          </div>
+        }
+      </div>
+    </ng-template>
+  </ion-modal>
+
+  <!-- Trusted Barber Picker Modal -->
+  <ion-modal
+    [isOpen]="isTrustedPickerOpen()"
+    (didDismiss)="isTrustedPickerOpen.set(false)"
+    [initialBreakpoint]="0.6"
+    [breakpoints]="[0, 0.6]"
+  >
+    <ng-template>
+      <div class="pj-modal-wrap">
+        <div class="pj-modal-top">
+          <h2>Elegir barbero de confianza</h2>
+          <button type="button" class="pj-circle-close" (click)="isTrustedPickerOpen.set(false)">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </div>
+        <p class="pj-modal-sub-text">
+          Su catálogo de cortes se abrirá primero cuando entres a la app.
         </p>
-      </ion-content>
+
+        <div class="pj-barber-list">
+          @for (b of store.barbers(); track b.id) {
+            <button type="button" class="pj-barber-row" (click)="setTrustedBarber(b.id)">
+              <div class="pj-trusted-avatar">{{ b.initials }}</div>
+              <div class="pj-barber-info">
+                <strong>{{ b.name }}</strong>
+                <span>{{ b.shopName }} · {{ b.district }}</span>
+              </div>
+              @if (trustedBarber()?.id === b.id) {
+                <ion-icon name="star" class="pj-gold-star"></ion-icon>
+              } @else {
+                <ion-icon name="star-outline"></ion-icon>
+              }
+            </button>
+          }
+        </div>
+      </div>
     </ng-template>
   </ion-modal>
 </ion-content>

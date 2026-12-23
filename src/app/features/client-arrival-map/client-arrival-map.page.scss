@@ -1,0 +1,246 @@
+.pj-map-content {
+  --background: var(--pj-bg);
+}
+
+.pj-map-layout {
+  position: relative;
+  width: 100%;
+  height: calc(100% - 74px - env(safe-area-inset-bottom, 0px));
+}
+
+.pj-leaflet-host {
+  width: 100%;
+  height: 100%;
+  background: #141619;
+}
+
+.pj-map-top {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  z-index: 500;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pj-mode-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  background: rgba(16, 17, 19, 0.92);
+  border: 1px solid var(--pj-line);
+  border-radius: 14px;
+  backdrop-filter: blur(8px);
+}
+
+.pj-mode-btn {
+  height: 38px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--pj-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.pj-mode-btn.active {
+  background: var(--pj-gold);
+  color: #101113;
+}
+
+.pj-gps-row {
+  display: flex;
+  gap: 8px;
+}
+
+.pj-hud-chip {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(27, 29, 32, 0.94);
+  border: 1px solid var(--pj-line);
+  color: var(--pj-light);
+  font-size: 0.74rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.pj-hud-chip.active-gold {
+  border-color: var(--pj-gold);
+  color: var(--pj-gold);
+}
+
+.pj-arrival-hud {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 500;
+  background: rgba(27, 29, 32, 0.97);
+  border: 1px solid var(--pj-line);
+  border-radius: 18px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pj-sync-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pj-sync-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.state-wait {
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid rgba(59, 130, 246, 0.45);
+  color: #7eb0ff;
+}
+
+.state-now {
+  background: rgba(218, 185, 120, 0.2);
+  border: 1px solid rgba(218, 185, 120, 0.5);
+  color: var(--pj-gold);
+}
+
+.state-late {
+  background: rgba(226, 109, 109, 0.18);
+  border: 1px solid rgba(226, 109, 109, 0.45);
+  color: var(--pj-danger);
+}
+
+.state-arrived {
+  background: rgba(142, 210, 174, 0.18);
+  border: 1px solid rgba(142, 210, 174, 0.45);
+  color: var(--pj-green);
+}
+
+.pj-route-source {
+  font-size: 0.68rem;
+  color: var(--pj-muted);
+}
+
+.pj-arrival-hud h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--pj-light);
+}
+
+.pj-arrival-hud p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--pj-muted);
+}
+
+.pj-metrics-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  background: var(--pj-panel-2);
+  border-radius: 12px;
+  padding: 8px 10px;
+  text-align: center;
+}
+
+.pj-metrics-row strong {
+  display: block;
+  font-size: 0.92rem;
+  color: var(--pj-gold);
+}
+
+.pj-metrics-row span {
+  font-size: 0.68rem;
+  color: var(--pj-muted);
+}
+
+.pj-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.78rem;
+  color: var(--pj-light);
+}
+
+.pj-switch {
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  border: 0;
+  padding: 2px;
+  background: var(--pj-line);
+  position: relative;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 140ms ease;
+}
+
+.pj-switch.on {
+  background: var(--pj-green);
+}
+
+.pj-knob {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #101113;
+  transition: transform 140ms ease;
+}
+
+.pj-switch.on .pj-knob {
+  transform: translateX(20px);
+}
+
+.pj-hud-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 8px;
+}
+
+.pj-secondary-btn,
+.pj-primary-hud-btn {
+  height: 42px;
+  border-radius: 12px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.pj-secondary-btn {
+  background: var(--pj-panel-2);
+  border: 1px solid var(--pj-line);
+  color: var(--pj-light);
+}
+
+.pj-primary-hud-btn {
+  background: var(--pj-gold);
+  border: 0;
+  color: #101113;
+}
