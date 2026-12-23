@@ -17,12 +17,13 @@
   right: 0;
   bottom: 0;
   z-index: 30;
-  height: calc(70px + env(safe-area-inset-bottom, 0px));
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  height: calc(74px + env(safe-area-inset-bottom, 0px));
+  padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px));
   background: rgba(16, 17, 19, 0.98);
   border-top: 1px solid var(--pj-line);
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
   align-items: center;
 }
 
@@ -32,13 +33,13 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-height: 48px;
+  height: 52px;
+  border-radius: 14px;
   text-decoration: none;
   color: var(--pj-muted);
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   font-weight: 700;
-  padding: 6px 4px;
-  transition: color 140ms ease;
+  transition: color 140ms ease, background 140ms ease;
 }
 
 .pj-tab-icon-wrap {
@@ -54,12 +55,13 @@
 
 .pj-bottom-tab.pj-bottom-active {
   color: var(--pj-gold);
+  background: rgba(218, 185, 120, 0.12);
 }
 
 .pj-tab-dot {
   position: absolute;
   top: -2px;
-  right: -6px;
+  right: -7px;
   width: 8px;
   height: 8px;
   border-radius: 999px;

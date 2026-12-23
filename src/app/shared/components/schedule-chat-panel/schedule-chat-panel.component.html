@@ -1,0 +1,65 @@
+<div class="pj-chat-shell">
+  <button
+    type="button"
+    class="pj-chat-header"
+    [class.pj-chat-clickable]="collapsible"
+    (click)="toggleExpanded()"
+  >
+    <span class="pj-chat-title-wrap">
+      <ion-icon name="chatbubble-outline" aria-hidden="true"></ion-icon>
+      <span class="pj-chat-title">Chat con {{ peerName }}</span>
+    </span>
+    <span class="pj-chat-meta">
+      @if (unreadCount() > 0 && !isExpanded()) {
+        <span class="pj-unread-badge">{{ unreadCount() }}</span>
+      }
+      <span class="pj-live-pill">EN VIVO</span>
+    </span>
+  </button>
+
+  @if (isExpanded()) {
+    <div class="pj-chat-thread">
+      @if (messages().length === 0) {
+        <p class="pj-chat-empty">Coordina tu llegada o avisa cualquier cambio aquí.</p>
+      } @else {
+        @for (msg of messages(); track msg.id) {
+          <div class="pj-bubble-row" [class.pj-bubble-mine]="isMine(msg.senderId, msg.senderRole)">
+            <div class="pj-bubble">
+              <p class="pj-bubble-body">{{ msg.body }}</p>
+              <span class="pj-bubble-time">
+                {{ isMine(msg.senderId, msg.senderRole) ? 'Tú' : msg.senderName.split(' ')[0] }}
+                · {{ formatTime(msg.createdAt) }}
+              </span>
+            </div>
+          </div>
+        }
+      }
+    </div>
+
+    <div class="pj-quick-chips">
+      @for (chip of quickReplies(); track chip; let idx = $index) {
+        <button
+          type="button"
+          class="pj-chip-btn"
+          [class.pj-chip-gold]="idx === 0"
+          (click)="sendQuickReply(chip)"
+        >
+          {{ chip }}
+        </button>
+      }
+    </div>
+
+    <form class="pj-chat-composer" (ngSubmit)="sendDraft()">
+      <input
+        type="text"
+        name="chatDraft"
+        [(ngModel)]="draft"
+        [placeholder]="viewerRole === 'client' ? 'Escribe a tu barbero...' : 'Escribe al cliente...'"
+        autocomplete="off"
+      />
+      <button type="submit" class="pj-send-btn" aria-label="Enviar mensaje">
+        <ion-icon name="send-outline" aria-hidden="true"></ion-icon>
+      </button>
+    </form>
+  }
+</div>

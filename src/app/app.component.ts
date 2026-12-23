@@ -18,24 +18,25 @@ import {
   addCircleOutline,
   addOutline,
   alertCircleOutline,
-  bluetoothOutline,
+  arrowBackOutline,
+  arrowForwardOutline,
+  businessOutline,
   calendarOutline,
   callOutline,
+  cameraOutline,
+  carOutline,
+  chatbubbleOutline,
   checkmarkCircleOutline,
   checkmarkOutline,
   chevronForwardOutline,
   closeOutline,
   cloudDoneOutline,
   cloudOfflineOutline,
-  compassOutline,
   createOutline,
   cutOutline,
-  expandOutline,
-  flagOutline,
+  ellipsisHorizontalOutline,
   flashOutline,
-  hardwareChipOutline,
   imageOutline,
-  linkOutline,
   locateOutline,
   locationOutline,
   lockClosedOutline,
@@ -45,33 +46,29 @@ import {
   navigateOutline,
   notificationsOutline,
   peopleOutline,
+  personAddOutline,
   personOutline,
-  phonePortraitOutline,
   playOutline,
-  pulseOutline,
-  radioOutline,
+  radioButtonOnOutline,
   refreshOutline,
+  ribbonOutline,
   searchOutline,
   sendOutline,
   settingsOutline,
   shieldCheckmarkOutline,
   sparklesOutline,
-  speedometerOutline,
   star,
-  stopCircleOutline,
+  starOutline,
   storefrontOutline,
-  swapHorizontalOutline,
   syncOutline,
-  terminalOutline,
   timeOutline,
   trashOutline,
-  unlinkOutline,
+  walkOutline,
   warningOutline,
-  wifiOutline,
 } from 'ionicons/icons';
 import { Subscription, filter } from 'rxjs';
 import { BarbershopStoreService } from './core/services/barbershop-store.service';
-import { ConnectivitySyncService } from './core/services/connectivity-sync.service';
+import { ChatService } from './core/services/chat.service';
 import { NetworkService } from './core/services/network.service';
 import { NetworkBannerComponent } from './shared/components/network-banner/network-banner.component';
 
@@ -84,59 +81,43 @@ interface NavTabItem {
 
 const CLIENT_TABS: NavTabItem[] = [
   {
-    label: 'Mi turno',
+    label: 'Mi Turno',
     url: '/client/home',
     icon: 'calendar-outline',
     showAlertDot: true,
   },
   {
-    label: 'Agendar',
-    url: '/client/book',
-    icon: 'add-circle-outline',
-  },
-  {
-    label: 'Conectar',
-    url: '/connectivity',
-    icon: 'bluetooth-outline',
-  },
-  {
-    label: 'Mapa',
-    url: '/location',
-    icon: 'location-outline',
-  },
-  {
-    label: 'Perfil',
-    url: '/client/profile',
-    icon: 'person-outline',
+    label: 'Llegada',
+    url: '/client/arrival',
+    icon: 'map-outline',
   },
 ];
 
-const BARBER_TABS: NavTabItem[] = [
+const BARBER_FREE_TABS: NavTabItem[] = [
   {
-    label: 'Turnos',
+    label: 'Agenda',
     url: '/pro/queue',
-    icon: 'people-outline',
+    icon: 'calendar-outline',
     showAlertDot: true,
   },
   {
-    label: 'Servicios',
+    label: 'Mis Cortes',
     url: '/pro/services',
     icon: 'cut-outline',
   },
+];
+
+const SHOP_OWNER_TABS: NavTabItem[] = [
   {
-    label: 'Conectar',
-    url: '/connectivity',
-    icon: 'bluetooth-outline',
+    label: 'Agenda',
+    url: '/pro/queue',
+    icon: 'calendar-outline',
+    showAlertDot: true,
   },
   {
-    label: 'Mapa',
-    url: '/location',
-    icon: 'location-outline',
-  },
-  {
-    label: 'Perfil Pro',
-    url: '/pro/settings',
-    icon: 'settings-outline',
+    label: 'Negocio',
+    url: '/pro/manage',
+    icon: 'storefront-outline',
   },
 ];
 
@@ -163,21 +144,40 @@ export class AppComponent implements OnInit, OnDestroy {
   private modalCtrl = inject(ModalController);
   private alertCtrl = inject(AlertController);
   private network = inject(NetworkService);
-  private connectivitySync = inject(ConnectivitySyncService);
+  private chat = inject(ChatService);
   store = inject(BarbershopStoreService);
 
   currentUrl = signal<string>('/auth');
-  showNavigation = computed(
-    () => this.store.isReady() && this.store.isAuthenticated() && !this.currentUrl().startsWith('/auth')
-  );
-  navTabs = computed<NavTabItem[]>(() =>
-    this.store.currentRole() === 'barber' ? BARBER_TABS : CLIENT_TABS
-  );
-  hasLiveCallAlert = computed(() =>
-    this.store.currentRole() === 'client'
-      ? this.store.clientCalledAppointment() !== null
-      : this.store.barberWaitingQueue().length > 0
-  );
+  showNavigation = computed(() => {
+    const url = this.currentUrl();
+    if (!this.store.isReady() || !this.store.isAuthenticated() || url.startsWith('/auth')) {
+      return false;
+    }
+    return url !== '/client/profile' && url !== '/pro/settings';
+  });
+
+  navTabs = computed<NavTabItem[]>(() => {
+    const role = this.store.currentRole();
+    if (role === 'shop_owner') {
+      return SHOP_OWNER_TABS;
+    }
+    if (role === 'barber') {
+      return BARBER_FREE_TABS;
+    }
+    return CLIENT_TABS;
+  });
+
+  hasLiveCallAlert = computed(() => {
+    const role = this.store.currentRole();
+    if (role === 'client') {
+      const active = this.store.clientActiveAppointment();
+      const unread = active ? this.chat.unreadCount(active.id, 'client') : 0;
+      return this.store.clientCalledAppointment() !== null || unread > 0;
+    }
+    const queueIds = this.store.barberWaitingQueue().map((a) => a.id);
+    const unread = this.chat.totalUnreadForRole(queueIds, role);
+    return queueIds.length > 0 || unread > 0;
+  });
 
   private routerSub?: Subscription;
   private platformBackSub?: Subscription;
@@ -191,24 +191,25 @@ export class AppComponent implements OnInit, OnDestroy {
       addCircleOutline,
       addOutline,
       alertCircleOutline,
-      bluetoothOutline,
+      arrowBackOutline,
+      arrowForwardOutline,
+      businessOutline,
       calendarOutline,
       callOutline,
+      cameraOutline,
+      carOutline,
+      chatbubbleOutline,
       checkmarkCircleOutline,
       checkmarkOutline,
       chevronForwardOutline,
       closeOutline,
       cloudDoneOutline,
       cloudOfflineOutline,
-      compassOutline,
       createOutline,
       cutOutline,
-      expandOutline,
-      flagOutline,
+      ellipsisHorizontalOutline,
       flashOutline,
-      hardwareChipOutline,
       imageOutline,
-      linkOutline,
       locateOutline,
       locationOutline,
       lockClosedOutline,
@@ -218,29 +219,25 @@ export class AppComponent implements OnInit, OnDestroy {
       navigateOutline,
       notificationsOutline,
       peopleOutline,
+      personAddOutline,
       personOutline,
-      phonePortraitOutline,
       playOutline,
-      pulseOutline,
-      radioOutline,
+      radioButtonOnOutline,
       refreshOutline,
+      ribbonOutline,
       searchOutline,
       sendOutline,
       settingsOutline,
       shieldCheckmarkOutline,
       sparklesOutline,
-      speedometerOutline,
       star,
-      stopCircleOutline,
+      starOutline,
       storefrontOutline,
-      swapHorizontalOutline,
       syncOutline,
-      terminalOutline,
       timeOutline,
       trashOutline,
-      unlinkOutline,
+      walkOutline,
       warningOutline,
-      wifiOutline,
     });
   }
 
@@ -260,7 +257,7 @@ export class AppComponent implements OnInit, OnDestroy {
         await StatusBar.setStyle({ style: Style.Dark });
         await StatusBar.setBackgroundColor({ color: '#101113' });
       } catch {
-        // Algunos equipos no dejan cambiar el color de barra en caliente
+        // Ignore on devices that disallow dynamic status bar updates
       }
 
       this.capBackHandle = await App.addListener('backButton', () => {
@@ -285,7 +282,7 @@ export class AppComponent implements OnInit, OnDestroy {
     if (!this.store.isAuthenticated()) {
       return '/auth';
     }
-    return this.store.currentRole() === 'barber' ? '/pro/queue' : '/client/home';
+    return this.store.isProUser() ? '/pro/queue' : '/client/home';
   }
 
   private async handleBackNavigation(): Promise<void> {
@@ -295,7 +292,6 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     this.lastHandledBackAt = now;
 
-    // Primero cerramos cualquier ventana flotante abierta
     const activeSheet = await this.actionSheetCtrl.getTop();
     if (activeSheet) {
       await activeSheet.dismiss();
@@ -313,14 +309,12 @@ export class AppComponent implements OnInit, OnDestroy {
     }
 
     const path = this.router.url.split('?')[0] || '/auth';
-    const isRootScreen =
-      path === '/auth' || path === '/client/home' || path === '/pro/queue';
+    const isRootScreen = path === '/auth' || path === '/client/home' || path === '/pro/queue';
     if (!isRootScreen) {
       await this.router.navigateByUrl(this.homeRouteForRole(), { replaceUrl: true });
       return;
     }
 
-    // Si estamos en la pantalla principal pedimos doble toque atrás para salir
     if (now - this.lastBackPressAt < 2200) {
       await this.exitToast?.dismiss();
       if (Capacitor.isNativePlatform()) {

@@ -2,13 +2,34 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router, Routes } from '@angular/router';
 import { BarbershopStoreService } from './core/services/barbershop-store.service';
 
-// Si el usuario no ha iniciado sesión, lo mandamos directo a /auth
 const requireAuthGuard: CanActivateFn = () => {
   const store = inject(BarbershopStoreService);
   if (store.isAuthenticated()) {
     return true;
   }
   return inject(Router).createUrlTree(['/auth']);
+};
+
+const requireClientGuard: CanActivateFn = () => {
+  const store = inject(BarbershopStoreService);
+  if (!store.isAuthenticated()) {
+    return inject(Router).createUrlTree(['/auth']);
+  }
+  if (store.currentRole() === 'client') {
+    return true;
+  }
+  return inject(Router).createUrlTree(['/pro/queue']);
+};
+
+const requireProGuard: CanActivateFn = () => {
+  const store = inject(BarbershopStoreService);
+  if (!store.isAuthenticated()) {
+    return inject(Router).createUrlTree(['/auth']);
+  }
+  if (store.isProUser()) {
+    return true;
+  }
+  return inject(Router).createUrlTree(['/client/home']);
 };
 
 export const routes: Routes = [
@@ -23,51 +44,52 @@ export const routes: Routes = [
   },
   {
     path: 'client/home',
-    canActivate: [requireAuthGuard],
+    canActivate: [requireClientGuard],
     loadComponent: () =>
       import('./features/client-home/client-home.page').then((m) => m.ClientHomePage),
   },
   {
-    path: 'client/book',
-    canActivate: [requireAuthGuard],
+    path: 'client/arrival',
+    canActivate: [requireClientGuard],
     loadComponent: () =>
-      import('./features/client-book/client-book.page').then((m) => m.ClientBookPage),
+      import('./features/client-arrival-map/client-arrival-map.page').then(
+        (m) => m.ClientArrivalMapPage
+      ),
   },
   {
     path: 'client/profile',
-    canActivate: [requireAuthGuard],
+    canActivate: [requireClientGuard],
     loadComponent: () =>
       import('./features/client-profile/client-profile.page').then((m) => m.ClientProfilePage),
   },
   {
+    path: 'client/book',
+    redirectTo: 'client/home',
+    pathMatch: 'full',
+  },
+  {
     path: 'pro/queue',
-    canActivate: [requireAuthGuard],
+    canActivate: [requireProGuard],
     loadComponent: () =>
       import('./features/pro-queue/pro-queue.page').then((m) => m.ProQueuePage),
   },
   {
     path: 'pro/services',
-    canActivate: [requireAuthGuard],
+    canActivate: [requireProGuard],
     loadComponent: () =>
       import('./features/pro-services/pro-services.page').then((m) => m.ProServicesPage),
+  },
+  {
+    path: 'pro/manage',
+    canActivate: [requireProGuard],
+    loadComponent: () =>
+      import('./features/pro-manage/pro-manage.page').then((m) => m.ProManagePage),
   },
   {
     path: 'pro/settings',
     canActivate: [requireAuthGuard],
     loadComponent: () =>
       import('./features/pro-settings/pro-settings.page').then((m) => m.ProSettingsPage),
-  },
-  {
-    path: 'connectivity',
-    canActivate: [requireAuthGuard],
-    loadComponent: () =>
-      import('./features/connectivity/connectivity.page').then((m) => m.ConnectivityPage),
-  },
-  {
-    path: 'location',
-    canActivate: [requireAuthGuard],
-    loadComponent: () =>
-      import('./features/location/location.page').then((m) => m.LocationPage),
   },
   {
     path: '**',
