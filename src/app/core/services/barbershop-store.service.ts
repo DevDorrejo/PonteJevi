@@ -1,21 +1,24 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import {
+  AppState,
   AppointmentItem,
   AppointmentStatus,
-  AppState,
   BarberKind,
   BarberProfile,
+  ChatMessage,
   DaySlot,
+  FREE_PLAN_MAX_ACTIVE_SERVICES,
+  FREE_PLAN_MAX_BARBERS,
+  FREE_PLAN_MAX_SHOPS,
+  PlanTier,
   ServiceItem,
+  ShopItem,
   UserAccount,
   UserRole,
+  getPresetImageUrl,
 } from '../models/barber.model';
-import { NfcCheckInResult, NfcPassPayload } from '../models/connectivity.model';
 import { NetworkService } from './network.service';
 import { OfflineStorageService } from './offline-storage.service';
-
-// Clave usada por la versión anterior de la app.
-const STORAGE_KEY = 'ponte_jevi_datos_v4';
 
 export const DEMO_CLIENT_ACCOUNT: UserAccount = {
   id: 'client-walddys',
@@ -25,17 +28,33 @@ export const DEMO_CLIENT_ACCOUNT: UserAccount = {
   provider: 'demo',
   avatarInitials: 'WD',
   phone: '809-555-0142',
-  preferredCutNote: '',
+  preferredCutNote: 'Fade medio con barba bien delineada',
+  trustedBarberId: 'barber-jose',
+  openTrustedCatalogFirst: true,
 };
 
 export const DEMO_BARBER_ACCOUNT: UserAccount = {
-  id: 'barber-user-jose',
-  name: 'José Martínez',
-  email: 'barbero@pontejevi.do',
+  id: 'barber-user-carlos',
+  name: 'Carlos Reyes',
+  email: 'carlos@pontejevi.do',
   role: 'barber',
   provider: 'demo',
+  planTier: 'free',
+  barberId: 'barber-carlos',
+  avatarInitials: 'CR',
+  phone: '809-555-0199',
+};
+
+export const DEMO_OWNER_ACCOUNT: UserAccount = {
+  id: 'owner-user-jose',
+  name: 'José Martínez',
+  email: 'barberia@pontejevi.do',
+  role: 'shop_owner',
+  provider: 'demo',
+  planTier: 'barbershop',
   barberId: 'barber-jose',
   avatarInitials: 'JM',
+  phone: '809-555-0101',
 };
 
 export const GOOGLE_DEMO_ACCOUNTS: UserAccount[] = [
@@ -47,16 +66,31 @@ export const GOOGLE_DEMO_ACCOUNTS: UserAccount[] = [
     provider: 'google',
     avatarInitials: 'WD',
     phone: '809-555-0142',
-    preferredCutNote: '',
+    preferredCutNote: 'Fade medio con barba bien delineada',
+    trustedBarberId: 'barber-jose',
+    openTrustedCatalogFirst: true,
   },
   {
-    id: 'barber-user-jose',
-    name: 'José Martínez',
-    email: 'jmartinez.barberia@gmail.com',
+    id: 'barber-user-carlos',
+    name: 'Carlos Reyes',
+    email: 'carlos.studio@gmail.com',
     role: 'barber',
     provider: 'google',
+    planTier: 'free',
+    barberId: 'barber-carlos',
+    avatarInitials: 'CR',
+    phone: '809-555-0199',
+  },
+  {
+    id: 'owner-user-jose',
+    name: 'José Martínez',
+    email: 'jmartinez.barberia@gmail.com',
+    role: 'shop_owner',
+    provider: 'google',
+    planTier: 'barbershop',
     barberId: 'barber-jose',
     avatarInitials: 'JM',
+    phone: '809-555-0101',
   },
 ];
 
@@ -81,73 +115,6 @@ const INITIAL_DAY_SLOTS: DaySlot[] = [
   },
 ];
 
-// Perfil del barbero que viene registrado en la demo.
-function createInitialBarbers(): BarberProfile[] {
-  return [
-    {
-      id: 'barber-jose',
-      name: 'José Martínez',
-      shopName: 'Barbería El Clásico RD',
-      specialty: 'Skin Fade · Barba a navaja',
-      kind: 'barbershop',
-      district: 'Piantini',
-      rating: 4.9,
-      reviewCount: 142,
-      chairLabel: 'Silla #1',
-      initials: 'JM',
-      isAvailable: true,
-      workingHours: 'Lun - Sáb · 9:00 AM - 7:30 PM',
-      services: [
-        {
-          id: 'srv-jose-1',
-          barberId: 'barber-jose',
-          name: 'Skin Fade + Barba',
-          category: 'Corte y Barba',
-          durationMinutes: 45,
-          priceDop: 750,
-          active: true,
-        },
-        {
-          id: 'srv-jose-2',
-          barberId: 'barber-jose',
-          name: 'Corte Clásico a Tijera',
-          category: 'Corte',
-          durationMinutes: 35,
-          priceDop: 550,
-          active: true,
-        },
-        {
-          id: 'srv-jose-3',
-          barberId: 'barber-jose',
-          name: 'Perfilado Express de Barba',
-          category: 'Barba',
-          durationMinutes: 20,
-          priceDop: 350,
-          active: true,
-        },
-      ],
-    },
-  ];
-}
-
-// Las citas se agregan desde la app.
-function createInitialAppointments(): AppointmentItem[] {
-  return [];
-}
-
-function createInitialAccounts(): UserAccount[] {
-  return [
-    {
-      ...DEMO_CLIENT_ACCOUNT,
-      password: 'demo1234',
-    },
-    {
-      ...DEMO_BARBER_ACCOUNT,
-      password: 'demo1234',
-    },
-  ];
-}
-
 function computeInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) {
@@ -159,46 +126,390 @@ function computeInitials(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
-function buildBarberProfileForAccount(name: string, barberId: string): BarberProfile {
-  const firstName = name.trim().split(/\s+/)[0] || 'Nuevo';
+function createInitialShops(): ShopItem[] {
+  return [
+    {
+      id: 'shop-clasico',
+      ownerId: DEMO_OWNER_ACCOUNT.id,
+      name: 'Barbería El Clásico RD',
+      district: 'Piantini',
+      address: 'Av. Winston Churchill #45',
+      workingHours: 'Lun - Sáb · 9:00 AM - 7:30 PM',
+      latitude: 18.4721,
+      longitude: -69.9396,
+      isOpen: true,
+    },
+    {
+      id: 'shop-colonial',
+      ownerId: DEMO_OWNER_ACCOUNT.id,
+      name: 'Sucursal Zona Colonial',
+      district: 'Zona Colonial',
+      address: 'Calle El Conde #108',
+      workingHours: 'Mar - Dom · 10:00 AM - 8:00 PM',
+      latitude: 18.4730,
+      longitude: -69.8834,
+      isOpen: true,
+    },
+    {
+      id: 'shop-carlos',
+      ownerId: DEMO_BARBER_ACCOUNT.id,
+      name: 'Studio Carlos Fade',
+      district: 'Naco',
+      address: 'C/ Fantino Falco #22',
+      workingHours: 'Lun - Sáb · 9:30 AM - 7:00 PM',
+      latitude: 18.4754,
+      longitude: -69.9278,
+      isOpen: true,
+    },
+  ];
+}
+
+function createInitialBarbers(): BarberProfile[] {
+  return [
+    {
+      id: 'barber-jose',
+      ownerId: DEMO_OWNER_ACCOUNT.id,
+      shopId: 'shop-clasico',
+      planTier: 'barbershop',
+      name: 'José Martínez',
+      shopName: 'Barbería El Clásico RD',
+      specialty: 'Skin Fade · Barba a navaja',
+      kind: 'barbershop',
+      district: 'Piantini',
+      address: 'Av. Winston Churchill #45',
+      latitude: 18.4721,
+      longitude: -69.9396,
+      rating: 4.9,
+      reviewCount: 142,
+      chairLabel: 'Silla #1',
+      initials: 'JM',
+      isAvailable: true,
+      workingHours: 'Lun - Sáb · 9:00 AM - 7:30 PM',
+      services: [
+        {
+          id: 'srv-jose-1',
+          barberId: 'barber-jose',
+          shopId: 'shop-clasico',
+          name: 'Skin Fade + Barba',
+          category: 'Corte y Barba',
+          durationMinutes: 45,
+          priceDop: 750,
+          presetKey: 'mid-fade-barba',
+          imageUrl: getPresetImageUrl('mid-fade-barba'),
+          active: true,
+        },
+        {
+          id: 'srv-jose-2',
+          barberId: 'barber-jose',
+          shopId: 'shop-clasico',
+          name: 'Skin Fade Limpio',
+          category: 'Corte',
+          durationMinutes: 35,
+          priceDop: 550,
+          presetKey: 'skin-fade',
+          imageUrl: getPresetImageUrl('skin-fade'),
+          active: true,
+        },
+        {
+          id: 'srv-jose-3',
+          barberId: 'barber-jose',
+          shopId: 'shop-clasico',
+          name: 'Corte Clásico a Tijera',
+          category: 'Corte',
+          durationMinutes: 35,
+          priceDop: 550,
+          presetKey: 'corte-clasico',
+          imageUrl: getPresetImageUrl('corte-clasico'),
+          active: true,
+        },
+        {
+          id: 'srv-jose-4',
+          barberId: 'barber-jose',
+          shopId: 'shop-clasico',
+          name: 'Perfilado Express de Barba',
+          category: 'Barba',
+          durationMinutes: 20,
+          priceDop: 350,
+          presetKey: 'barba-navaja',
+          imageUrl: getPresetImageUrl('barba-navaja'),
+          active: true,
+        },
+      ],
+    },
+    {
+      id: 'barber-luis',
+      ownerId: DEMO_OWNER_ACCOUNT.id,
+      shopId: 'shop-colonial',
+      planTier: 'barbershop',
+      name: 'Luis Pérez',
+      shopName: 'Sucursal Zona Colonial',
+      specialty: 'Low Taper · Estilo urbano',
+      kind: 'barbershop',
+      district: 'Zona Colonial',
+      address: 'Calle El Conde #108',
+      latitude: 18.4730,
+      longitude: -69.8834,
+      rating: 4.8,
+      reviewCount: 89,
+      chairLabel: 'Silla #2',
+      initials: 'LP',
+      isAvailable: true,
+      workingHours: 'Mar - Dom · 10:00 AM - 8:00 PM',
+      services: [
+        {
+          id: 'srv-luis-1',
+          barberId: 'barber-luis',
+          shopId: 'shop-colonial',
+          name: 'Low Taper + Línea',
+          category: 'Corte',
+          durationMinutes: 35,
+          priceDop: 500,
+          presetKey: 'low-taper',
+          imageUrl: getPresetImageUrl('low-taper'),
+          active: true,
+        },
+        {
+          id: 'srv-luis-2',
+          barberId: 'barber-luis',
+          shopId: 'shop-colonial',
+          name: 'Cejas & Perfilado',
+          category: 'Perfilado',
+          durationMinutes: 15,
+          priceDop: 250,
+          presetKey: 'cejas-perfilado',
+          imageUrl: getPresetImageUrl('cejas-perfilado'),
+          active: true,
+        },
+      ],
+    },
+    {
+      id: 'barber-carlos',
+      ownerId: DEMO_BARBER_ACCOUNT.id,
+      shopId: 'shop-carlos',
+      planTier: 'free',
+      name: 'Carlos Reyes',
+      shopName: 'Studio Carlos Fade',
+      specialty: 'Fade limpio · Cejas y línea',
+      kind: 'independent',
+      district: 'Naco',
+      address: 'C/ Fantino Falco #22',
+      latitude: 18.4754,
+      longitude: -69.9278,
+      rating: 4.9,
+      reviewCount: 64,
+      chairLabel: 'Estudio #1',
+      initials: 'CR',
+      isAvailable: true,
+      workingHours: 'Lun - Sáb · 9:30 AM - 7:00 PM',
+      services: [
+        {
+          id: 'srv-carlos-1',
+          barberId: 'barber-carlos',
+          shopId: 'shop-carlos',
+          name: 'Mid Fade + Barba',
+          category: 'Corte y Barba',
+          durationMinutes: 45,
+          priceDop: 700,
+          presetKey: 'mid-fade-barba',
+          imageUrl: getPresetImageUrl('mid-fade-barba'),
+          active: true,
+        },
+        {
+          id: 'srv-carlos-2',
+          barberId: 'barber-carlos',
+          shopId: 'shop-carlos',
+          name: 'Skin Fade',
+          category: 'Corte',
+          durationMinutes: 35,
+          priceDop: 500,
+          presetKey: 'skin-fade',
+          imageUrl: getPresetImageUrl('skin-fade'),
+          active: true,
+        },
+        {
+          id: 'srv-carlos-3',
+          barberId: 'barber-carlos',
+          shopId: 'shop-carlos',
+          name: 'Low Taper',
+          category: 'Corte',
+          durationMinutes: 30,
+          priceDop: 450,
+          presetKey: 'low-taper',
+          imageUrl: getPresetImageUrl('low-taper'),
+          active: true,
+        },
+        {
+          id: 'srv-carlos-4',
+          barberId: 'barber-carlos',
+          shopId: 'shop-carlos',
+          name: 'Cejas & Línea',
+          category: 'Perfilado',
+          durationMinutes: 15,
+          priceDop: 250,
+          presetKey: 'cejas-perfilado',
+          imageUrl: getPresetImageUrl('cejas-perfilado'),
+          active: true,
+        },
+      ],
+    },
+  ];
+}
+
+function createInitialAppointments(): AppointmentItem[] {
+  const now = Date.now();
+  return [
+    {
+      id: 'apt-live-1',
+      clientId: 'walkin-miguel',
+      clientName: 'Miguel Ángel',
+      clientPhone: '809-555-0181',
+      shopId: 'shop-clasico',
+      barberId: 'barber-jose',
+      barberName: 'José Martínez',
+      shopName: 'Barbería El Clásico RD',
+      serviceId: 'srv-jose-2',
+      serviceName: 'Skin Fade Limpio',
+      priceDop: 550,
+      durationMinutes: 35,
+      dateLabel: 'Hoy',
+      timeLabel: '11:45 AM',
+      scheduledAt: new Date(now - 13 * 60_000).toISOString(),
+      queueOrder: 1,
+      isWalkIn: false,
+      status: 'in_service',
+      chairCode: 'Silla #1',
+      notes: 'Natural arriba',
+      createdAt: new Date(now - 60 * 60_000).toISOString(),
+      startedAt: new Date(now - 13 * 60_000).toISOString(),
+      syncStatus: 'synced',
+    },
+    {
+      id: 'apt-live-2',
+      clientId: DEMO_CLIENT_ACCOUNT.id,
+      clientName: DEMO_CLIENT_ACCOUNT.name,
+      clientPhone: DEMO_CLIENT_ACCOUNT.phone,
+      shopId: 'shop-clasico',
+      barberId: 'barber-jose',
+      barberName: 'José Martínez',
+      shopName: 'Barbería El Clásico RD',
+      serviceId: 'srv-jose-1',
+      serviceName: 'Skin Fade + Barba',
+      priceDop: 750,
+      durationMinutes: 45,
+      dateLabel: 'Hoy',
+      timeLabel: '12:15 PM',
+      scheduledAt: new Date(now + 22 * 60_000).toISOString(),
+      queueOrder: 2,
+      isWalkIn: false,
+      status: 'confirmed',
+      chairCode: 'Silla #1',
+      notes: 'Fade medio con barba bien delineada',
+      createdAt: new Date(now - 35 * 60_000).toISOString(),
+      clientEtaMinutes: 14,
+      clientDistanceMeters: 3100,
+      clientShareEta: true,
+      clientEtaUpdatedAt: new Date(now - 2 * 60_000).toISOString(),
+      syncStatus: 'synced',
+    },
+    {
+      id: 'apt-carlos-1',
+      clientId: 'client-johan',
+      clientName: 'Johan Medina',
+      clientPhone: '829-555-0133',
+      shopId: 'shop-carlos',
+      barberId: 'barber-carlos',
+      barberName: 'Carlos Reyes',
+      shopName: 'Studio Carlos Fade',
+      serviceId: 'srv-carlos-1',
+      serviceName: 'Mid Fade + Barba',
+      priceDop: 700,
+      durationMinutes: 45,
+      dateLabel: 'Hoy',
+      timeLabel: '12:30 PM',
+      scheduledAt: new Date(now + 18 * 60_000).toISOString(),
+      queueOrder: 1,
+      isWalkIn: false,
+      status: 'confirmed',
+      chairCode: 'Estudio #1',
+      notes: 'Línea marcada natural',
+      createdAt: new Date(now - 25 * 60_000).toISOString(),
+      clientEtaMinutes: 11,
+      clientDistanceMeters: 2400,
+      clientShareEta: true,
+      clientEtaUpdatedAt: new Date(now - 60_000).toISOString(),
+      syncStatus: 'synced',
+    },
+  ];
+}
+
+function createInitialMessages(): ChatMessage[] {
+  const now = Date.now();
+  return [
+    {
+      id: 'msg-seed-1',
+      appointmentId: 'apt-live-2',
+      senderId: DEMO_OWNER_ACCOUNT.id,
+      senderName: 'José Martínez',
+      senderRole: 'shop_owner',
+      body: 'Voy terminando el cliente actual, llega en ~20 min.',
+      createdAt: new Date(now - 6 * 60_000).toISOString(),
+      readByClient: false,
+      readByBarber: true,
+    },
+    {
+      id: 'msg-seed-2',
+      appointmentId: 'apt-live-2',
+      senderId: DEMO_CLIENT_ACCOUNT.id,
+      senderName: 'Walddys Dorrejo',
+      senderRole: 'client',
+      body: 'Perfecto, salgo en 8 min.',
+      createdAt: new Date(now - 4 * 60_000).toISOString(),
+      readByClient: true,
+      readByBarber: false,
+    },
+    {
+      id: 'msg-seed-3',
+      appointmentId: 'apt-carlos-1',
+      senderId: 'client-johan',
+      senderName: 'Johan Medina',
+      senderRole: 'client',
+      body: 'Voy saliendo de Tiradentes, llego en 11 min.',
+      createdAt: new Date(now - 3 * 60_000).toISOString(),
+      readByClient: true,
+      readByBarber: false,
+    },
+  ];
+}
+
+function createInitialAccounts(): UserAccount[] {
+  return [
+    { ...DEMO_CLIENT_ACCOUNT, password: 'demo1234' },
+    { ...DEMO_BARBER_ACCOUNT, password: 'demo1234' },
+    { ...DEMO_OWNER_ACCOUNT, password: 'demo1234' },
+  ];
+}
+
+function buildInitialState(): AppState {
   return {
-    id: barberId,
-    name: name.trim(),
-    shopName: `Barbería de ${firstName}`,
-    specialty: 'Cortes y barba',
-    kind: 'barbershop',
-    district: 'Santo Domingo',
-    rating: 5.0,
-    reviewCount: 1,
-    chairLabel: 'Silla #1',
-    initials: computeInitials(name),
-    isAvailable: true,
-    workingHours: 'Lun - Sáb · 9:00 AM - 7:00 PM',
-    services: [
-      {
-        id: `srv-${Date.now()}`,
-        barberId,
-        name: 'Corte clásico',
-        category: 'Corte',
-        durationMinutes: 35,
-        priceDop: 500,
-        active: true,
-      },
-    ],
+    currentUser: null,
+    registeredAccounts: createInitialAccounts(),
+    shops: createInitialShops(),
+    barbers: createInitialBarbers(),
+    appointments: createInitialAppointments(),
+    messages: createInitialMessages(),
   };
 }
 
-// Servicio central compartido entre la vista del cliente y la del barbero
 @Injectable({ providedIn: 'root' })
 export class BarbershopStoreService {
   private network = inject(NetworkService);
   private offlineStorage = inject(OfflineStorageService);
 
   daySlots: DaySlot[] = INITIAL_DAY_SLOTS;
-  private callTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-  private state = signal<AppState>(this.loadInitialState());
+  private state = signal<AppState>(buildInitialState());
   isReady = signal(false);
+  pendingAutoOpenTrustedCatalog = signal(false);
   lastTurnTransition = signal<{
     appointmentId: string;
     status: AppointmentStatus;
@@ -211,7 +522,6 @@ export class BarbershopStoreService {
   constructor() {
     void this.bootstrapOfflineStorage();
 
-    // Intentamos sincronizar al iniciar, al guardar y al recuperar la conexión.
     effect(() => {
       const ready = this.isReady();
       const online = this.network.isOnline();
@@ -228,444 +538,774 @@ export class BarbershopStoreService {
   currentUser = computed(() => this.state().currentUser);
   isAuthenticated = computed(() => this.state().currentUser !== null);
   currentRole = computed<UserRole>(() => this.state().currentUser?.role ?? 'client');
+  isProUser = computed(() => {
+    const role = this.currentRole();
+    return role === 'barber' || role === 'shop_owner';
+  });
+  currentPlanTier = computed<PlanTier>(() => {
+    const user = this.state().currentUser;
+    if (!user) {
+      return 'free';
+    }
+    if (user.role === 'shop_owner') {
+      return 'barbershop';
+    }
+    return user.planTier ?? 'free';
+  });
 
-  // Cuentas registradas en este dispositivo.
+  shops = computed<ShopItem[]>(() => this.state().shops ?? []);
+  messages = computed<ChatMessage[]>(() => this.state().messages ?? []);
+  barbers = computed<BarberProfile[]>(() => this.state().barbers);
+  appointments = computed<AppointmentItem[]>(() => this.state().appointments);
+
   existingClients = computed(() =>
     this.state().registeredAccounts.filter((acc) => acc.role === 'client')
   );
 
-  existingBarbers = computed(() =>
-    this.state().registeredAccounts.filter((acc) => acc.role === 'barber')
-  );
-
-  // Mostramos los barberos que tienen una cuenta registrada.
-  barbers = computed(() => {
-    const activeIds = new Set(
-      this.existingBarbers()
-        .map((acc) => acc.barberId)
-        .filter((id): id is string => Boolean(id))
-    );
-    return this.state().barbers.filter((barber) => activeIds.has(barber.id)).map((barber) => ({
-      ...barber,
-      services: barber.services.map((service) => ({
-        ...service, syncStatus: this.syncStatusFor('service', service.id),
-      })),
-    }));
-  });
-
-  appointments = computed(() => this.state().appointments.map((appointment) => ({
-    ...appointment, syncStatus: this.syncStatusFor('appointment', appointment.id),
-  })));
-
-  private syncStatusFor(type: 'appointment' | 'service', id: string): 'pending' | 'synced' {
-    return this.offlineStorage.pendingQueue().some((item) => item.entityType === type && item.entityId === id)
-      ? 'pending' : 'synced';
-  }
-
-  clientAppointments = computed(() => {
+  currentOwnerShops = computed<ShopItem[]>(() => {
     const user = this.currentUser();
     if (!user) {
       return [];
     }
-    return this.appointments().filter((apt) => apt.clientId === user.id);
+    return this.shops().filter((shop) => shop.ownerId === user.id);
   });
 
-  clientUpcoming = computed(() =>
-    this.clientAppointments().filter((apt) => apt.status !== 'completed')
-  );
+  currentOwnerBarbers = computed<BarberProfile[]>(() => {
+    const user = this.currentUser();
+    if (!user) {
+      return [];
+    }
+    return this.barbers().filter(
+      (barber) => barber.ownerId === user.id || barber.id === user.barberId
+    );
+  });
 
-  clientHistory = computed(() =>
-    this.clientAppointments().filter((apt) => apt.status === 'completed')
-  );
-
-  clientCalledAppointment = computed(
-    () => this.clientUpcoming().find((apt) => apt.status === 'called') ?? null
-  );
-
-  clientInServiceAppointment = computed(
-    () => this.clientUpcoming().find((apt) => apt.status === 'in_service') ?? null
-  );
-
-  clientFocusAppointment = computed(() => {
+  currentBarberProfile = computed<BarberProfile | null>(() => {
+    const user = this.currentUser();
+    if (!user) {
+      return null;
+    }
     return (
-      this.clientCalledAppointment() ??
-      this.clientInServiceAppointment() ??
-      this.clientUpcoming()[0] ??
+      this.barbers().find((b) => b.id === user.barberId) ??
+      this.barbers().find((b) => b.ownerId === user.id) ??
       null
     );
   });
 
-  activeBarberProfile = computed(() => {
-    const barberId = this.currentUser()?.barberId;
+  trustedBarber = computed<BarberProfile | null>(() => {
+    const user = this.currentUser();
+    const id = user?.trustedBarberId;
+    if (!id) {
+      return null;
+    }
+    return this.barbers().find((b) => b.id === id) ?? null;
+  });
+
+  clientAppointments = computed<AppointmentItem[]>(() => {
+    const user = this.currentUser();
+    if (!user) {
+      return [];
+    }
+    return this.appointments()
+      .filter((apt) => apt.clientId === user.id)
+      .sort((a, b) => this.appointmentSortValue(b) - this.appointmentSortValue(a));
+  });
+
+  clientActiveAppointment = computed<AppointmentItem | null>(() => {
     return (
-      this.barbers().find((b) => b.id === barberId) ??
-      this.barbers()[0] ??
-      this.state().barbers[0]
+      this.clientAppointments().find(
+        (apt) =>
+          apt.status !== 'completed' &&
+          apt.status !== 'cancelled' &&
+          apt.status !== 'no_show'
+      ) ?? null
     );
   });
 
-  barberAppointments = computed(() => {
-    const barberId = this.activeBarberProfile()?.id;
-    if (!barberId) {
-      return [];
-    }
-    return this.appointments().filter((apt) => apt.barberId === barberId);
+  clientCalledAppointment = computed<AppointmentItem | null>(() => {
+    return this.clientAppointments().find((apt) => apt.status === 'called') ?? null;
   });
 
-  barberWaitingQueue = computed(() =>
-    this.barberAppointments().filter(
-      (apt) => apt.status === 'confirmed' || apt.status === 'pending'
-    )
-  );
+  barberWaitingQueue = computed<AppointmentItem[]>(() => {
+    const allowedIds = new Set(this.currentOwnerBarbers().map((b) => b.id));
+    return this.appointments().filter(
+      (apt) =>
+        allowedIds.has(apt.barberId) &&
+        (apt.status === 'pending' ||
+          apt.status === 'confirmed' ||
+          apt.status === 'called' ||
+          apt.status === 'in_service')
+    );
+  });
 
-  barberCalledAppointment = computed(
-    () => this.barberAppointments().find((apt) => apt.status === 'called') ?? null
-  );
+  getBarberById(barberId: string | null | undefined): BarberProfile | null {
+    if (!barberId) {
+      return null;
+    }
+    return this.barbers().find((barber) => barber.id === barberId) ?? null;
+  }
 
-  barberInServiceAppointment = computed(
-    () => this.barberAppointments().find((apt) => apt.status === 'in_service') ?? null
-  );
+  getShopById(shopId: string | null | undefined): ShopItem | null {
+    if (!shopId) {
+      return null;
+    }
+    return this.shops().find((shop) => shop.id === shopId) ?? null;
+  }
 
-  barberCompletedAppointments = computed(() =>
-    this.barberAppointments().filter((apt) => apt.status === 'completed')
-  );
+  getShopForBarber(barberId: string): ShopItem | null {
+    const barber = this.getBarberById(barberId);
+    if (!barber) {
+      return null;
+    }
+    if (barber.shopId) {
+      const shop = this.getShopById(barber.shopId);
+      if (shop) {
+        return shop;
+      }
+    }
+    return this.shops().find((shop) => shop.name === barber.shopName) ?? null;
+  }
 
-  barberTodayRevenueDop = computed(() =>
-    this.barberCompletedAppointments().reduce((acc, item) => acc + item.priceDop, 0)
-  );
+  getQueueForBarber(barberId: string): AppointmentItem[] {
+    return this.appointments()
+      .filter((apt) => apt.barberId === barberId)
+      .sort((a, b) => (a.queueOrder ?? 999) - (b.queueOrder ?? 999));
+  }
+
+  getActiveServiceCount(barberId: string): number {
+    const barber = this.getBarberById(barberId);
+    if (!barber) {
+      return 0;
+    }
+    return barber.services.filter((srv) => srv.active).length;
+  }
 
   filterBarbers(kind: 'all' | BarberKind, searchTerm = ''): BarberProfile[] {
-    const normalized = searchTerm.trim().toLowerCase();
+    const query = searchTerm.trim().toLowerCase();
     return this.barbers().filter((barber) => {
-      const kindMatch = kind === 'all' || barber.kind === kind;
-      if (!kindMatch) {
+      if (kind !== 'all' && barber.kind !== kind) {
         return false;
       }
-      if (!normalized) {
+      if (!query) {
         return true;
       }
       return (
-        barber.name.toLowerCase().includes(normalized) ||
-        barber.shopName.toLowerCase().includes(normalized) ||
-        barber.district.toLowerCase().includes(normalized) ||
-        barber.services.some((s) => s.active && s.name.toLowerCase().includes(normalized))
+        barber.name.toLowerCase().includes(query) ||
+        barber.shopName.toLowerCase().includes(query) ||
+        barber.district.toLowerCase().includes(query) ||
+        barber.services.some((s) => s.active && s.name.toLowerCase().includes(query))
       );
     });
   }
 
-  loginAsAccount(accountId: string): UserAccount | null {
-    const found = this.state().registeredAccounts.find((acc) => acc.id === accountId);
-    if (!found) {
-      return null;
-    }
-    const sessionUser: UserAccount = { ...found };
-    delete sessionUser.password;
-    this.updateState((prev) => ({
-      ...prev,
-      currentUser: sessionUser,
-    }));
-    return sessionUser;
-  }
+  // ---------------------------------------------------------------------------
+  // Auth & accounts
+  // ---------------------------------------------------------------------------
 
   loginWithDemo(role: UserRole): UserAccount {
-    const found = this.state().registeredAccounts.find((acc) => acc.role === role);
-    const account: UserAccount = found
-      ? { ...found }
-      : role === 'barber'
-        ? { ...DEMO_BARBER_ACCOUNT }
-        : { ...DEMO_CLIENT_ACCOUNT };
-    delete account.password;
-    this.updateState((prev) => ({
-      ...prev,
-      currentUser: account,
-    }));
-    return account;
-  }
+    const template =
+      role === 'shop_owner'
+        ? DEMO_OWNER_ACCOUNT
+        : role === 'barber'
+          ? DEMO_BARBER_ACCOUNT
+          : DEMO_CLIENT_ACCOUNT;
 
-  switchDemoRole(role: UserRole): UserAccount {
-    return this.loginWithDemo(role);
+    const existing = this.state().registeredAccounts.find((acc) => acc.id === template.id);
+    const user = this.sanitizeUser(existing ?? template);
+    this.updateState((current) => ({ ...current, currentUser: user }));
+    if (user.role === 'client' && user.openTrustedCatalogFirst && user.trustedBarberId) {
+      this.pendingAutoOpenTrustedCatalog.set(true);
+    }
+    return user;
   }
 
   loginWithGoogle(email: string, name: string, role: UserRole): UserAccount {
-    const trimmedEmail = email.trim().toLowerCase();
+    const normalized = email.trim().toLowerCase();
     const existing = this.state().registeredAccounts.find(
-      (acc) => acc.email.toLowerCase() === trimmedEmail
+      (acc) => acc.email.toLowerCase() === normalized
     );
     if (existing) {
-      const sessionUser: UserAccount = { ...existing };
-      delete sessionUser.password;
-      this.updateState((prev) => ({
-        ...prev,
-        currentUser: sessionUser,
-      }));
-      return sessionUser;
+      const user = this.sanitizeUser(existing);
+      this.updateState((current) => ({ ...current, currentUser: user }));
+      return user;
     }
 
-    const preset = GOOGLE_DEMO_ACCOUNTS.find((acc) => acc.email === trimmedEmail);
-    const displayName = name.trim() || preset?.name || trimmedEmail.split('@')[0];
-    let createdBarberProfile: BarberProfile | null = null;
-    let assignedBarberId: string | undefined;
-
-    if (role === 'barber') {
-      assignedBarberId = preset?.barberId ?? `barber-${Date.now()}`;
-      if (!this.state().barbers.some((b) => b.id === assignedBarberId)) {
-        createdBarberProfile = buildBarberProfileForAccount(displayName, assignedBarberId);
-      }
-    }
-
-    const account: UserAccount = {
-      id: preset?.id ?? `google-${Date.now()}`,
-      name: displayName,
-      email: trimmedEmail,
+    const result = this.registerAccount({
+      name,
+      email: normalized,
+      password: '',
       role,
       provider: 'google',
-      barberId: assignedBarberId,
-      avatarInitials: computeInitials(displayName),
-      phone: preset?.phone,
-      preferredCutNote: preset?.preferredCutNote,
-    };
-
-    this.updateState((prev) => ({
-      ...prev,
-      currentUser: account,
-      registeredAccounts: [...prev.registeredAccounts, account],
-      barbers: createdBarberProfile ? [...prev.barbers, createdBarberProfile] : prev.barbers,
-    }));
-    return account;
+    });
+    return result.user!;
   }
 
-  loginWithPassword(email: string, password: string): { ok: boolean; error?: string; user?: UserAccount } {
-    const normalizedEmail = email.trim().toLowerCase();
-    if (!normalizedEmail || !password.trim()) {
-      return { ok: false, error: 'Ingresa tu correo y contraseña.' };
-    }
+  loginWithPassword(
+    email: string,
+    password: string
+  ): { ok: boolean; error?: string; user?: UserAccount } {
+    const normalized = email.trim().toLowerCase();
     const found = this.state().registeredAccounts.find(
-      (acc) => acc.email.toLowerCase() === normalizedEmail
+      (acc) => acc.email.toLowerCase() === normalized
     );
     if (!found) {
-      return { ok: false, error: 'Cuenta no encontrada. Regístrate o entra con una cuenta existente.' };
+      return { ok: false, error: 'No encontramos una cuenta con ese correo.' };
     }
     if (found.password && found.password !== password) {
-      return { ok: false, error: 'Contraseña incorrecta.' };
+      return { ok: false, error: 'La contraseña no coincide. Intenta de nuevo.' };
     }
-    const sessionUser: UserAccount = { ...found };
-    delete sessionUser.password;
-    this.updateState((prev) => ({
-      ...prev,
-      currentUser: sessionUser,
-    }));
-    return { ok: true, user: sessionUser };
+    const user = this.sanitizeUser(found);
+    this.updateState((current) => ({ ...current, currentUser: user }));
+    if (user.role === 'client' && user.openTrustedCatalogFirst && user.trustedBarberId) {
+      this.pendingAutoOpenTrustedCatalog.set(true);
+    }
+    return { ok: true, user };
   }
 
-  registerAccount(
-    name: string,
-    email: string,
-    password: string,
-    role: UserRole
-  ): { ok: boolean; error?: string; user?: UserAccount } {
-    const trimmedName = name.trim();
-    const normalizedEmail = email.trim().toLowerCase();
-    if (!trimmedName || !normalizedEmail || password.trim().length < 4) {
-      return {
-        ok: false,
-        error: 'Completa tu nombre, correo válido y una contraseña de mínimo 4 caracteres.',
-      };
+  registerAccount(input: {
+    name: string;
+    email: string;
+    password: string;
+    role: UserRole;
+    shopName?: string;
+    district?: string;
+    phone?: string;
+    provider?: UserAccount['provider'];
+  }): { ok: boolean; error?: string; user?: UserAccount } {
+    const cleanName = input.name.trim();
+    const cleanEmail = input.email.trim().toLowerCase();
+    if (!cleanName || !cleanEmail) {
+      return { ok: false, error: 'Completa tu nombre y correo electrónico.' };
     }
-
-    const exists = this.state().registeredAccounts.some(
-      (acc) => acc.email.toLowerCase() === normalizedEmail
+    const duplicate = this.state().registeredAccounts.find(
+      (acc) => acc.email.toLowerCase() === cleanEmail
     );
-    if (exists) {
-      return { ok: false, error: 'Ese correo ya existe. Prueba iniciando sesión.' };
+    if (duplicate) {
+      return { ok: false, error: 'Ya existe una cuenta registrada con ese correo.' };
     }
 
-    const newBarberId = role === 'barber' ? `barber-${Date.now()}` : undefined;
-    const newBarberProfile = newBarberId
-      ? buildBarberProfileForAccount(trimmedName, newBarberId)
-      : null;
+    const userId = `user-${Date.now()}`;
+    const planTier: PlanTier = input.role === 'shop_owner' ? 'barbershop' : 'free';
+    const isPro = input.role === 'barber' || input.role === 'shop_owner';
+    const shopId = isPro ? `shop-${Date.now()}` : undefined;
+    const barberId = isPro ? `barber-${Date.now()}` : undefined;
+    const shopName =
+      input.shopName?.trim() ||
+      (input.role === 'shop_owner'
+        ? `Barbería ${cleanName.split(' ')[0]}`
+        : `Studio ${cleanName.split(' ')[0]}`);
+    const district = input.district?.trim() || 'Santo Domingo';
 
     const newAccount: UserAccount = {
-      id: `user-${Date.now()}`,
-      name: trimmedName,
-      email: normalizedEmail,
-      role,
-      provider: 'password',
-      barberId: newBarberId,
-      avatarInitials: computeInitials(trimmedName),
-      password,
+      id: userId,
+      name: cleanName,
+      email: cleanEmail,
+      password: input.password || undefined,
+      role: input.role,
+      planTier,
+      provider: input.provider ?? 'password',
+      barberId,
+      phone: input.phone?.trim(),
+      avatarInitials: computeInitials(cleanName),
+      trustedBarberId: input.role === 'client' ? 'barber-jose' : null,
+      openTrustedCatalogFirst: input.role === 'client',
     };
 
-    const sessionUser: UserAccount = { ...newAccount };
-    delete sessionUser.password;
+    const newShop: ShopItem | null = isPro
+      ? {
+          id: shopId!,
+          ownerId: userId,
+          name: shopName,
+          district,
+          address: district,
+          workingHours: 'Lun - Sáb · 9:00 AM - 7:30 PM',
+          latitude: 18.4721,
+          longitude: -69.9396,
+          isOpen: true,
+        }
+      : null;
 
-    this.updateState((prev) => ({
-      ...prev,
-      currentUser: sessionUser,
-      registeredAccounts: [...prev.registeredAccounts, newAccount],
-      barbers: newBarberProfile ? [...prev.barbers, newBarberProfile] : prev.barbers,
+    const newBarber: BarberProfile | null = isPro
+      ? {
+          id: barberId!,
+          ownerId: userId,
+          shopId,
+          planTier,
+          name: cleanName,
+          shopName,
+          specialty: 'Cortes modernos y barba',
+          kind: input.role === 'shop_owner' ? 'barbershop' : 'independent',
+          district,
+          address: district,
+          latitude: 18.4721,
+          longitude: -69.9396,
+          rating: 5.0,
+          reviewCount: 0,
+          chairLabel: input.role === 'shop_owner' ? 'Silla #1' : 'Estudio #1',
+          initials: computeInitials(cleanName),
+          isAvailable: true,
+          workingHours: 'Lun - Sáb · 9:00 AM - 7:30 PM',
+          services: [
+            {
+              id: `srv-${Date.now()}-1`,
+              barberId: barberId!,
+              shopId,
+              name: 'Skin Fade',
+              category: 'Corte',
+              durationMinutes: 35,
+              priceDop: 500,
+              presetKey: 'skin-fade',
+              imageUrl: getPresetImageUrl('skin-fade'),
+              active: true,
+            },
+            {
+              id: `srv-${Date.now()}-2`,
+              barberId: barberId!,
+              shopId,
+              name: 'Corte Clásico',
+              category: 'Corte',
+              durationMinutes: 30,
+              priceDop: 450,
+              presetKey: 'corte-clasico',
+              imageUrl: getPresetImageUrl('corte-clasico'),
+              active: true,
+            },
+          ],
+        }
+      : null;
+
+    const sanitized = this.sanitizeUser(newAccount);
+    this.updateState((current) => ({
+      ...current,
+      currentUser: sanitized,
+      registeredAccounts: [...current.registeredAccounts, newAccount],
+      shops: newShop ? [...(current.shops ?? []), newShop] : (current.shops ?? []),
+      barbers: newBarber ? [...current.barbers, newBarber] : current.barbers,
     }));
 
-    return { ok: true, user: sessionUser };
-  }
-
-  // Actualiza los datos editables del cliente y los sincroniza con sus turnos pendientes
-  updateClientProfile(input: {
-    name: string;
-    email: string;
-    phone: string;
-    preferredCutNote: string;
-  }): { ok: boolean; error?: string } {
-    const user = this.currentUser();
-    if (!user || user.role !== 'client') {
-      return { ok: false, error: 'No hay una sesión de cliente activa.' };
-    }
-
-    const trimmedName = input.name.trim();
-    const trimmedEmail = input.email.trim().toLowerCase();
-    if (!trimmedName || !trimmedEmail || !trimmedEmail.includes('@')) {
-      return { ok: false, error: 'Escribe un nombre y un correo electrónico válido.' };
-    }
-
-    const duplicateEmail = this.state().registeredAccounts.some(
-      (acc) => acc.id !== user.id && acc.email.toLowerCase() === trimmedEmail
-    );
-    if (duplicateEmail) {
-      return { ok: false, error: 'Ese correo ya pertenece a otra cuenta registrada.' };
-    }
-
-    const trimmedPhone = input.phone.trim();
-    const trimmedNote = input.preferredCutNote.trim();
-    const initials = computeInitials(trimmedName);
-
-    const updatedSession: UserAccount = {
-      ...user,
-      name: trimmedName,
-      email: trimmedEmail,
-      phone: trimmedPhone || undefined,
-      preferredCutNote: trimmedNote || undefined,
-      avatarInitials: initials,
-    };
-
-    this.updateState((prev) => ({
-      ...prev,
-      currentUser: updatedSession,
-      registeredAccounts: prev.registeredAccounts.map((acc) =>
-        acc.id === user.id
-          ? {
-              ...acc,
-              name: trimmedName,
-              email: trimmedEmail,
-              phone: trimmedPhone || undefined,
-              preferredCutNote: trimmedNote || undefined,
-              avatarInitials: initials,
-            }
-          : acc
-      ),
-      appointments: prev.appointments.map((apt) =>
-        apt.clientId === user.id && apt.status !== 'completed'
-          ? {
-              ...apt,
-              clientName: trimmedName,
-              clientPhone: trimmedPhone || undefined,
-            }
-          : apt
-      ),
-    }));
-
-    return { ok: true };
-  }
-
-  // Actualiza el perfil del barbero activo, su cuenta y los turnos pendientes de su silla
-  updateBarberProfile(input: {
-    name: string;
-    email: string;
-    shopName: string;
-    kind: BarberKind;
-    district: string;
-    specialty: string;
-    workingHours: string;
-    chairLabel: string;
-  }): { ok: boolean; error?: string } {
-    const user = this.currentUser();
-    const barber = this.activeBarberProfile();
-    if (!user || user.role !== 'barber' || !barber) {
-      return { ok: false, error: 'No hay un perfil de barbero activo.' };
-    }
-
-    const trimmedName = input.name.trim();
-    const trimmedEmail = input.email.trim().toLowerCase();
-    const trimmedShop = input.shopName.trim();
-    if (!trimmedName || !trimmedEmail.includes('@') || !trimmedShop) {
-      return { ok: false, error: 'Completa tu nombre, correo válido y nombre de barbería.' };
-    }
-
-    const duplicateEmail = this.state().registeredAccounts.some(
-      (acc) => acc.id !== user.id && acc.email.toLowerCase() === trimmedEmail
-    );
-    if (duplicateEmail) {
-      return { ok: false, error: 'Ese correo ya está asignado a otra cuenta.' };
-    }
-
-    const initials = computeInitials(trimmedName);
-    const trimmedChair = input.chairLabel.trim() || barber.chairLabel;
-
-    const updatedUser: UserAccount = {
-      ...user,
-      name: trimmedName,
-      email: trimmedEmail,
-      avatarInitials: initials,
-    };
-
-    this.updateState((prev) => ({
-      ...prev,
-      currentUser: updatedUser,
-      registeredAccounts: prev.registeredAccounts.map((acc) =>
-        acc.id === user.id
-          ? {
-              ...acc,
-              name: trimmedName,
-              email: trimmedEmail,
-              avatarInitials: initials,
-            }
-          : acc
-      ),
-      barbers: prev.barbers.map((item) =>
-        item.id === barber.id
-          ? {
-              ...item,
-              name: trimmedName,
-              shopName: trimmedShop,
-              kind: input.kind,
-              district: input.district.trim() || item.district,
-              specialty: input.specialty.trim() || item.specialty,
-              workingHours: input.workingHours.trim() || item.workingHours,
-              chairLabel: trimmedChair,
-              initials,
-            }
-          : item
-      ),
-      appointments: prev.appointments.map((apt) =>
-        apt.barberId === barber.id && apt.status !== 'completed'
-          ? {
-              ...apt,
-              barberName: trimmedName,
-              shopName: trimmedShop,
-              chairCode: trimmedChair,
-            }
-          : apt
-      ),
-    }));
-
-    return { ok: true };
+    return { ok: true, user: sanitized };
   }
 
   logout(): void {
-    this.clearPendingTimers();
-    this.updateState((prev) => ({
-      ...prev,
-      currentUser: null,
-    }));
+    this.pendingAutoOpenTrustedCatalog.set(false);
+    this.updateState((current) => ({ ...current, currentUser: null }));
   }
+
+  consumeAutoOpenTrustedCatalog(): boolean {
+    const shouldOpen = this.pendingAutoOpenTrustedCatalog();
+    if (shouldOpen) {
+      this.pendingAutoOpenTrustedCatalog.set(false);
+    }
+    return shouldOpen;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Client profile & Trusted Barber ("Mi Barbero de Confianza")
+  // ---------------------------------------------------------------------------
+
+  updateClientProfile(input: {
+    name?: string;
+    phone?: string;
+    preferredCutNote?: string;
+    trustedBarberId?: string | null;
+    openTrustedCatalogFirst?: boolean;
+  }): void {
+    const user = this.currentUser();
+    if (!user) {
+      return;
+    }
+    const nextName = input.name?.trim() || user.name;
+    const patch: Partial<UserAccount> = {
+      name: nextName,
+      avatarInitials: computeInitials(nextName),
+      ...(input.phone !== undefined ? { phone: input.phone.trim() } : {}),
+      ...(input.preferredCutNote !== undefined
+        ? { preferredCutNote: input.preferredCutNote.trim() }
+        : {}),
+      ...(input.trustedBarberId !== undefined ? { trustedBarberId: input.trustedBarberId } : {}),
+      ...(input.openTrustedCatalogFirst !== undefined
+        ? { openTrustedCatalogFirst: input.openTrustedCatalogFirst }
+        : {}),
+    };
+    this.patchCurrentAccount(patch);
+  }
+
+  setTrustedBarber(barberId: string | null): void {
+    this.patchCurrentAccount({ trustedBarberId: barberId });
+  }
+
+  setOpenTrustedCatalogFirst(enabled: boolean): void {
+    this.patchCurrentAccount({ openTrustedCatalogFirst: enabled });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Plan upgrade (Free Independent Barber -> Barbershop)
+  // ---------------------------------------------------------------------------
+
+  upgradeBarberToBarbershop(shopName?: string): { ok: boolean; error?: string } {
+    const user = this.currentUser();
+    if (!user) {
+      return { ok: false, error: 'Inicia sesión para actualizar tu plan.' };
+    }
+    if (user.role === 'client') {
+      return { ok: false, error: 'Solo cuentas de barbero pueden subir a Barbería.' };
+    }
+
+    this.updateState((current) => {
+      const updatedUser: UserAccount = {
+        ...user,
+        role: 'shop_owner',
+        planTier: 'barbershop',
+      };
+      const updatedAccounts = current.registeredAccounts.map((acc) =>
+        acc.id === user.id ? { ...acc, role: 'shop_owner' as UserRole, planTier: 'barbershop' as PlanTier } : acc
+      );
+      const updatedShops = (current.shops ?? []).map((shop) =>
+        shop.ownerId === user.id && shopName?.trim()
+          ? { ...shop, name: shopName.trim() }
+          : shop
+      );
+      const updatedBarbers = current.barbers.map((barber) =>
+        barber.ownerId === user.id || barber.id === user.barberId
+          ? {
+              ...barber,
+              planTier: 'barbershop' as PlanTier,
+              kind: 'barbershop' as BarberKind,
+              shopName: shopName?.trim() || barber.shopName,
+            }
+          : barber
+      );
+
+      return {
+        ...current,
+        currentUser: this.sanitizeUser(updatedUser),
+        registeredAccounts: updatedAccounts,
+        shops: updatedShops,
+        barbers: updatedBarbers,
+      };
+    });
+
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Shop CRUD (1 shop allowed on Free Plan, unlimited on Barbershop)
+  // ---------------------------------------------------------------------------
+
+  addShop(input: {
+    name: string;
+    district: string;
+    address: string;
+    workingHours?: string;
+    latitude?: number;
+    longitude?: number;
+  }): { ok: boolean; error?: string; shop?: ShopItem } {
+    const user = this.currentUser();
+    if (!user || (user.role !== 'barber' && user.role !== 'shop_owner')) {
+      return { ok: false, error: 'No tienes permiso para crear locales.' };
+    }
+    const existingCount = this.shops().filter((s) => s.ownerId === user.id).length;
+    if (this.currentPlanTier() === 'free' && existingCount >= FREE_PLAN_MAX_SHOPS) {
+      return {
+        ok: false,
+        error: 'El Plan Gratis permite 1 local o estudio. Sube a Barbería para agregar más.',
+      };
+    }
+
+    const shop: ShopItem = {
+      id: `shop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      ownerId: user.id,
+      name: input.name.trim() || 'Nuevo Local',
+      district: input.district.trim() || 'Santo Domingo',
+      address: input.address.trim() || input.district.trim() || 'Santo Domingo',
+      workingHours: input.workingHours?.trim() || 'Lun - Sáb · 9:00 AM - 7:30 PM',
+      latitude: Number.isFinite(input.latitude) ? Number(input.latitude) : 18.4721,
+      longitude: Number.isFinite(input.longitude) ? Number(input.longitude) : -69.9396,
+      isOpen: true,
+    };
+
+    this.updateState((current) => ({
+      ...current,
+      shops: [...(current.shops ?? []), shop],
+    }));
+    return { ok: true, shop };
+  }
+
+  updateShop(
+    shopId: string,
+    patch: Partial<Pick<ShopItem, 'name' | 'district' | 'address' | 'workingHours' | 'latitude' | 'longitude' | 'isOpen'>>
+  ): void {
+    this.updateState((current) => {
+      const nextShops = (current.shops ?? []).map((shop) =>
+        shop.id === shopId ? { ...shop, ...patch } : shop
+      );
+      const updatedShop = nextShops.find((s) => s.id === shopId);
+      const nextBarbers = updatedShop
+        ? current.barbers.map((barber) =>
+            barber.shopId === shopId
+              ? {
+                  ...barber,
+                  shopName: updatedShop.name,
+                  district: updatedShop.district,
+                  address: updatedShop.address,
+                  latitude: updatedShop.latitude,
+                  longitude: updatedShop.longitude,
+                  workingHours: updatedShop.workingHours,
+                }
+              : barber
+          )
+        : current.barbers;
+
+      return { ...current, shops: nextShops, barbers: nextBarbers };
+    });
+  }
+
+  toggleShopOpen(shopId: string): void {
+    const shop = this.getShopById(shopId);
+    if (!shop) {
+      return;
+    }
+    this.updateShop(shopId, { isOpen: !shop.isOpen });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Barber CRUD
+  // ---------------------------------------------------------------------------
+
+  updateBarberProfile(input: {
+    barberId?: string;
+    name?: string;
+    shopName?: string;
+    specialty?: string;
+    district?: string;
+    address?: string;
+    chairLabel?: string;
+    workingHours?: string;
+    isAvailable?: boolean;
+  }): void {
+    const user = this.currentUser();
+    const targetId = input.barberId || user?.barberId;
+    if (!targetId) {
+      return;
+    }
+
+    this.updateState((current) => {
+      const nextBarbers = current.barbers.map((barber) => {
+        if (barber.id !== targetId) {
+          return barber;
+        }
+        const nextName = input.name?.trim() || barber.name;
+        return {
+          ...barber,
+          name: nextName,
+          initials: computeInitials(nextName),
+          ...(input.shopName !== undefined ? { shopName: input.shopName.trim() } : {}),
+          ...(input.specialty !== undefined ? { specialty: input.specialty.trim() } : {}),
+          ...(input.district !== undefined ? { district: input.district.trim() } : {}),
+          ...(input.address !== undefined ? { address: input.address.trim() } : {}),
+          ...(input.chairLabel !== undefined ? { chairLabel: input.chairLabel.trim() } : {}),
+          ...(input.workingHours !== undefined ? { workingHours: input.workingHours.trim() } : {}),
+          ...(input.isAvailable !== undefined ? { isAvailable: input.isAvailable } : {}),
+        };
+      });
+
+      const updatedUser =
+        user && user.barberId === targetId && input.name?.trim()
+          ? {
+              ...user,
+              name: input.name.trim(),
+              avatarInitials: computeInitials(input.name.trim()),
+            }
+          : current.currentUser;
+
+      return { ...current, barbers: nextBarbers, currentUser: updatedUser };
+    });
+  }
+
+  addShopBarber(input: {
+    shopId: string;
+    name: string;
+    specialty: string;
+    chairLabel?: string;
+  }): { ok: boolean; error?: string; barber?: BarberProfile } {
+    const user = this.currentUser();
+    if (!user || (user.role !== 'barber' && user.role !== 'shop_owner')) {
+      return { ok: false, error: 'No tienes permiso para agregar barberos.' };
+    }
+    const existingCount = this.barbers().filter((b) => b.ownerId === user.id).length;
+    if (this.currentPlanTier() === 'free' && existingCount >= FREE_PLAN_MAX_BARBERS) {
+      return {
+        ok: false,
+        error: 'El Plan Gratis permite 1 barbero. Sube a Barbería para gestionar equipo.',
+      };
+    }
+
+    const shop = this.getShopById(input.shopId);
+    const cleanName = input.name.trim() || 'Nuevo Barbero';
+    const barber: BarberProfile = {
+      id: `barber-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      ownerId: user.id,
+      shopId: input.shopId,
+      planTier: this.currentPlanTier(),
+      name: cleanName,
+      shopName: shop?.name ?? 'Barbería',
+      specialty: input.specialty.trim() || 'Cortes modernos y barba',
+      kind: 'barbershop',
+      district: shop?.district ?? 'Santo Domingo',
+      address: shop?.address ?? '',
+      latitude: shop?.latitude ?? 18.4721,
+      longitude: shop?.longitude ?? -69.9396,
+      rating: 5.0,
+      reviewCount: 0,
+      chairLabel: input.chairLabel?.trim() || `Silla #${existingCount + 1}`,
+      initials: computeInitials(cleanName),
+      isAvailable: true,
+      workingHours: shop?.workingHours ?? 'Lun - Sáb · 9:00 AM - 7:30 PM',
+      services: [],
+    };
+
+    this.updateState((current) => ({
+      ...current,
+      barbers: [...current.barbers, barber],
+    }));
+    return { ok: true, barber };
+  }
+
+  toggleBarberAvailable(barberId: string): void {
+    const barber = this.getBarberById(barberId);
+    if (!barber) {
+      return;
+    }
+    this.updateBarberProfile({ barberId, isAvailable: !barber.isAvailable });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Services & Cuts CRUD (6 active max for Free Plan)
+  // ---------------------------------------------------------------------------
+
+  addBarberService(
+    barberId: string,
+    input: {
+      name: string;
+      category: string;
+      durationMinutes: number;
+      priceDop: number;
+      presetKey?: string;
+      imageUrl?: string;
+      active?: boolean;
+    }
+  ): { ok: boolean; error?: string; service?: ServiceItem } {
+    const barber = this.getBarberById(barberId);
+    if (!barber) {
+      return { ok: false, error: 'Barbero no encontrado.' };
+    }
+    const wantActive = input.active ?? true;
+    const isFree = (barber.planTier ?? this.currentPlanTier()) === 'free';
+    const activeCount = barber.services.filter((s) => s.active).length;
+
+    if (wantActive && isFree && activeCount >= FREE_PLAN_MAX_ACTIVE_SERVICES) {
+      return {
+        ok: false,
+        error: `El Plan Gratis permite máximo ${FREE_PLAN_MAX_ACTIVE_SERVICES} cortes o servicios activos. Sube a Barbería para catálogo ilimitado.`,
+      };
+    }
+
+    const service: ServiceItem = {
+      id: `srv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      barberId,
+      shopId: barber.shopId,
+      name: input.name.trim(),
+      category: input.category.trim() || 'Corte',
+      durationMinutes: Math.max(5, Math.round(input.durationMinutes || 30)),
+      priceDop: Math.max(0, Math.round(input.priceDop || 0)),
+      presetKey: input.presetKey,
+      imageUrl: input.imageUrl || getPresetImageUrl(input.presetKey),
+      active: wantActive,
+      syncStatus: this.network.isOnline() ? 'synced' : 'pending',
+    };
+
+    this.updateState((current) => ({
+      ...current,
+      barbers: current.barbers.map((b) =>
+        b.id === barberId ? { ...b, services: [...b.services, service] } : b
+      ),
+    }));
+    return { ok: true, service };
+  }
+
+  updateBarberService(
+    barberId: string,
+    serviceId: string,
+    patch: Partial<Omit<ServiceItem, 'id' | 'barberId'>>
+  ): { ok: boolean; error?: string } {
+    const barber = this.getBarberById(barberId);
+    const existing = barber?.services.find((s) => s.id === serviceId);
+    if (!barber || !existing) {
+      return { ok: false, error: 'Servicio no encontrado.' };
+    }
+
+    if (patch.active === true && !existing.active) {
+      const isFree = (barber.planTier ?? this.currentPlanTier()) === 'free';
+      const activeCount = barber.services.filter((s) => s.active).length;
+      if (isFree && activeCount >= FREE_PLAN_MAX_ACTIVE_SERVICES) {
+        return {
+          ok: false,
+          error: `Límite alcanzado (${FREE_PLAN_MAX_ACTIVE_SERVICES}/${FREE_PLAN_MAX_ACTIVE_SERVICES} activos). Sube a Barbería para activar más.`,
+        };
+      }
+    }
+
+    this.updateState((current) => ({
+      ...current,
+      barbers: current.barbers.map((b) =>
+        b.id !== barberId
+          ? b
+          : {
+              ...b,
+              services: b.services.map((s) =>
+                s.id === serviceId
+                  ? {
+                      ...s,
+                      ...patch,
+                      syncStatus: this.network.isOnline() ? 'synced' : 'pending',
+                    }
+                  : s
+              ),
+            }
+      ),
+    }));
+    return { ok: true };
+  }
+
+  deleteBarberService(barberId: string, serviceId: string): ServiceItem | null {
+    const barber = this.getBarberById(barberId);
+    const removed = barber?.services.find((s) => s.id === serviceId) ?? null;
+    if (!removed) {
+      return null;
+    }
+    this.updateState((current) => ({
+      ...current,
+      barbers: current.barbers.map((b) =>
+        b.id === barberId
+          ? { ...b, services: b.services.filter((s) => s.id !== serviceId) }
+          : b
+      ),
+    }));
+    return removed;
+  }
+
+  toggleServiceActive(barberId: string, serviceId: string): { ok: boolean; error?: string } {
+    const barber = this.getBarberById(barberId);
+    const service = barber?.services.find((s) => s.id === serviceId);
+    if (!service) {
+      return { ok: false, error: 'Servicio no encontrado.' };
+    }
+    return this.updateBarberService(barberId, serviceId, { active: !service.active });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Appointments & live queue
+  // ---------------------------------------------------------------------------
 
   createAppointment(input: {
     barberId: string;
@@ -676,17 +1316,26 @@ export class BarbershopStoreService {
     referenceImage?: string;
   }): AppointmentItem | null {
     const user = this.currentUser();
-    const barber = this.barbers().find((b) => b.id === input.barberId);
+    const barber = this.getBarberById(input.barberId);
     const service = barber?.services.find((s) => s.id === input.serviceId);
     if (!user || !barber || !service) {
       return null;
     }
 
-    const created: AppointmentItem = {
-      id: `apt-${Date.now()}`,
+    const nextOrder =
+      Math.max(
+        0,
+        ...this.appointments()
+          .filter((a) => a.barberId === barber.id)
+          .map((a) => a.queueOrder ?? 0)
+      ) + 1;
+
+    const appointment: AppointmentItem = {
+      id: `apt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       clientId: user.id,
       clientName: user.name,
       clientPhone: user.phone,
+      shopId: barber.shopId,
       barberId: barber.id,
       barberName: barber.name,
       shopName: barber.shopName,
@@ -696,624 +1345,275 @@ export class BarbershopStoreService {
       durationMinutes: service.durationMinutes,
       dateLabel: input.dateLabel,
       timeLabel: input.timeLabel,
+      scheduledAt: new Date(Date.now() + nextOrder * 30 * 60_000).toISOString(),
+      queueOrder: nextOrder,
+      isWalkIn: false,
       status: 'confirmed',
       chairCode: barber.chairLabel,
-      notes: input.notes?.trim() || undefined,
-      referenceImage: input.referenceImage || 'assets/brand/guia-degradado.svg',
+      notes: input.notes?.trim() ?? '',
+      referenceImage: input.referenceImage,
       createdAt: new Date().toISOString(),
+      clientShareEta: true,
+      syncStatus: this.network.isOnline() ? 'synced' : 'pending',
     };
 
-    this.updateState((prev) => ({
-      ...prev,
-      appointments: [created, ...prev.appointments],
+    this.updateState((current) => ({
+      ...current,
+      appointments: [...current.appointments, appointment],
     }));
-
-    return created;
+    return appointment;
   }
 
-  // Permite editar fecha, hora y nota de un turno pendiente desde el swipe o menú rápido
-  updateAppointment(
-    appointmentId: string,
-    input: {
-      dateLabel: string;
-      timeLabel: string;
-      notes?: string;
-    }
-  ): boolean {
-    const trimmedDate = input.dateLabel.trim();
-    const trimmedTime = input.timeLabel.trim();
-    if (!trimmedDate || !trimmedTime) {
-      return false;
-    }
-
-    const exists = this.appointments().some((apt) => apt.id === appointmentId);
-    if (!exists) {
-      return false;
-    }
-
-    const trimmedNotes = input.notes?.trim() ?? '';
-    this.updateState((prev) => ({
-      ...prev,
-      appointments: prev.appointments.map((apt) =>
-        apt.id === appointmentId
-          ? {
-              ...apt,
-              dateLabel: trimmedDate,
-              timeLabel: trimmedTime,
-              notes: trimmedNotes || undefined,
-            }
-          : apt
-      ),
-    }));
-
-    return true;
-  }
-
-  cancelAppointment(appointmentId: string): AppointmentItem | null {
-    const target = this.appointments().find((apt) => apt.id === appointmentId) ?? null;
-    if (!target) {
+  addWalkInAppointment(input: {
+    barberId: string;
+    clientName: string;
+    serviceId?: string;
+    serviceName?: string;
+    durationMinutes?: number;
+    priceDop?: number;
+    notes?: string;
+  }): AppointmentItem | null {
+    const barber = this.getBarberById(input.barberId);
+    if (!barber) {
       return null;
     }
-    this.cancelTimerFor(appointmentId);
-    this.updateState((prev) => ({
-      ...prev,
-      appointments: prev.appointments.filter((apt) => apt.id !== appointmentId),
+    const service = input.serviceId
+      ? barber.services.find((s) => s.id === input.serviceId)
+      : barber.services.find((s) => s.active);
+
+    const nextOrder =
+      Math.max(
+        0,
+        ...this.appointments()
+          .filter((a) => a.barberId === barber.id)
+          .map((a) => a.queueOrder ?? 0)
+      ) + 1;
+
+    const appointment: AppointmentItem = {
+      id: `apt-walk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      clientId: `walkin-${Date.now()}`,
+      clientName: input.clientName.trim() || 'Cliente presencial',
+      shopId: barber.shopId,
+      barberId: barber.id,
+      barberName: barber.name,
+      shopName: barber.shopName,
+      serviceId: service?.id ?? 'custom-walkin',
+      serviceName: input.serviceName?.trim() || service?.name || 'Corte rápido',
+      priceDop: input.priceDop ?? service?.priceDop ?? 500,
+      durationMinutes: input.durationMinutes ?? service?.durationMinutes ?? 30,
+      dateLabel: 'Hoy',
+      timeLabel: 'Presencial',
+      scheduledAt: new Date().toISOString(),
+      queueOrder: nextOrder,
+      isWalkIn: true,
+      status: 'confirmed',
+      chairCode: barber.chairLabel,
+      notes: input.notes?.trim() ?? 'Llegó sin cita',
+      createdAt: new Date().toISOString(),
+      syncStatus: this.network.isOnline() ? 'synced' : 'pending',
+    };
+
+    this.updateState((current) => ({
+      ...current,
+      appointments: [...current.appointments, appointment],
     }));
-    return target;
+    return appointment;
   }
 
-  restoreAppointment(appointment: AppointmentItem): void {
-    this.updateState((prev) => {
-      if (prev.appointments.some((a) => a.id === appointment.id)) {
-        return prev;
-      }
-      return {
-        ...prev,
-        appointments: [appointment, ...prev.appointments],
-      };
-    });
-  }
-
-  // Pasa el turno seleccionado a "called" y deja solo un llamado activo por silla
   callClientToChair(appointmentId: string): void {
-    const target = this.appointments().find((a) => a.id === appointmentId);
-    if (!target) {
-      return;
-    }
-    const now = new Date().toISOString();
-    this.updateState((prev) => ({
-      ...prev,
-      appointments: prev.appointments.map((apt) => {
-        if (apt.id === appointmentId) {
-          return { ...apt, status: 'called', calledAt: now };
-        }
-        if (apt.barberId === target.barberId && apt.status === 'called') {
-          return { ...apt, status: 'confirmed' };
-        }
-        return apt;
-      }),
-    }));
-    this.emitTurnTransition(target.id, 'called', target.barberName, target.chairCode);
-  }
-
-  // Permite disparar el aviso del barbero directo desde la vista del cliente durante la demo
-  simulateIncomingBarberCall(appointmentId: string, delayMs = 2200): void {
-    this.cancelTimerFor(appointmentId);
-    const timer = setTimeout(() => {
-      this.callTimers.delete(appointmentId);
-      this.callClientToChair(appointmentId);
-    }, delayMs);
-    this.callTimers.set(appointmentId, timer);
+    this.transitionAppointment(appointmentId, 'called', {
+      calledAt: new Date().toISOString(),
+    });
   }
 
   confirmClientAtChair(appointmentId: string): void {
-    const target = this.appointments().find((a) => a.id === appointmentId);
-    this.updateState((prev) => ({
-      ...prev,
-      appointments: prev.appointments.map((apt) =>
-        apt.id === appointmentId ? { ...apt, status: 'in_service' } : apt
-      ),
-    }));
-    if (target) {
-      this.emitTurnTransition(target.id, 'in_service', target.barberName, target.chairCode);
-    }
+    this.transitionAppointment(appointmentId, 'in_service', {
+      startedAt: new Date().toISOString(),
+    });
   }
 
   completeService(appointmentId: string): void {
-    const target = this.appointments().find((a) => a.id === appointmentId);
-    this.updateState((prev) => ({
-      ...prev,
-      appointments: prev.appointments.map((apt) =>
-        apt.id === appointmentId ? { ...apt, status: 'completed' } : apt
-      ),
-    }));
-    if (target) {
-      this.emitTurnTransition(target.id, 'completed', target.barberName, target.chairCode);
-    }
-  }
-
-  // Registra o actualiza en el cliente el catálogo recibido de un barbero por BLE o Wi-Fi Direct.
-  upsertRemoteBarberCatalog(barber: BarberProfile): void {
-    this.updateState((prev) => {
-      const hasAccount = prev.registeredAccounts.some(
-        (acc) => acc.role === 'barber' && acc.barberId === barber.id
-      );
-      const nextAccounts = hasAccount
-        ? prev.registeredAccounts
-        : [
-            ...prev.registeredAccounts,
-            {
-              id: `remote-${barber.id}`,
-              name: barber.name,
-              email: `${barber.id}@pontejevi.local`,
-              role: 'barber' as UserRole,
-              provider: 'demo' as const,
-              barberId: barber.id,
-              avatarInitials: barber.initials || computeInitials(barber.name),
-            },
-          ];
-
-      const exists = prev.barbers.some((b) => b.id === barber.id);
-      const nextBarbers = exists
-        ? prev.barbers.map((b) => (b.id === barber.id ? { ...b, ...barber } : b))
-        : [barber, ...prev.barbers];
-
-      return {
-        ...prev,
-        registeredAccounts: nextAccounts,
-        barbers: nextBarbers,
-      };
+    this.transitionAppointment(appointmentId, 'completed', {
+      completedAt: new Date().toISOString(),
     });
   }
 
-  // Inserta o actualiza en la cola del barbero una cita enviada por otro dispositivo vía BLE o Wi-Fi Direct.
-  receivePeerAppointment(incoming: AppointmentItem): { appointment: AppointmentItem; queuePosition: number } {
-    const activeBarber = this.activeBarberProfile();
-    const normalized: AppointmentItem = {
-      ...incoming,
-      barberId: activeBarber?.id || incoming.barberId,
-      barberName: activeBarber?.name || incoming.barberName,
-      shopName: activeBarber?.shopName || incoming.shopName,
-      chairCode: incoming.chairCode || activeBarber?.chairLabel || 'Silla #1',
-    };
-
-    this.updateState((prev) => {
-      const exists = prev.appointments.some((apt) => apt.id === normalized.id);
-      const appointments = exists
-        ? prev.appointments.map((apt) => (apt.id === normalized.id ? normalized : apt))
-        : [normalized, ...prev.appointments];
-      return { ...prev, appointments };
-    });
-
-    const waiting = this.barberWaitingQueue();
-    const idx = waiting.findIndex((apt) => apt.id === normalized.id);
-    return {
-      appointment: normalized,
-      queuePosition: idx >= 0 ? idx + 1 : waiting.length,
-    };
+  markNoShow(appointmentId: string): void {
+    this.transitionAppointment(appointmentId, 'no_show');
   }
 
-  // Aplica en el teléfono del cliente una actualización de turno enviada en vivo desde la tableta del barbero.
-  applyRemoteTurnStatus(appointmentId: string, status: AppointmentStatus, chairCode?: string): boolean {
-    const existing = this.appointments().find((apt) => apt.id === appointmentId);
-    if (!existing) {
-      return false;
-    }
-    const calledAt = status === 'called' ? new Date().toISOString() : existing.calledAt;
-    this.updateState((prev) => ({
-      ...prev,
-      appointments: prev.appointments.map((apt) =>
+  cancelAppointment(appointmentId: string): void {
+    this.transitionAppointment(appointmentId, 'cancelled');
+  }
+
+  updateClientLiveEta(
+    appointmentId: string,
+    etaMinutes: number | null,
+    distanceMeters: number | null,
+    shareEta: boolean
+  ): void {
+    this.updateState((current) => ({
+      ...current,
+      appointments: current.appointments.map((apt) =>
         apt.id === appointmentId
           ? {
               ...apt,
-              status,
-              chairCode: chairCode || apt.chairCode,
-              calledAt,
+              clientShareEta: shareEta,
+              clientEtaMinutes: shareEta ? etaMinutes : null,
+              clientDistanceMeters: shareEta ? distanceMeters : null,
+              clientEtaUpdatedAt: new Date().toISOString(),
             }
           : apt
       ),
     }));
-    return true;
   }
 
-  private emitTurnTransition(
+  private transitionAppointment(
     appointmentId: string,
     status: AppointmentStatus,
-    barberName: string,
-    chairCode: string
+    extra: Partial<AppointmentItem> = {}
   ): void {
-    this.lastTurnTransition.update((prev) => ({
-      appointmentId,
-      status,
-      barberName,
-      chairCode,
-      seq: (prev?.seq ?? 0) + 1,
-    }));
-  }
-
-  // Construye un pase NFC/BLE compacto a partir del turno activo o de la silla del barbero.
-  buildConnectivityTurnPass(): NfcPassPayload {
-    const activeApt =
-      this.currentRole() === 'barber'
-        ? this.barberInServiceAppointment() ??
-          this.barberCalledAppointment() ??
-          this.barberWaitingQueue()[0] ??
-          null
-        : this.clientFocusAppointment();
-
-    if (activeApt) {
-      return {
-        v: 1,
-        type: 'appointment_pass',
-        barberId: activeApt.barberId,
-        barberName: activeApt.barberName,
-        shopName: activeApt.shopName,
-        chairCode: activeApt.chairCode,
-        appointmentId: activeApt.id,
-        clientName: activeApt.clientName,
-        serviceName: activeApt.serviceName,
-        issuedAt: new Date().toISOString(),
-      };
-    }
-
-    const barber = this.activeBarberProfile();
-    return {
-      v: 1,
-      type: 'chair_checkin',
-      barberId: barber.id,
-      barberName: barber.name,
-      shopName: barber.shopName,
-      chairCode: barber.chairLabel,
-      serviceName: barber.services.find((s) => s.active)?.name ?? barber.services[0]?.name,
-      issuedAt: new Date().toISOString(),
-    };
-  }
-
-  // Aplica un check-in recibido por etiqueta NFC y actualiza la cola de turnos de forma durable.
-  applyNfcCheckIn(pass: NfcPassPayload): NfcCheckInResult {
-    const user = this.currentUser();
-    const barber = this.barbers().find((b) => b.id === pass.barberId);
-    if (!barber) {
-      return {
-        ok: false,
-        outcome: 'barber_not_found',
-        message: 'El barbero indicado en la etiqueta NFC no está registrado en la app.',
-      };
-    }
-
-    if (user?.role === 'barber') {
-      const candidates = this.appointments().filter(
-        (apt) => apt.barberId === barber.id && apt.status !== 'completed'
-      );
-      const target =
-        (pass.appointmentId
-          ? candidates.find((apt) => apt.id === pass.appointmentId)
-          : undefined) ??
-        candidates.find((apt) => apt.status === 'called' || apt.status === 'confirmed' || apt.status === 'pending') ??
-        candidates[0];
-
-      if (!target) {
-        return {
-          ok: false,
-          outcome: 'no_waiting_appointment',
-          message: `Etiqueta de ${pass.chairCode} leída, pero no hay turnos en espera para asignar.`,
-        };
-      }
-
-      if (target.status === 'in_service') {
-        return {
-          ok: true,
-          outcome: 'already_in_service',
-          appointmentId: target.id,
-          message: `${target.clientName} ya está en atención en ${pass.chairCode}.`,
-        };
-      }
-
-      this.confirmClientAtChair(target.id);
-      return {
-        ok: true,
-        outcome: 'seated',
-        appointmentId: target.id,
-        message: `Check-in NFC aplicado: ${target.clientName} pasó a ${pass.chairCode}.`,
-      };
-    }
-
-    const clientId = user?.id ?? 'client-walddys';
-    const clientName = user?.name ?? 'Cliente Ponte Jevi';
-    const clientAppointments = this.appointments().filter(
-      (apt) => apt.clientId === clientId && apt.status !== 'completed'
-    );
-    const existing =
-      (pass.appointmentId
-        ? clientAppointments.find((apt) => apt.id === pass.appointmentId)
-        : undefined) ?? clientAppointments.find((apt) => apt.barberId === barber.id);
-
-    if (existing) {
-      if (existing.status === 'in_service') {
-        return {
-          ok: true,
-          outcome: 'already_in_service',
-          appointmentId: existing.id,
-          message: `Tu turno (${existing.serviceName}) ya estaba en atención en ${pass.chairCode}.`,
-        };
-      }
-      this.confirmClientAtChair(existing.id);
-      return {
-        ok: true,
-        outcome: 'seated',
-        appointmentId: existing.id,
-        message: `Check-in NFC confirmado: pasaste a ${pass.chairCode} con ${barber.name}.`,
-      };
-    }
-
-    const service =
-      barber.services.find((s) => s.active && (!pass.serviceName || s.name === pass.serviceName)) ??
-      barber.services.find((s) => s.active) ??
-      barber.services[0];
-
-    if (!service) {
-      return {
-        ok: false,
-        outcome: 'barber_not_found',
-        message: 'El barbero no tiene servicios disponibles para crear el turno NFC.',
-      };
-    }
-
-    const now = new Date();
-    const created: AppointmentItem = {
-      id: `apt-nfc-${Date.now()}`,
-      clientId,
-      clientName,
-      clientPhone: user?.phone,
-      barberId: barber.id,
-      barberName: barber.name,
-      shopName: barber.shopName,
-      serviceId: service.id,
-      serviceName: service.name,
-      priceDop: service.priceDop,
-      durationMinutes: service.durationMinutes,
-      dateLabel: 'Hoy',
-      timeLabel: now.toLocaleTimeString('es-DO', { hour: 'numeric', minute: '2-digit' }),
-      status: 'in_service',
-      chairCode: pass.chairCode || barber.chairLabel,
-      notes: 'Check-in rápido por NFC',
-      referenceImage: 'assets/brand/guia-degradado.svg',
-      createdAt: now.toISOString(),
-    };
-
-    this.updateState((prev) => ({
-      ...prev,
-      appointments: [created, ...prev.appointments],
-    }));
-
-    return {
-      ok: true,
-      outcome: 'created_and_seated',
-      appointmentId: created.id,
-      message: `Turno express NFC creado y en silla (${pass.chairCode} · ${barber.name}).`,
-    };
-  }
-
-  addBarberService(
-    barberId: string,
-    input: { name: string; category: string; durationMinutes: number; priceDop: number }
-  ): ServiceItem | null {
-    const trimmedName = input.name.trim();
-    if (!trimmedName || input.priceDop <= 0 || input.durationMinutes <= 0) {
-      return null;
-    }
-    const newService: ServiceItem = {
-      id: `srv-${Date.now()}`,
-      barberId,
-      name: trimmedName,
-      category: input.category.trim() || 'Corte',
-      durationMinutes: Math.round(input.durationMinutes),
-      priceDop: Math.round(input.priceDop),
-      active: true,
-    };
-
-    this.updateState((prev) => ({
-      ...prev,
-      barbers: prev.barbers.map((barber) =>
-        barber.id === barberId
-          ? { ...barber, services: [newService, ...barber.services] }
-          : barber
-      ),
-    }));
-
-    return newService;
-  }
-
-  updateBarberService(
-    barberId: string,
-    serviceId: string,
-    changes: { name: string; category: string; durationMinutes: number; priceDop: number }
-  ): boolean {
-    const trimmedName = changes.name.trim();
-    if (!trimmedName || changes.durationMinutes <= 0 || changes.priceDop <= 0) {
-      return false;
-    }
-
-    const durationMinutes = Math.round(changes.durationMinutes);
-    const priceDop = Math.round(changes.priceDop);
-    const category = changes.category.trim() || 'Corte';
-
-    this.updateState((prev) => ({
-      ...prev,
-      barbers: prev.barbers.map((barber) =>
-        barber.id === barberId
-          ? {
-              ...barber,
-              services: barber.services.map((srv) =>
-                srv.id === serviceId
-                  ? {
-                      ...srv,
-                      name: trimmedName,
-                      category,
-                      durationMinutes,
-                      priceDop,
-                    }
-                  : srv
-              ),
-            }
-          : barber
-      ),
-      appointments: prev.appointments.map((apt) =>
-        apt.serviceId === serviceId && apt.status !== 'completed'
-          ? { ...apt, serviceName: trimmedName, durationMinutes, priceDop }
-          : apt
-      ),
-    }));
-
-    return true;
-  }
-
-  deleteBarberService(barberId: string, serviceId: string): ServiceItem | null {
-    const barber = this.state().barbers.find((b) => b.id === barberId);
-    const target = barber?.services.find((s) => s.id === serviceId) ?? null;
-    if (!target) {
-      return null;
-    }
-    this.updateState((prev) => ({
-      ...prev,
-      barbers: prev.barbers.map((item) =>
-        item.id === barberId
-          ? { ...item, services: item.services.filter((s) => s.id !== serviceId) }
-          : item
-      ),
-    }));
-    return target;
-  }
-
-  restoreBarberService(barberId: string, service: ServiceItem): void {
-    this.updateState((prev) => ({
-      ...prev,
-      barbers: prev.barbers.map((item) =>
-        item.id === barberId && !item.services.some((s) => s.id === service.id)
-          ? { ...item, services: [service, ...item.services] }
-          : item
-      ),
-    }));
-  }
-
-  toggleServiceActive(barberId: string, serviceId: string): void {
-    this.updateState((prev) => ({
-      ...prev,
-      barbers: prev.barbers.map((barber) =>
-        barber.id === barberId
-          ? {
-              ...barber,
-              services: barber.services.map((srv) =>
-                srv.id === serviceId ? { ...srv, active: !srv.active } : srv
-              ),
-            }
-          : barber
-      ),
-    }));
-  }
-
-  resetSimulation(): void {
-    this.clearPendingTimers();
-    this.updateState((prev) => ({
-      ...prev,
-      appointments: createInitialAppointments(),
-    }));
-  }
-
-  refreshFromStorage(): void {
-    void this.retrySync();
-  }
-
-  private cancelTimerFor(id: string): void {
-    const existing = this.callTimers.get(id);
-    if (existing !== undefined) {
-      clearTimeout(existing);
-      this.callTimers.delete(id);
-    }
-  }
-
-  private clearPendingTimers(): void {
-    for (const timer of this.callTimers.values()) {
-      clearTimeout(timer);
-    }
-    this.callTimers.clear();
-  }
-
-  private updateState(updater: (prev: AppState) => AppState): void {
-    const next = updater(this.state());
-    this.state.set(next);
-    this.persistState(next);
-  }
-
-  private loadInitialState(): AppState {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<AppState>;
-        if (Array.isArray(parsed.barbers) && Array.isArray(parsed.appointments)) {
-          return {
-            currentUser: parsed.currentUser ?? null,
-            registeredAccounts: Array.isArray(parsed.registeredAccounts)
-              ? parsed.registeredAccounts
-              : createInitialAccounts(),
-            barbers: parsed.barbers,
-            appointments: parsed.appointments,
-          };
+    let target: AppointmentItem | undefined;
+    this.updateState((current) => ({
+      ...current,
+      appointments: current.appointments.map((apt) => {
+        if (apt.id !== appointmentId) {
+          return apt;
         }
-      }
-    } catch (error) {
-      console.warn('No se pudieron leer los datos de la versión anterior.', error);
+        target = {
+          ...apt,
+          ...extra,
+          status,
+          syncStatus: this.network.isOnline() ? 'synced' : 'pending',
+        };
+        return target;
+      }),
+    }));
+    if (target) {
+      const seq = (this.lastTurnTransition()?.seq ?? 0) + 1;
+      this.lastTurnTransition.set({
+        appointmentId: target.id,
+        status,
+        barberName: target.barberName,
+        chairCode: target.chairCode,
+        seq,
+      });
     }
-
-    const initial: AppState = {
-      currentUser: null,
-      registeredAccounts: createInitialAccounts(),
-      barbers: createInitialBarbers(),
-      appointments: createInitialAppointments(),
-    };
-    return initial;
   }
 
-  private persistState(snapshot: AppState): void {
-    this.pendingSave = this.offlineStorage.saveAppState(snapshot).then(
-      () => true,
-      (error) => {
-        console.error('No se pudieron guardar los cambios locales.', error);
-        return false;
+  // ---------------------------------------------------------------------------
+  // Embedded schedule chat helpers
+  // ---------------------------------------------------------------------------
+
+  appendChatMessage(message: ChatMessage): void {
+    this.updateState((current) => {
+      const existing = current.messages ?? [];
+      if (existing.some((m) => m.id === message.id)) {
+        return current;
       }
-    );
+      return {
+        ...current,
+        messages: [...existing, message],
+      };
+    });
   }
+
+  markAppointmentMessagesRead(appointmentId: string, viewerRole: UserRole): void {
+    const isClient = viewerRole === 'client';
+    this.updateState((current) => {
+      const list = current.messages ?? [];
+      let changed = false;
+      const updated = list.map((msg) => {
+        if (msg.appointmentId !== appointmentId) {
+          return msg;
+        }
+        if (isClient && !msg.readByClient) {
+          changed = true;
+          return { ...msg, readByClient: true };
+        }
+        if (!isClient && !msg.readByBarber) {
+          changed = true;
+          return { ...msg, readByBarber: true };
+        }
+        return msg;
+      });
+      return changed ? { ...current, messages: updated } : current;
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Persistence & offline sync
+  // ---------------------------------------------------------------------------
 
   async waitForSave(): Promise<boolean> {
     return this.pendingSave;
   }
 
-  private async bootstrapOfflineStorage(): Promise<void> {
-    try {
-      await this.network.initialize();
-      const saved = await this.offlineStorage.initialize(this.state());
-      this.state.set(saved);
-      this.isReady.set(true);
-    } catch (error) {
-      console.error('No se pudo abrir el almacenamiento local.', error);
-    }
-  }
-
   async retrySync(): Promise<void> {
-    if (!this.isReady()) {
-      await this.bootstrapOfflineStorage();
-      return;
-    }
-    this.persistState(this.state());
-    if (await this.waitForSave()) {
-      await this.syncOfflineChanges();
-    }
+    await this.offlineStorage.syncQueue();
   }
 
   async syncOfflineChanges(): Promise<number> {
-    if (!this.isReady()) {
-      return 0;
-    }
     return this.offlineStorage.syncQueue();
+  }
+
+  private async bootstrapOfflineStorage(): Promise<void> {
+    try {
+      const restored = await this.offlineStorage.initialize(this.state());
+      this.state.set(this.normalizeState(restored));
+    } catch {
+      // Keep in-memory initial seed when storage is unavailable
+    } finally {
+      this.isReady.set(true);
+    }
+  }
+
+  private normalizeState(raw: AppState): AppState {
+    const hasSeedShops = Array.isArray(raw.shops) && raw.shops.length > 0;
+    const hasSeedBarbers = Array.isArray(raw.barbers) && raw.barbers.length > 0;
+    const hasSeedAccounts = Array.isArray(raw.registeredAccounts) && raw.registeredAccounts.length > 0;
+    return {
+      currentUser: raw.currentUser ?? null,
+      registeredAccounts: hasSeedAccounts ? raw.registeredAccounts : createInitialAccounts(),
+      shops: hasSeedShops ? raw.shops! : createInitialShops(),
+      barbers: hasSeedBarbers ? raw.barbers : createInitialBarbers(),
+      appointments: Array.isArray(raw.appointments) ? raw.appointments : createInitialAppointments(),
+      messages: Array.isArray(raw.messages) ? raw.messages : createInitialMessages(),
+    };
+  }
+
+  private updateState(updater: (current: AppState) => AppState): void {
+    const next = updater(this.state());
+    this.state.set(next);
+    if (this.isReady()) {
+      this.pendingSave = this.offlineStorage
+        .saveAppState(next)
+        .then(() => true)
+        .catch(() => false);
+    }
+  }
+
+  private patchCurrentAccount(patch: Partial<UserAccount>): void {
+    const user = this.currentUser();
+    if (!user) {
+      return;
+    }
+    this.updateState((current) => ({
+      ...current,
+      currentUser: { ...user, ...patch },
+      registeredAccounts: current.registeredAccounts.map((acc) =>
+        acc.id === user.id ? { ...acc, ...patch } : acc
+      ),
+    }));
+  }
+
+  private sanitizeUser(account: UserAccount): UserAccount {
+    const { password: _removed, ...safe } = account;
+    return safe;
+  }
+
+  private appointmentSortValue(item: AppointmentItem): number {
+    const parsed = item.scheduledAt ? Date.parse(item.scheduledAt) : Date.parse(item.createdAt);
+    return Number.isFinite(parsed) ? parsed : 0;
   }
 }
