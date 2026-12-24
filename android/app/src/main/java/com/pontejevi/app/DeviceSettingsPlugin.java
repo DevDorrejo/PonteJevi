@@ -37,4 +37,35 @@ public class DeviceSettingsPlugin extends Plugin {
             call.reject("Could not open app settings: " + e.getMessage());
         }
     }
+
+    @PluginMethod
+    public void shareText(PluginCall call) {
+        String title = call.getString("title", "Compartir");
+        String text = call.getString("text", "");
+        String url = call.getString("url", "");
+        String body = (text != null && !text.trim().isEmpty())
+            ? (url != null && !url.trim().isEmpty() ? text.trim() + "\n" + url.trim() : text.trim())
+            : (url != null ? url.trim() : "");
+
+        if (body.isEmpty()) {
+            call.reject("Nothing to share");
+            return;
+        }
+
+        try {
+            Intent sendIntent = new Intent(Intent.ACTION_SEND);
+            sendIntent.setType("text/plain");
+            if (title != null && !title.trim().isEmpty()) {
+                sendIntent.putExtra(Intent.EXTRA_SUBJECT, title.trim());
+            }
+            sendIntent.putExtra(Intent.EXTRA_TEXT, body);
+
+            Intent chooser = Intent.createChooser(sendIntent, title != null ? title : "Compartir");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(chooser);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not open share sheet: " + e.getMessage());
+        }
+    }
 }
