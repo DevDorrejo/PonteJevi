@@ -9,6 +9,7 @@ import {
   ToastController,
 } from '@ionic/angular/standalone';
 import { UserRole } from '../../core/models/barber.model';
+import { AuthProviderService } from '../../core/services/auth-provider.service';
 import {
   BarbershopStoreService,
   GOOGLE_DEMO_ACCOUNTS,
@@ -25,21 +26,22 @@ export class AuthPage implements OnInit {
   private router = inject(Router);
   private toastCtrl = inject(ToastController);
   store = inject(BarbershopStoreService);
+  authProvider = inject(AuthProviderService);
 
-  mode = signal<'login' | 'register'>('login');
-  selectedRole = signal<UserRole>('client');
-  isGoogleModalOpen = signal(false);
-
-  loginEmail = 'cliente@pontejevi.do';
-  loginPassword = 'demo1234';
+  isWebGoogleModalOpen = signal(false);
+  showDevDemo = signal(false);
+  isBusy = signal(false);
   authError = signal<string | null>(null);
 
-  regName = '';
-  regEmail = '';
-  regPassword = '';
-  regShopName = '';
-  regDistrict = 'Santo Domingo';
+  // First-time Google account onboarding state
+  onboardingEmail = signal<string | null>(null);
+  selectedRole = signal<UserRole>('client');
+  onboardingName = '';
+  onboardingShopName = '';
+  onboardingDistrict = 'Santo Domingo';
 
+  // Web fallback Gmail entry
+  webEmailInput = '';
   googleAccounts = GOOGLE_DEMO_ACCOUNTS;
 
   ngOnInit(): void {
@@ -48,8 +50,76 @@ export class AuthPage implements OnInit {
     }
   }
 
-  setMode(next: 'login' | 'register'): void {
-    this.mode.set(next);
+  async startGoogleLogin(): Promise<void> {
+    this.authError.set(null);
+    this.isBusy.set(true);
+    try {
+      const res = await this.authProvider.pickGoogleAccount();
+      if (res.cancelled) {
+        return;
+      }
+      if (res.unsupportedOnWeb || !res.email) {
+        this.webEmailInput = '';
+        this.isWebGoogleModalOpen.set(true);
+        return;
+      }
+      await this.handleGoogleEmailPicked(res.email, res.displayName);
+    } finally {
+      this.isBusy.set(false);
+    }
+  }
+
+  async submitWebGoogleEmail(): Promise<void> {
+    const clean = this.webEmailInput.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+      this.authError.set('Escribe un correo de Gmail válido.');
+      return;
+    }
+    this.authError.set(null);
+    this.isWebGoogleModalOpen.set(false);
+    const derivedName = clean
+      .split('@')[0]
+      .replace(/[._-]+/g, ' ')
+      .replace(/\d+/g, '')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((p) => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase())
+      .join(' ');
+    await this.handleGoogleEmailPicked(clean, derivedName || 'Usuario Google');
+  }
+
+  async pickDemoGoogleAccount(email: string, name: string, role: UserRole): Promise<void> {
+    this.isWebGoogleModalOpen.set(false);
+    this.store.completeGoogleSignIn({ email, name, role });
+    await this.navigateHome();
+  }
+
+  async completeOnboarding(): Promise<void> {
+    const email = this.onboardingEmail();
+    if (!email) {
+      return;
+    }
+    const cleanName = this.onboardingName.trim();
+    if (!cleanName) {
+      this.authError.set('Escribe tu nombre para continuar.');
+      return;
+    }
+    this.authError.set(null);
+    this.store.completeGoogleSignIn({
+      email,
+      name: cleanName,
+      role: this.selectedRole(),
+      shopName: this.onboardingShopName,
+      district: this.onboardingDistrict,
+    });
+    this.onboardingEmail.set(null);
+    await this.toast('¡Cuenta lista! Bienvenido a Ponte Jevi RD');
+    await this.navigateHome();
+  }
+
+  cancelOnboarding(): void {
+    this.onboardingEmail.set(null);
     this.authError.set(null);
   }
 
@@ -58,32 +128,11 @@ export class AuthPage implements OnInit {
     this.authError.set(null);
   }
 
-  async submitLogin(): Promise<void> {
-    this.authError.set(null);
-    const result = this.store.loginWithPassword(this.loginEmail, this.loginPassword);
-    if (!result.ok) {
-      this.authError.set(result.error ?? 'No se pudo iniciar sesión.');
-      return;
+  async startAppleLogin(): Promise<void> {
+    const res = await this.authProvider.signInWithApple();
+    if (!res.ok) {
+      await this.toast(res.error ?? 'Apple disponible próximamente.');
     }
-    await this.navigateHome();
-  }
-
-  async submitRegister(): Promise<void> {
-    this.authError.set(null);
-    const result = this.store.registerAccount({
-      name: this.regName,
-      email: this.regEmail,
-      password: this.regPassword,
-      role: this.selectedRole(),
-      shopName: this.regShopName,
-      district: this.regDistrict,
-    });
-    if (!result.ok) {
-      this.authError.set(result.error ?? 'No se pudo crear la cuenta.');
-      return;
-    }
-    await this.toast('Cuenta creada. ¡Bienvenido a Ponte Jevi RD!');
-    await this.navigateHome();
   }
 
   async quickDemo(role: UserRole): Promise<void> {
@@ -91,10 +140,23 @@ export class AuthPage implements OnInit {
     await this.navigateHome();
   }
 
-  async continueWithGoogleAccount(email: string, name: string, role: UserRole): Promise<void> {
-    this.store.loginWithGoogle(email, name, role);
-    this.isGoogleModalOpen.set(false);
-    await this.navigateHome();
+  private async handleGoogleEmailPicked(email: string, suggestedName: string): Promise<void> {
+    const existing = this.store.findAccountByEmail(email);
+    if (existing) {
+      this.store.completeGoogleSignIn({
+        email: existing.email,
+        name: existing.name,
+        role: existing.role,
+      });
+      await this.navigateHome();
+      return;
+    }
+
+    this.onboardingEmail.set(email);
+    this.onboardingName = suggestedName;
+    this.onboardingShopName = '';
+    this.onboardingDistrict = 'Santo Domingo';
+    this.selectedRole.set('client');
   }
 
   private async navigateHome(): Promise<void> {
@@ -105,7 +167,7 @@ export class AuthPage implements OnInit {
   private async toast(message: string): Promise<void> {
     const t = await this.toastCtrl.create({
       message,
-      duration: 2200,
+      duration: 2400,
       position: 'top',
       color: 'dark',
     });

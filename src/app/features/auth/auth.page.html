@@ -10,67 +10,78 @@
       <p>Tu corte al punto, sin esperar en fila.</p>
     </div>
 
-    <div class="pj-mode-segment" role="tablist" aria-label="Modo de acceso">
-      <button
-        type="button"
-        [class.active]="mode() === 'login'"
-        (click)="setMode('login')"
-      >
-        Iniciar sesión
-      </button>
-      <button
-        type="button"
-        [class.active]="mode() === 'register'"
-        (click)="setMode('register')"
-      >
-        Crear cuenta
-      </button>
-    </div>
+    @if (!onboardingEmail()) {
+      <section class="pj-auth-card pj-provider-card">
+        <span class="pj-section-label">ACCESO RÁPIDO Y SEGURO</span>
+        <p class="pj-provider-copy">
+          Usa la cuenta de Google (Gmail) de tu dispositivo o elige otra cuenta para continuar.
+        </p>
 
-    @if (mode() === 'login') {
-      <form class="pj-auth-card" (ngSubmit)="submitLogin()">
-        <label class="pj-field">
-          <span>Correo electrónico</span>
-          <input
-            type="email"
-            name="loginEmail"
-            [(ngModel)]="loginEmail"
-            placeholder="tu@correo.com"
-            required
-          />
-        </label>
+        <button
+          type="button"
+          class="pj-google-btn"
+          [disabled]="isBusy()"
+          (click)="startGoogleLogin()"
+        >
+          <span class="pj-g-badge">G</span>
+          <span>{{ isBusy() ? 'Abriendo Google...' : 'Continuar con Google' }}</span>
+        </button>
 
-        <label class="pj-field">
-          <span>Contraseña</span>
-          <input
-            type="password"
-            name="loginPassword"
-            [(ngModel)]="loginPassword"
-            placeholder="••••••••"
-            required
-          />
-        </label>
+        <button
+          type="button"
+          class="pj-apple-btn"
+          [class.coming-soon]="!authProvider.appleAuthEnabled"
+          (click)="startAppleLogin()"
+        >
+          <ion-icon name="logo-apple" aria-hidden="true"></ion-icon>
+          <span>Continuar con Apple</span>
+          @if (!authProvider.appleAuthEnabled) {
+            <span class="pj-soon-pill">Próximamente</span>
+          }
+        </button>
 
         @if (authError()) {
           <p class="pj-error-text">{{ authError() }}</p>
         }
+      </section>
 
-        <button type="submit" class="pj-primary-btn">Entrar a mi cuenta</button>
-      </form>
+      @if (authProvider.showDemoShortcuts) {
+        <div class="pj-demo-box">
+          <button
+            type="button"
+            class="pj-demo-toggle"
+            (click)="showDevDemo.set(!showDevDemo())"
+            [attr.aria-expanded]="showDevDemo()"
+          >
+            <span>Demo rápida (solo dev)</span>
+            <ion-icon
+              name="chevron-down-outline"
+              [class.flipped]="showDevDemo()"
+              aria-hidden="true"
+            ></ion-icon>
+          </button>
 
-      <div class="pj-divider"><span>o continúa con</span></div>
-
-      <button
-        type="button"
-        class="pj-google-btn"
-        (click)="isGoogleModalOpen.set(true)"
-      >
-        <span class="pj-g-badge">G</span>
-        <span>Continuar con Google</span>
-      </button>
+          @if (showDevDemo()) {
+            <div class="pj-demo-row">
+              <button type="button" class="pj-demo-chip active" (click)="quickDemo('client')">
+                Cliente
+              </button>
+              <button type="button" class="pj-demo-chip" (click)="quickDemo('barber')">
+                Barbero Gratis
+              </button>
+              <button type="button" class="pj-demo-chip" (click)="quickDemo('shop_owner')">
+                Barbería
+              </button>
+            </div>
+          }
+        </div>
+      }
     } @else {
-      <form class="pj-auth-card" (ngSubmit)="submitRegister()">
-        <span class="pj-section-label">TIPO DE CUENTA</span>
+      <form class="pj-auth-card" (ngSubmit)="completeOnboarding()">
+        <div class="pj-onboard-head">
+          <span class="pj-section-label">COMPLETA TU CUENTA</span>
+          <span class="pj-email-chip">{{ onboardingEmail() }}</span>
+        </div>
 
         <div class="pj-role-grid">
           <button
@@ -117,8 +128,8 @@
           <span>Nombre completo</span>
           <input
             type="text"
-            name="regName"
-            [(ngModel)]="regName"
+            name="onboardingName"
+            [(ngModel)]="onboardingName"
             placeholder="Ej. Carlos Reyes"
             required
           />
@@ -129,83 +140,82 @@
             <span>{{ selectedRole() === 'shop_owner' ? 'Nombre de tu barbería' : 'Nombre de tu local o estudio' }}</span>
             <input
               type="text"
-              name="regShopName"
-              [(ngModel)]="regShopName"
+              name="onboardingShopName"
+              [(ngModel)]="onboardingShopName"
               [placeholder]="selectedRole() === 'shop_owner' ? 'Barbería El Clásico RD' : 'Studio Carlos Fade'"
+            />
+          </label>
+          <label class="pj-field">
+            <span>Sector</span>
+            <input
+              type="text"
+              name="onboardingDistrict"
+              [(ngModel)]="onboardingDistrict"
+              placeholder="Ej. Piantini, Santo Domingo"
             />
           </label>
         }
 
-        <label class="pj-field">
-          <span>Correo electrónico</span>
-          <input
-            type="email"
-            name="regEmail"
-            [(ngModel)]="regEmail"
-            placeholder="correo@ejemplo.com"
-            required
-          />
-        </label>
+        @if (authError()) {
+          <p class="pj-error-text">{{ authError() }}</p>
+        }
+
+        <div class="pj-onboard-actions">
+          <button type="button" class="pj-cancel-btn" (click)="cancelOnboarding()">
+            Cambiar cuenta
+          </button>
+          <button type="submit" class="pj-primary-btn">Entrar</button>
+        </div>
+      </form>
+    }
+
+    <p class="pj-auth-foot">
+      ¿Eres barbero o tienes una barbería? Elige tu plan gratis al entrar con Google.
+    </p>
+  </div>
+
+  <!-- Web Fallback Gmail Picker Modal -->
+  <ion-modal
+    [isOpen]="isWebGoogleModalOpen()"
+    (didDismiss)="isWebGoogleModalOpen.set(false)"
+    [initialBreakpoint]="0.64"
+    [breakpoints]="[0, 0.64]"
+  >
+    <ng-template>
+      <div class="pj-modal-sheet">
+        <div class="pj-modal-head">
+          <h2>Elegir cuenta de Google</h2>
+          <button type="button" class="pj-icon-close" (click)="isWebGoogleModalOpen.set(false)">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </div>
 
         <label class="pj-field">
-          <span>Contraseña</span>
-          <input
-            type="password"
-            name="regPassword"
-            [(ngModel)]="regPassword"
-            placeholder="Mínimo 6 caracteres"
-          />
+          <span>Usar otro correo Gmail</span>
+          <div class="pj-web-gmail-row">
+            <input
+              type="email"
+              [(ngModel)]="webEmailInput"
+              (keydown.enter)="submitWebGoogleEmail()"
+              placeholder="tucorreo@gmail.com"
+            />
+            <button type="button" class="pj-primary-btn pj-sm-btn" (click)="submitWebGoogleEmail()">
+              Seguir
+            </button>
+          </div>
         </label>
 
         @if (authError()) {
           <p class="pj-error-text">{{ authError() }}</p>
         }
 
-        <button type="submit" class="pj-primary-btn">Crear cuenta</button>
-      </form>
-    }
-
-    <div class="pj-demo-box">
-      <span class="pj-demo-label">DEMO RÁPIDA (SOLO PRUEBAS LOCALES)</span>
-      <div class="pj-demo-row">
-        <button type="button" class="pj-demo-chip active" (click)="quickDemo('client')">
-          Cliente
-        </button>
-        <button type="button" class="pj-demo-chip" (click)="quickDemo('barber')">
-          Barbero Gratis
-        </button>
-        <button type="button" class="pj-demo-chip" (click)="quickDemo('shop_owner')">
-          Barbería
-        </button>
-      </div>
-    </div>
-
-    <p class="pj-auth-foot">
-      ¿Eres barbero o tienes una barbería? Elige tu plan gratis al registrarte.
-    </p>
-  </div>
-
-  <ion-modal
-    [isOpen]="isGoogleModalOpen()"
-    (didDismiss)="isGoogleModalOpen.set(false)"
-    [initialBreakpoint]="0.52"
-    [breakpoints]="[0, 0.52]"
-  >
-    <ng-template>
-      <div class="pj-modal-sheet">
-        <div class="pj-modal-head">
-          <h2>Continuar con Google</h2>
-          <button type="button" class="pj-icon-close" (click)="isGoogleModalOpen.set(false)">
-            <ion-icon name="close-outline"></ion-icon>
-          </button>
-        </div>
-        <p class="pj-modal-sub">Selecciona una cuenta demo para probar el acceso rápido:</p>
+        <span class="pj-modal-sub">O selecciona una cuenta guardada:</span>
         <div class="pj-google-list">
           @for (acc of googleAccounts; track acc.email) {
             <button
               type="button"
               class="pj-google-account"
-              (click)="continueWithGoogleAccount(acc.email, acc.name, acc.role)"
+              (click)="pickDemoGoogleAccount(acc.email, acc.name, acc.role)"
             >
               <span class="pj-avatar-mini">{{ acc.avatarInitials }}</span>
               <span class="pj-google-meta">

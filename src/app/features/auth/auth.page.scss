@@ -100,6 +100,120 @@
   border-color: var(--pj-gold);
 }
 
+.pj-provider-card {
+  gap: 12px;
+}
+
+.pj-provider-copy {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--pj-muted);
+  line-height: 1.45;
+}
+
+.pj-apple-btn {
+  height: 46px;
+  border-radius: 12px;
+  border: 1px solid var(--pj-line);
+  background: #0b0d10;
+  color: var(--pj-light);
+  font-size: 0.9rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.pj-apple-btn ion-icon {
+  font-size: 1.15rem;
+}
+
+.pj-apple-btn.coming-soon {
+  opacity: 0.72;
+}
+
+.pj-soon-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background: rgba(218, 185, 120, 0.16);
+  color: var(--pj-gold);
+  border: 1px solid rgba(218, 185, 120, 0.35);
+}
+
+.pj-demo-toggle {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  color: var(--pj-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.pj-demo-toggle ion-icon {
+  transition: transform 150ms ease;
+}
+
+.pj-demo-toggle ion-icon.flipped {
+  transform: rotate(180deg);
+}
+
+.pj-onboard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pj-email-chip {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--pj-gold);
+  background: rgba(218, 185, 120, 0.14);
+  border: 1px solid rgba(218, 185, 120, 0.36);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.pj-onboard-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 8px;
+}
+
+.pj-cancel-btn {
+  height: 46px;
+  border-radius: 12px;
+  border: 1px solid var(--pj-line);
+  background: var(--pj-panel-2);
+  color: var(--pj-light);
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pj-web-gmail-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.pj-sm-btn {
+  padding: 0 16px;
+  height: 44px;
+}
+
 .pj-primary-btn {
   height: 46px;
   border: 0;
