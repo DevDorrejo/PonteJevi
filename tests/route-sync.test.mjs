@@ -2,6 +2,11 @@ import '@angular/compiler';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  OSM_TILE_URL,
+  parseNominatimPlace,
+  parseNominatimSearchResults,
+} from '../src/app/core/models/osm.model.ts';
+import {
   estimateFallbackRoute,
   estimateTurnReadyMinutes,
   evaluateArrivalSync,
@@ -80,4 +85,73 @@ test('evaluateArrivalSync clasifica arrived, wait, leave_now y late', () => {
   const late = evaluateArrivalSync(8, 18, 4200);
   assert.equal(late.state, 'late');
   assert.ok(late.leaveInMinutes < -3);
+});
+
+test('OSM_TILE_URL usa OpenStreetMap gratuito sin CartoDB ni llaves API', () => {
+  assert.match(OSM_TILE_URL, /^https:\/\/tile\.openstreetmap\.org\/\{z\}\/\{x\}\/\{y\}\.png$/);
+  assert.ok(!OSM_TILE_URL.includes('cartocdn'));
+  assert.ok(!/key=|token=|apikey=/i.test(OSM_TILE_URL));
+});
+
+test('parseNominatimSearchResults extrae dirección y sector en RD y descarta entradas inválidas', () => {
+  const results = parseNominatimSearchResults([
+    {
+      lat: '18.4721',
+      lon: '-69.9396',
+      display_name: 'Avenida Winston Churchill 45, Piantini, Santo Domingo, República Dominicana',
+      address: {
+        road: 'Avenida Winston Churchill',
+        house_number: '45',
+        neighbourhood: 'Piantini',
+        city: 'Santo Domingo',
+      },
+    },
+    {
+      lat: 'not-a-number',
+      lon: '-69.9',
+      display_name: 'Inválida',
+    },
+    null,
+    {
+      lat: 18.485,
+      lon: -69.931,
+      name: 'Plaza Central',
+      display_name: 'Plaza Central, Ensanche Paraíso, Santo Domingo',
+      address: {
+        suburb: 'Ensanche Paraíso',
+        city: 'Santo Domingo',
+      },
+    },
+  ]);
+
+  assert.equal(results.length, 2);
+  assert.equal(results[0].shortAddress, 'Avenida Winston Churchill 45');
+  assert.equal(results[0].district, 'Piantini');
+  assert.equal(results[0].latitude, 18.4721);
+  assert.equal(results[0].longitude, -69.9396);
+  assert.equal(results[1].shortAddress, 'Plaza Central');
+  assert.equal(results[1].district, 'Ensanche Paraíso');
+});
+
+test('parseNominatimPlace procesa geocodificación inversa y rechaza payloads malformados', () => {
+  const parsed = parseNominatimPlace({
+    lat: '18.4628',
+    lon: '-69.9182',
+    display_name: 'Calle El Conde, Zona Colonial, Santo Domingo',
+    address: {
+      road: 'Calle El Conde',
+      city_district: 'Zona Colonial',
+      city: 'Santo Domingo',
+    },
+  });
+
+  assert.ok(parsed);
+  assert.equal(parsed.shortAddress, 'Calle El Conde');
+  assert.equal(parsed.district, 'Zona Colonial');
+  assert.equal(parsed.latitude, 18.4628);
+  assert.equal(parsed.longitude, -69.9182);
+
+  assert.equal(parseNominatimPlace(null), null);
+  assert.equal(parseNominatimPlace({}), null);
+  assert.equal(parseNominatimPlace({ lat: '', lon: '-69.9' }), null);
 });

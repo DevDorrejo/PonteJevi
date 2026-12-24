@@ -401,3 +401,93 @@ test('GeolocationService simula movimiento en geocerca sin alterar currentPositi
   assert.equal(geo.geofenceEvaluation()?.isInside, false);
   assert.ok((geo.geofenceEvaluation()?.distanceMeters ?? 0) > 4000);
 });
+
+test('GeolocationService acepta permiso aproximado (coarseLocation granted) en Android 12+', async (t) => {
+  const coarseOnlyAdapter = {
+    async checkPermissions() {
+      return { location: 'denied', coarseLocation: 'granted' };
+    },
+    async requestPermissions() {
+      return { location: 'denied', coarseLocation: 'granted' };
+    },
+    async getCurrentPosition() {
+      return {
+        timestamp: 6000,
+        coords: {
+          latitude: 18.4721,
+          longitude: -69.9396,
+          accuracy: 35,
+          altitude: null,
+          altitudeAccuracy: null,
+          heading: null,
+          speed: null,
+        },
+      };
+    },
+    async watchPosition() {
+      return 'w-coarse';
+    },
+    async clearWatch() {},
+  };
+
+  const injector = createEnvironmentInjector([
+    { provide: NgZone, useValue: createNoopNgZone() },
+    { provide: GEOLOCATION_ADAPTER_OVERRIDE, useValue: coarseOnlyAdapter },
+    { provide: GeolocationService, useClass: GeolocationService },
+  ]);
+  t.after(() => injector.destroy());
+
+  const geo = injector.get(GeolocationService);
+  const reading = await geo.getCurrentLocation(true);
+  assert.ok(reading);
+  assert.equal(geo.permissionState(), 'granted');
+  assert.equal(reading.latitude, 18.4721);
+});
+
+test('GeolocationService reintenta con enableHighAccuracy false si el GPS de alta precisión expira', async (t) => {
+  const calls = [];
+  const fallbackAdapter = {
+    async checkPermissions() {
+      return { location: 'granted', coarseLocation: 'granted' };
+    },
+    async requestPermissions() {
+      return { location: 'granted', coarseLocation: 'granted' };
+    },
+    async getCurrentPosition(opts) {
+      calls.push(opts?.enableHighAccuracy);
+      if (opts?.enableHighAccuracy) {
+        throw { code: 3, message: 'Timeout expired' };
+      }
+      return {
+        timestamp: 7000,
+        coords: {
+          latitude: 18.481,
+          longitude: -69.929,
+          accuracy: 42,
+          altitude: null,
+          altitudeAccuracy: null,
+          heading: null,
+          speed: null,
+        },
+      };
+    },
+    async watchPosition() {
+      return 'w-fb';
+    },
+    async clearWatch() {},
+  };
+
+  const injector = createEnvironmentInjector([
+    { provide: NgZone, useValue: createNoopNgZone() },
+    { provide: GEOLOCATION_ADAPTER_OVERRIDE, useValue: fallbackAdapter },
+    { provide: GeolocationService, useClass: GeolocationService },
+  ]);
+  t.after(() => injector.destroy());
+
+  const geo = injector.get(GeolocationService);
+  const reading = await geo.getCurrentLocation(true);
+  assert.ok(reading);
+  assert.deepEqual(calls, [true, false]);
+  assert.equal(reading.latitude, 18.481);
+  assert.equal(geo.lastError(), null);
+});

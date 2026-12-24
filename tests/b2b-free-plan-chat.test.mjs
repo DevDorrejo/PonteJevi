@@ -47,7 +47,7 @@ test('Plan Gratis limita barbero independiente a 1 local y máximo 6 cortes acti
 
   const barber = store.currentBarberProfile();
   assert.ok(barber);
-  assert.equal(store.currentPlanTier(), 'free');
+  assert.equal(store.currentPlanTier(), 'barber_free');
   assert.equal(store.currentOwnerShops().length, 1);
 
   // 2nd shop blocked on Free Plan
@@ -89,7 +89,7 @@ test('Plan Gratis limita barbero independiente a 1 local y máximo 6 cortes acti
   // 1-tap upgrade lifts caps
   assert.equal(store.upgradeBarberToBarbershop('Studio Pro RD').ok, true);
   assert.equal(store.currentRole(), 'shop_owner');
-  assert.equal(store.currentPlanTier(), 'barbershop');
+  assert.equal(store.currentPlanTier(), 'shop_pro');
   assert.equal(store.addShop({ name: 'Sucursal 2', district: 'Piantini', address: 'Av. 27' }).ok, true);
   assert.equal(store.toggleServiceActive(barber.id, pausedSeventh.service.id).ok, true);
 });
