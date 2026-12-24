@@ -2,66 +2,61 @@
   <div class="pj-pro-wrap">
     <header class="pj-pro-header">
       <div>
-        <span class="pj-kicker">
-          {{ isShopOwner() ? 'BARBERÍA · AGENDA UNIFICADA' : 'PLAN GRATIS · BARBERO INDEPENDIENTE' }}
-        </span>
+        <span class="pj-kicker">{{ plan().shortBadge }} · {{ isShopOwner() ? 'AGENDA UNIFICADA' : 'MI AGENDA' }}</span>
         <h1>Agenda</h1>
       </div>
 
       <div class="pj-header-right">
-        <button type="button" class="pj-walkin-btn" (click)="openWalkInModal()">
-          <ion-icon name="person-add-outline"></ion-icon>
-          <span>Presencial</span>
+        @if (currentBarber(); as cb) {
+          <button
+            type="button"
+            class="pj-avail-toggle"
+            [class.paused]="!cb.isAvailable"
+            (click)="toggleMyAvailability()"
+          >
+            <span class="pj-avail-dot"></span>
+            <span>{{ cb.isAvailable ? 'Disponible' : 'En pausa' }}</span>
+          </button>
+        }
+        <button type="button" class="pj-tv-open-btn" (click)="openTvBoard()">
+          <ion-icon name="tv-outline" aria-hidden="true"></ion-icon>
+          <span>Pantalla de Sala</span>
         </button>
-        <button type="button" class="pj-avatar-btn" (click)="openSettings()" aria-label="Perfil y ajustes">
+        <button type="button" class="pj-book-btn" (click)="openBookClientModal()">
+          <ion-icon name="person-add-outline"></ion-icon>
+          <span>Agendar cliente</span>
+        </button>
+        <button type="button" class="pj-avatar-btn" (click)="openSettings()" aria-label="Perfil y planes">
           {{ store.currentUser()?.avatarInitials || 'PJ' }}
         </button>
       </div>
     </header>
 
-    @if (isShopOwner() && ownerShops().length > 1) {
-      <div class="pj-filter-strip">
-        <button
-          type="button"
-          class="pj-filter-chip"
-          [class.active]="selectedShopId() === 'all'"
-          (click)="selectedShopId.set('all')"
-        >
-          Todos los locales
-        </button>
-        @for (shop of ownerShops(); track shop.id) {
-          <button
-            type="button"
-            class="pj-filter-chip"
-            [class.active]="selectedShopId() === shop.id"
-            (click)="selectedShopId.set(shop.id)"
-          >
-            {{ shop.name }}
-          </button>
-        }
-      </div>
-    }
-
-    @if (isShopOwner() && ownerBarbers().length > 1) {
-      <div class="pj-filter-strip">
-        <button
-          type="button"
-          class="pj-filter-chip"
-          [class.active]="selectedBarberId() === 'all'"
-          (click)="selectedBarberId.set('all')"
-        >
-          Todos
-        </button>
-        @for (barber of ownerBarbers(); track barber.id) {
-          <button
-            type="button"
-            class="pj-filter-chip"
-            [class.active]="selectedBarberId() === barber.id"
-            (click)="selectedBarberId.set(barber.id)"
-          >
-            {{ barber.name.split(' ')[0] }} · {{ barber.chairLabel }}
-          </button>
-        }
+    @if ((isShopOwner() && (ownerShops().length > 1 || ownerBarbers().length > 1)) || filteredQueue().length > 0) {
+      <div class="pj-queue-meta-bar">
+        <div class="pj-filter-strip">
+          @if (isShopOwner() && ownerShops().length > 1) {
+            <button type="button" class="pj-filter-chip" [class.active]="selectedShopId() === 'all'" (click)="selectedShopId.set('all')">Todos los locales</button>
+            @for (shop of ownerShops(); track shop.id) {
+              <button type="button" class="pj-filter-chip" [class.active]="selectedShopId() === shop.id" (click)="selectedShopId.set(shop.id)">{{ shop.name }}</button>
+            }
+          }
+          @if (isShopOwner() && ownerBarbers().length > 1) {
+            <span class="pj-filter-divider" aria-hidden="true"></span>
+            <button type="button" class="pj-filter-chip" [class.active]="selectedBarberId() === 'all'" (click)="selectedBarberId.set('all')">Todos</button>
+            @for (barber of ownerBarbers(); track barber.id) {
+              <button type="button" class="pj-filter-chip" [class.active]="selectedBarberId() === barber.id" (click)="selectedBarberId.set(barber.id)">
+                {{ barber.name.split(' ')[0] }} · {{ barber.chairLabel }}
+              </button>
+            }
+          }
+          @if (hasActiveFilters()) {
+            <button type="button" class="pj-clear-chip" (click)="clearFilters()">Limpiar filtros</button>
+          }
+        </div>
+        <span class="pj-queue-summary-pill">
+          {{ filteredQueue().length }} en fila · ~{{ totalQueueWaitMinutes() }} min
+        </span>
       </div>
     }
 
@@ -69,96 +64,202 @@
       <section class="pj-empty-box">
         <ion-icon name="calendar-outline"></ion-icon>
         <h2>Sin turnos en espera</h2>
-        <p>Agrega un cliente presencial o espera nuevas reservas en línea.</p>
+        <p>Pulsa "+ Agendar cliente" para registrar un turno manual o espera nuevas reservas.</p>
       </section>
     } @else {
-      <div class="pj-queue-list">
-        @for (appt of filteredQueue(); track appt.id) {
-          <article class="pj-queue-card" [class.in-service]="appt.status === 'in_service'">
-            <div class="pj-card-top">
-              <div class="pj-badges">
-                <span class="pj-status-pill" [class.pill-green]="appt.status === 'in_service'" [class.pill-gold]="appt.status === 'called'">
-                  {{ statusLabel(appt.status) }}
-                </span>
-                @if (appt.isWalkIn) {
-                  <span class="pj-mini-tag">PRESENCIAL</span>
-                }
-                @if (appt.clientShareEta && appt.clientEtaMinutes !== null && appt.clientEtaMinutes !== undefined) {
-                  <span class="pj-eta-pill">
-                    <ion-icon name="navigate-outline"></ion-icon>
-                    Cliente a {{ appt.clientEtaMinutes }} min
+      <div class="pj-split-layout">
+        <!-- Master Queue List -->
+        <div class="pj-queue-list">
+          @for (appt of filteredQueue(); track appt.id) {
+            <article
+              class="pj-queue-card"
+              [class.in-service]="appt.status === 'in_service'"
+              [class.selected-tablet]="activeDetail()?.id === appt.id"
+              (click)="selectedAppointmentId.set(appt.id)"
+            >
+              <div class="pj-card-top">
+                <div class="pj-badges">
+                  <span class="pj-status-pill" [class.pill-green]="appt.status === 'in_service'" [class.pill-gold]="appt.status === 'called'">
+                    {{ statusLabel(appt.status) }}
                   </span>
+                  @if (isNearShop(appt)) {
+                    <span class="pj-near-pill">CERCA · {{ appt.clientDistanceMeters }} m</span>
+                  } @else if (appt.clientShareEta && appt.clientEtaMinutes !== null && appt.clientEtaMinutes !== undefined) {
+                    <span class="pj-eta-pill">A {{ appt.clientEtaMinutes }} min</span>
+                  }
+                </div>
+                <span class="pj-time-label">{{ appt.timeLabel }}</span>
+              </div>
+
+              <div class="pj-card-body">
+                <h2>{{ appt.clientName }}</h2>
+                <p>{{ appt.serviceName }} · {{ money(ticketTotal(appt)) }}</p>
+                @if (isShopOwner()) {
+                  <small>{{ appt.shopName }} · {{ appt.barberName }} ({{ appt.chairCode }})</small>
                 }
               </div>
-              <span class="pj-time-label">{{ appt.timeLabel }}</span>
+
+              <!-- Mobile-only inline actions + chat -->
+              <div class="pj-mobile-only">
+                @if (appt.referenceImage) {
+                  <button
+                    type="button"
+                    class="pj-mobile-ref-btn"
+                    (click)="$event.stopPropagation(); openReferenceZoom(appt.referenceImage)"
+                  >
+                    <img [src]="appt.referenceImage" alt="Referencia del cliente" />
+                    <span>Ver foto de referencia</span>
+                  </button>
+                }
+                <div class="pj-actions-row">
+                  @if (appt.status === 'confirmed' || appt.status === 'pending') {
+                    <button type="button" class="pj-act-gold" (click)="callClient(appt)">Llamar</button>
+                    <button type="button" class="pj-act-dark" (click)="startService(appt)">En silla</button>
+                    <button type="button" class="pj-act-danger" (click)="markNoShow(appt)">No llegó</button>
+                  } @else if (appt.status === 'called') {
+                    <button type="button" class="pj-act-gold" (click)="startService(appt)">En silla</button>
+                    <button type="button" class="pj-act-danger" (click)="markNoShow(appt)">No llegó</button>
+                  } @else if (appt.status === 'in_service') {
+                    <button type="button" class="pj-act-green" (click)="finishService(appt)">Completar</button>
+                  }
+                </div>
+
+                <app-schedule-chat-panel
+                  [appointmentId]="appt.id"
+                  [peerName]="appt.clientName"
+                  [viewerId]="store.currentUser()?.id || ''"
+                  [viewerRole]="store.currentRole()"
+                  [viewerName]="store.currentUser()?.name || 'Barbero'"
+                  [collapsible]="true"
+                  [expandedByDefault]="true"
+                ></app-schedule-chat-panel>
+              </div>
+            </article>
+          }
+        </div>
+
+        <!-- Tablet-only Detail + Full-Height Chat Pane -->
+        @if (activeDetail(); as det) {
+          <section class="pj-tablet-detail">
+            <div class="pj-det-top">
+              <div>
+                <h2>{{ det.clientName }}</h2>
+                <p>{{ phoneText(det.clientPhone) }} · {{ det.serviceName }} · {{ det.durationMinutes }} min</p>
+              </div>
+              <div class="pj-det-right">
+                @if (det.referenceImage) {
+                  <button type="button" class="pj-ref-thumb-btn" (click)="openReferenceZoom(det.referenceImage)" aria-label="Ver foto de referencia">
+                    <img [src]="det.referenceImage" alt="Referencia del cliente" />
+                  </button>
+                }
+                @if (isNearShop(det)) {
+                  <span class="pj-near-pill">CERCA DEL LOCAL · {{ det.clientDistanceMeters }} m</span>
+                }
+              </div>
             </div>
 
-            <div class="pj-card-body">
-              <h2>{{ appt.clientName }}</h2>
-              <p>
-                {{ appt.serviceName }} · {{ appt.durationMinutes }} min · RD$ {{ appt.priceDop }}
-              </p>
-              @if (isShopOwner()) {
-                <small>{{ appt.shopName }} · {{ appt.barberName }} ({{ appt.chairCode }})</small>
-              }
-              @if (appt.notes) {
-                <span class="pj-note-line">Nota: {{ appt.notes }}</span>
-              }
+            <div class="pj-ticket-strip">
+              <div>
+                <strong>Corte: {{ money(det.priceDop) }}</strong>
+                @if (det.productsTotalDop) {
+                  <span> · Productos: {{ money(det.productsTotalDop) }}</span>
+                }
+              </div>
+              <strong class="pj-gold-total">Total: {{ money(ticketTotal(det)) }}</strong>
             </div>
+
+            @if (plan().hasStore && availableProducts().length > 0) {
+              <select class="pj-add-prod-select" (change)="attachProduct(det, $event)">
+                <option value="">+ Agregar producto de tienda al ticket...</option>
+                @for (p of availableProducts(); track p.id) {
+                  <option [value]="p.id">{{ p.name }} · {{ money(p.priceDop) }} (Stock {{ p.stockQty }})</option>
+                }
+              </select>
+            }
 
             <div class="pj-actions-row">
-              @if (appt.status === 'confirmed' || appt.status === 'pending') {
-                <button type="button" class="pj-act-gold" (click)="callClient(appt)">Llamar</button>
-                <button type="button" class="pj-act-dark" (click)="startService(appt)">En silla</button>
-                <button type="button" class="pj-act-danger" (click)="markNoShow(appt)">No llegó</button>
-              } @else if (appt.status === 'called') {
-                <button type="button" class="pj-act-gold" (click)="startService(appt)">Confirmar en silla</button>
-                <button type="button" class="pj-act-danger" (click)="markNoShow(appt)">No llegó</button>
-              } @else if (appt.status === 'in_service') {
-                <button type="button" class="pj-act-green" (click)="finishService(appt)">Completar corte</button>
+              @if (det.status === 'confirmed' || det.status === 'pending') {
+                <button type="button" class="pj-act-gold" (click)="callClient(det)">Llamar a silla</button>
+                <button type="button" class="pj-act-dark" (click)="startService(det)">En silla</button>
+                <button type="button" class="pj-act-danger" (click)="markNoShow(det)">No llegó</button>
+              } @else if (det.status === 'called') {
+                <button type="button" class="pj-act-gold" (click)="startService(det)">Confirmar en silla</button>
+                <button type="button" class="pj-act-danger" (click)="markNoShow(det)">No llegó</button>
+              } @else if (det.status === 'in_service') {
+                <button type="button" class="pj-act-green" (click)="finishService(det)">Completar corte</button>
               }
             </div>
 
-            <app-schedule-chat-panel
-              [appointmentId]="appt.id"
-              [peerName]="appt.clientName"
-              [viewerId]="store.currentUser()?.id || ''"
-              [viewerRole]="store.currentRole()"
-              [viewerName]="store.currentUser()?.name || 'Barbero'"
-              [collapsible]="true"
-              [expandedByDefault]="true"
-            ></app-schedule-chat-panel>
-          </article>
+            <div class="pj-tablet-chat-wrap">
+              <app-schedule-chat-panel
+                [fullHeight]="true"
+                [appointmentId]="det.id"
+                [peerName]="det.clientName"
+                [viewerId]="store.currentUser()?.id || ''"
+                [viewerRole]="store.currentRole()"
+                [viewerName]="store.currentUser()?.name || 'Barbero'"
+                [collapsible]="false"
+                [expandedByDefault]="true"
+              ></app-schedule-chat-panel>
+            </div>
+          </section>
         }
       </div>
     }
   </div>
 
-  <!-- Walk-in Modal -->
-  <ion-modal
-    [isOpen]="isWalkInModalOpen()"
-    (didDismiss)="isWalkInModalOpen.set(false)"
-    [initialBreakpoint]="0.68"
-    [breakpoints]="[0, 0.68]"
-  >
+  <!-- + Agendar cliente Modal (Client DB Search + Inline New Client + Optional Product) -->
+  <ion-modal [isOpen]="isBookModalOpen()" (didDismiss)="isBookModalOpen.set(false)" [initialBreakpoint]="0.88" [breakpoints]="[0, 0.88]">
     <ng-template>
       <div class="pj-modal-sheet">
         <div class="pj-modal-head">
-          <h2>Agregar cliente presencial</h2>
-          <button type="button" class="pj-close-btn" (click)="isWalkInModalOpen.set(false)">
+          <h2>Agendar cliente</h2>
+          <button type="button" class="pj-close-btn" (click)="isBookModalOpen.set(false)">
             <ion-icon name="close-outline"></ion-icon>
           </button>
         </div>
 
-        <label class="pj-field">
-          <span>Nombre del cliente</span>
-          <input type="text" [(ngModel)]="walkInClientName" placeholder="Ej. Pedro Gómez" />
-        </label>
+        <div class="pj-cli-toggle">
+          <button type="button" [class.active]="!creatingNewClient()" (click)="creatingNewClient.set(false)">
+            Buscar existente
+          </button>
+          <button type="button" [class.active]="creatingNewClient()" (click)="creatingNewClient.set(true)">
+            + Nuevo cliente
+          </button>
+        </div>
+
+        @if (!creatingNewClient()) {
+          <input
+            type="text"
+            class="pj-modal-input"
+            [ngModel]="clientSearch()"
+            (ngModelChange)="clientSearch.set($event)"
+            placeholder="Buscar nombre o teléfono..."
+          />
+          <div class="pj-picker-list">
+            @for (c of matchingClients(); track c.id) {
+              <button
+                type="button"
+                class="pj-pick-card"
+                [class.selected]="selectedShopClientId() === c.id"
+                (click)="selectClient(c)"
+              >
+                <div>
+                  <strong>{{ c.name }}</strong>
+                  <small>{{ phoneText(c.phone) }} · {{ c.visitCount }} visitas</small>
+                </div>
+                <span class="pj-stamp-mini">{{ c.loyaltyStamps }}/9</span>
+              </button>
+            }
+          </div>
+        } @else {
+          <label class="pj-field"><span>Nombre completo</span><input type="text" [(ngModel)]="newClientName" placeholder="Ej. Pedro Gómez" /></label>
+          <label class="pj-field"><span>Teléfono</span><input type="tel" appPhoneMask [(ngModel)]="newClientPhone" placeholder="(809) 555-0000" maxlength="14" /></label>
+        }
 
         @if (ownerBarbers().length > 1) {
-          <label class="pj-field">
-            <span>Barbero</span>
-            <select [(ngModel)]="walkInBarberId" (ngModelChange)="onWalkInBarberChange()">
+          <label class="pj-field"><span>Barbero</span>
+            <select [(ngModel)]="bookBarberId" (ngModelChange)="onBookBarberChange()">
               @for (b of ownerBarbers(); track b.id) {
                 <option [value]="b.id">{{ b.name }} · {{ b.shopName }}</option>
               }
@@ -166,21 +267,223 @@
           </label>
         }
 
-        <label class="pj-field">
-          <span>Servicio</span>
-          <select [(ngModel)]="walkInServiceId">
-            @for (srv of walkInServices(); track srv.id) {
-              <option [value]="srv.id">{{ srv.name }} · RD$ {{ srv.priceDop }}</option>
+        <label class="pj-field"><span>Servicio</span>
+          <select [(ngModel)]="bookServiceId">
+            @for (srv of bookServices(); track srv.id) {
+              <option [value]="srv.id">{{ srv.name }} · {{ money(srv.priceDop) }}</option>
             }
           </select>
         </label>
 
-        <label class="pj-field">
-          <span>Nota (opcional)</span>
-          <input type="text" [(ngModel)]="walkInNotes" placeholder="Llegó al local" />
-        </label>
+        @if (plan().hasStore && availableProducts().length > 0) {
+          <label class="pj-field"><span>Agregar producto de tienda (opcional)</span>
+            <select [(ngModel)]="bookProductId">
+              <option value="">Ninguno</option>
+              @for (p of availableProducts(); track p.id) {
+                <option [value]="p.id">{{ p.name }} · {{ money(p.priceDop) }}</option>
+              }
+            </select>
+          </label>
+        }
 
-        <button type="button" class="pj-primary-btn" (click)="addWalkIn()">Agregar a la agenda</button>
+        <label class="pj-field"><span>Nota (opcional)</span><input type="text" [(ngModel)]="bookNotes" placeholder="Estilo o indicación" /></label>
+
+        <button type="button" class="pj-primary-btn" (click)="confirmManualBooking()">Confirmar y agregar</button>
+      </div>
+    </ng-template>
+  </ion-modal>
+
+  <!-- Full-Screen Waiting-Room TV Queue Board -->
+  <ion-modal
+    [isOpen]="isTvBoardOpen()"
+    (didDismiss)="closeTvBoard()"
+    cssClass="pj-tv-modal"
+  >
+    <ng-template>
+      <div class="pj-tv-screen">
+        <header class="pj-tv-header">
+          <div class="pj-tv-brand">
+            <img src="assets/brand/ponte-jevi-logo.svg" alt="Ponte Jevi RD" class="pj-tv-logo" />
+            <div>
+              <span class="pj-kicker">PANTALLA DE SALA</span>
+              <h1>Turnos en vivo</h1>
+            </div>
+          </div>
+
+          <div class="pj-tv-head-right">
+            <span class="pj-tv-clock">{{ tvClockLabel() }}</span>
+            <button type="button" class="pj-tv-close-btn" (click)="closeTvBoard()">
+              <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+              <span>Salir</span>
+            </button>
+          </div>
+        </header>
+
+        @if (tvQrDataUrl(); as qrSrc) {
+          <aside class="pj-tv-qr-card">
+            <img [src]="qrSrc" alt="QR de reserva" />
+            <div>
+              <strong>Escanea para tu turno</strong>
+              <span>Únete a la fila desde tu celular</span>
+            </div>
+          </aside>
+        }
+
+        <section class="pj-tv-section">
+          <span class="pj-tv-section-title">SILLAS ACTIVAS</span>
+          <div class="pj-tv-chairs-grid">
+            @for (item of tvChairs(); track item.barber.id) {
+              <article
+                class="pj-tv-chair-card"
+                [class.is-called]="item.current?.status === 'called'"
+                [class.is-active]="item.current?.status === 'in_service'"
+              >
+                <div class="pj-tv-chair-top">
+                  <span class="pj-tv-chair-label">{{ item.barber.chairLabel }}</span>
+                  <span
+                    class="pj-tv-state-pill"
+                    [class.called]="item.current?.status === 'called'"
+                    [class.active]="item.current?.status === 'in_service'"
+                  >
+                    @if (item.current?.status === 'called') {
+                      ¡LLAMANDO!
+                    } @else if (item.current?.status === 'in_service') {
+                      EN SILLA
+                    } @else {
+                      DISPONIBLE
+                    }
+                  </span>
+                </div>
+                <strong class="pj-tv-client-name">
+                  {{ item.current?.clientName || 'Silla libre' }}
+                </strong>
+                <span class="pj-tv-barber-name">
+                  {{ item.barber.name }} · {{ item.current?.serviceName || 'Listo para recibir' }}
+                </span>
+              </article>
+            }
+          </div>
+        </section>
+
+        <section class="pj-tv-section pj-tv-next-section">
+          <span class="pj-tv-section-title">PRÓXIMOS EN FILA ({{ tvNextQueue().length }})</span>
+          @if (tvNextQueue().length > 0) {
+            <div class="pj-tv-next-grid">
+              @for (apt of tvNextQueue(); track apt.id; let idx = $index) {
+                <div class="pj-tv-next-row">
+                  <span class="pj-tv-pos">#{{ idx + 1 }}</span>
+                  <div class="pj-tv-next-info">
+                    <strong>{{ apt.clientName }}</strong>
+                    <span>{{ apt.serviceName }} · {{ apt.barberName }}</span>
+                  </div>
+                  <span class="pj-tv-next-time">{{ apt.timeLabel }}</span>
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="pj-tv-empty">No hay clientes esperando en este momento.</div>
+          }
+        </section>
+      </div>
+    </ng-template>
+  </ion-modal>
+  <!-- Fast 1-Tap Checkout Sheet -->
+  <ion-modal [isOpen]="isCheckoutOpen()" (didDismiss)="isCheckoutOpen.set(false)" [initialBreakpoint]="0.78" [breakpoints]="[0, 0.78]">
+    <ng-template>
+      @if (checkoutAppointment(); as ca) {
+        <div class="pj-modal-sheet">
+          <div class="pj-modal-head">
+            <div>
+              <span class="pj-kicker">CIERRE DE TICKET</span>
+              <h2>{{ ca.clientName }}</h2>
+            </div>
+            <button type="button" class="pj-close-btn" (click)="isCheckoutOpen.set(false)">
+              <ion-icon name="close-outline"></ion-icon>
+            </button>
+          </div>
+
+          <div class="pj-checkout-summary">
+            <div><span>{{ ca.serviceName }}</span><strong>{{ checkoutApplyReward() ? 'GRATIS (9/9)' : money(ca.priceDop) }}</strong></div>
+            @if (ca.productsTotalDop) {
+              <div><span>Productos</span><strong>{{ money(ca.productsTotalDop) }}</strong></div>
+            }
+            @if (checkoutTipDop() > 0) {
+              <div><span>Propina</span><strong>{{ money(checkoutTipDop()) }}</strong></div>
+            }
+            <div class="pj-checkout-total">
+              <span>Total a cobrar</span>
+              <strong>{{ money(checkoutTotalDop()) }}</strong>
+            </div>
+          </div>
+
+          @if (checkoutEligibleForReward()) {
+            <button
+              type="button"
+              class="pj-reward-toggle"
+              [class.active]="checkoutApplyReward()"
+              (click)="checkoutApplyReward.set(!checkoutApplyReward())"
+            >
+              <ion-icon name="trophy-outline" aria-hidden="true"></ion-icon>
+              <span>
+                {{ checkoutApplyReward() ? 'Premio 9/9 aplicado (Corte gratis)' : 'Cliente tiene 9/9 sellos · Aplicar corte gratis' }}
+              </span>
+            </button>
+          }
+
+          <span class="pj-kicker">MÉTODO DE PAGO</span>
+          <div class="pj-pay-grid">
+            <button type="button" [class.active]="checkoutPaymentMethod() === 'cash'" (click)="checkoutPaymentMethod.set('cash')">
+              <ion-icon name="cash-outline" aria-hidden="true"></ion-icon>
+              <span>Efectivo</span>
+            </button>
+            <button type="button" [class.active]="checkoutPaymentMethod() === 'transfer'" (click)="checkoutPaymentMethod.set('transfer')">
+              <ion-icon name="swap-horizontal-outline" aria-hidden="true"></ion-icon>
+              <span>Transferencia</span>
+            </button>
+            <button type="button" [class.active]="checkoutPaymentMethod() === 'card'" (click)="checkoutPaymentMethod.set('card')">
+              <ion-icon name="card-outline" aria-hidden="true"></ion-icon>
+              <span>Tarjeta</span>
+            </button>
+          </div>
+
+          <span class="pj-kicker">PROPINA</span>
+          <div class="pj-tip-row">
+            @for (preset of tipPresets; track preset) {
+              <button type="button" [class.active]="checkoutTipDop() === preset" (click)="checkoutTipDop.set(preset)">
+                {{ money(preset) }}
+              </button>
+            }
+            <input
+              type="number"
+              min="0"
+              class="pj-tip-input"
+              [ngModel]="checkoutTipDop() || ''"
+              (ngModelChange)="onCustomTipChange($event)"
+              placeholder="Otra"
+            />
+          </div>
+
+          <button type="button" class="pj-primary-btn pj-confirm-pay-btn" (click)="confirmCheckout()">
+            Confirmar cobro · {{ money(checkoutTotalDop()) }}
+          </button>
+        </div>
+      }
+    </ng-template>
+  </ion-modal>
+
+  <!-- Reference Photo Zoom Modal -->
+  <ion-modal [isOpen]="!!zoomedRefImage()" (didDismiss)="closeReferenceZoom()" [initialBreakpoint]="0.82" [breakpoints]="[0, 0.82]">
+    <ng-template>
+      <div class="pj-modal-sheet pj-zoom-sheet">
+        <div class="pj-modal-head">
+          <h2>Foto de referencia</h2>
+          <button type="button" class="pj-close-btn" (click)="closeReferenceZoom()">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </div>
+        @if (zoomedRefImage(); as imgUrl) {
+          <img [src]="imgUrl" alt="Referencia ampliada" class="pj-zoom-img" />
+        }
       </div>
     </ng-template>
   </ion-modal>
