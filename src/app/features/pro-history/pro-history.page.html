@@ -12,7 +12,7 @@
       </div>
     </header>
 
-    <!-- Unified Toolbar: Period Pills + Actions -->
+    <!-- Unified Toolbar: Period Pills + Gasto Menu (QA-13) + CSV Preview (QA-14) -->
     <div class="pj-hist-toolbar">
       <div class="pj-period-row" role="group" aria-label="Período de análisis">
         <button type="button" [class.active]="period() === 'today'" (click)="period.set('today')">Hoy</button>
@@ -23,18 +23,18 @@
 
       <div class="pj-head-actions">
         @if (plan().hasExpenses) {
-          <button type="button" class="pj-danger-chip" (click)="openExpenseModal()">+ Gasto</button>
+          <button type="button" class="pj-danger-chip" (click)="openExpenseMenu()">Gasto</button>
         }
         @if (plan().hasCsvExport) {
-          <button type="button" class="pj-gold-chip" (click)="downloadCsv()">
+          <button type="button" class="pj-gold-chip" (click)="openCsvPreview()">
             <ion-icon name="download-outline" aria-hidden="true"></ion-icon>
-            <span>CSV</span>
+            <span>Exportar datos</span>
           </button>
         }
       </div>
     </div>
 
-    <!-- KPI Grid with Accent Borders & Icon Badges -->
+    <!-- KPI Grid -->
     <div class="pj-kpi-grid">
       <article class="pj-kpi-card accent-gold">
         <div class="pj-kpi-top">
@@ -42,7 +42,7 @@
           <span class="pj-kpi-icon gold-bg"><ion-icon name="wallet-outline" aria-hidden="true"></ion-icon></span>
         </div>
         <strong class="gold">{{ money(stats().totalRevenueDop) }}</strong>
-        <small>Ticket prom. {{ money(stats().averageTicketDop) }}</small>
+        <small>Promedio por corte {{ money(stats().averageTicketDop) }}</small>
       </article>
       <article class="pj-kpi-card" [class.accent-green]="stats().netProfitDop >= 0" [class.accent-danger]="stats().netProfitDop < 0">
         <div class="pj-kpi-top">
@@ -115,43 +115,151 @@
 
     <div class="pj-hist-cols">
       <div class="pj-col-stack">
+        <!-- Savings & Investable Money Control (QA-12) -->
+        <section class="pj-card-box">
+          <div class="pj-box-head">
+            <span class="pj-kicker">AHORRO E INVERSIÓN</span>
+            <small class="pj-cat-mini">Meta {{ savingsTargetPct() }}%</small>
+          </div>
+          <div class="pj-pct-pills" role="group" aria-label="Porcentaje de ahorro">
+            @for (pct of savingsPresets; track pct) {
+              <button
+                type="button"
+                [class.active]="savingsTargetPct() === pct"
+                (click)="setSavingsTarget(pct)"
+              >
+                {{ pct }}%
+              </button>
+            }
+          </div>
+          <div class="pj-savings-grid">
+            <div class="pj-savings-stat">
+              <span>RESERVADO AHORRO</span>
+              <strong>{{ money(savingsInfo().savingsDop) }}</strong>
+            </div>
+            <div class="pj-savings-stat highlight">
+              <span>DISPONIBLE PARA INVERTIR</span>
+              <strong>{{ money(savingsInfo().investableDop) }}</strong>
+            </div>
+          </div>
+        </section>
+
+        <!-- Daily Cash Reconciliation / Cuadre Diario (QA-15) -->
+        <section class="pj-card-box">
+          <div class="pj-box-head">
+            <span class="pj-kicker">CUADRE DIARIO</span>
+            <input
+              type="date"
+              [ngModel]="closeDateKey()"
+              (ngModelChange)="closeDateKey.set($event)"
+              aria-label="Fecha de cuadre"
+            />
+          </div>
+
+          <div class="pj-line-row">
+            <span>Efectivo en sistema ({{ dailySummary().completedCount }} cortes)</span>
+            <strong>{{ money(dailySummary().systemCashDop) }}</strong>
+          </div>
+          <div class="pj-line-row">
+            <span>Transferencias / Tarjeta</span>
+            <strong>{{ money(dailySummary().systemTransferDop + dailySummary().systemCardDop) }}</strong>
+          </div>
+          <div class="pj-line-row">
+            <span>Gastos del día</span>
+            <strong class="danger">-{{ money(dailySummary().cashExpensesDop) }}</strong>
+          </div>
+          <div class="pj-line-row">
+            <span><strong>Efectivo esperado en caja</strong></span>
+            <strong class="gold">{{ money(dailySummary().expectedCashDop) }}</strong>
+          </div>
+
+          <label class="pj-field">
+            <span>Efectivo físico contado (RD$)</span>
+            <input
+              type="number"
+              min="0"
+              [ngModel]="countedCashInput()"
+              (ngModelChange)="countedCashInput.set($event === '' ? null : +$event)"
+              placeholder="Ej. 3500"
+            />
+          </label>
+
+          @if (dailyDifferenceDop() !== null) {
+            @let diff = dailyDifferenceDop()!;
+            <div
+              class="pj-diff-pill"
+              [class.ok]="diff === 0"
+              [class.over]="diff > 0"
+              [class.short]="diff < 0"
+            >
+              @if (diff === 0) {
+                <span>Cuadrado ✓ (RD$ 0)</span>
+              } @else if (diff > 0) {
+                <span>Sobrante +{{ money(diff) }}</span>
+              } @else {
+                <span>Faltante {{ money(diff) }}</span>
+              }
+            </div>
+          }
+
+          <label class="pj-field">
+            <span>Nota de cuadre (opcional)</span>
+            <input type="text" [(ngModel)]="closeNotes" placeholder="Ej. Cambio de caja entregado" />
+          </label>
+
+          <button type="button" class="pj-primary-btn" (click)="saveDailyClose()">
+            Guardar cuadre diario
+          </button>
+
+          @if (recentDailyCloses().length > 0) {
+            <div class="pj-box-head">
+              <span class="pj-kicker">CUADRES GUARDADOS</span>
+            </div>
+            @for (row of recentDailyCloses(); track row.id) {
+              <div class="pj-line-row">
+                <span>{{ row.dateKey }} · Contado {{ money(row.countedCashDop) }}</span>
+                <strong [class.green]="row.differenceDop === 0" [class.gold]="row.differenceDop > 0" [class.danger]="row.differenceDop < 0">
+                  {{ row.differenceDop === 0 ? 'Cuadrado' : money(row.differenceDop) }}
+                </strong>
+              </div>
+            }
+          }
+        </section>
+
+        <!-- Expenses Summary by Category (QA-12) -->
+        @if (plan().hasExpenses) {
+          <section class="pj-card-box">
+            <div class="pj-box-head">
+              <span class="pj-kicker">GASTOS POR CATEGORÍA</span>
+              <button type="button" class="pj-text-btn" (click)="openExpenseMenu()">Opciones</button>
+            </div>
+            @if (expenseCategoryBreakdown().length === 0) {
+              <p class="pj-empty-sm">Sin gastos en este período.</p>
+            } @else {
+              @for (cat of expenseCategoryBreakdown(); track cat.category) {
+                <div class="pj-bar-item">
+                  <div class="pj-line-row">
+                    <span>{{ cat.category }} <small>({{ cat.count }})</small></span>
+                    <strong class="danger">-{{ money(cat.totalDop) }} · {{ cat.pct }}%</strong>
+                  </div>
+                  <div class="pj-track">
+                    <div class="pj-fill" [style.width.%]="cat.pct"></div>
+                  </div>
+                </div>
+              }
+            }
+          </section>
+        }
+
         <!-- Commissions -->
         @if (plan().hasCommissions && stats().barberCommissions.length > 0) {
           <section class="pj-card-box">
-            <span class="pj-kicker">COMISIONES Y CIERRE DE CAJA</span>
+            <span class="pj-kicker">COMISIONES</span>
             @for (row of stats().barberCommissions; track row.barberId) {
               <div class="pj-line-row">
                 <span>{{ row.barberName }} <small>({{ row.commissionPct }}% · {{ row.completedCount }} cortes)</small></span>
                 <strong>{{ money(row.payoutDop) }}</strong>
               </div>
-            }
-          </section>
-        }
-
-        <!-- Expenses -->
-        @if (plan().hasExpenses) {
-          <section class="pj-card-box">
-            <div class="pj-box-head">
-              <span class="pj-kicker">GASTOS DEL LOCAL</span>
-              <button type="button" class="pj-text-btn" (click)="openExpenseModal()">+ Registrar</button>
-            </div>
-            @if (filteredExpenses().length === 0) {
-              <p class="pj-empty-sm">Sin gastos en este período.</p>
-            } @else {
-              @for (exp of filteredExpenses(); track exp.id) {
-                <div class="pj-exp-row">
-                  <div class="pj-exp-left">
-                    <strong>{{ exp.description }}</strong>
-                    <span class="pj-cat-mini">{{ exp.category }}</span>
-                  </div>
-                  <span class="pj-exp-right">
-                    <strong class="danger">-{{ money(exp.amountDop) }}</strong>
-                    <button type="button" class="pj-tiny-del" (click)="deleteExpense(exp)" aria-label="Eliminar gasto">
-                      <ion-icon name="trash-outline" aria-hidden="true"></ion-icon>
-                    </button>
-                  </span>
-                </div>
-              }
             }
           </section>
         }
@@ -249,7 +357,7 @@
                     <span class="pj-mini-tag blue">+ Productos {{ money(apt.productsTotalDop) }}</span>
                   }
                   @if (apt.loyaltyRewardApplied) {
-                    <span class="pj-mini-tag gold">Sello gratis</span>
+                    <span class="pj-mini-tag gold">Corte gratis (fidelidad)</span>
                   }
                   @if (apt.status === 'completed') {
                     <span class="pj-mini-tag">{{ paymentLabel(apt.paymentMethod) }}</span>
@@ -280,29 +388,153 @@
     </div>
   </div>
 
-  <!-- Add Expense Modal -->
-  <ion-modal [isOpen]="isExpenseModalOpen()" (didDismiss)="isExpenseModalOpen.set(false)" [initialBreakpoint]="0.54" [breakpoints]="[0, 0.54]">
+  <!-- Add Expense Modal (with date & detailed description - QA-12) -->
+  <ion-modal [isOpen]="isExpenseModalOpen()" (didDismiss)="isExpenseModalOpen.set(false)" cssClass="pj-dialog-modal">
     <ng-template>
-      <div class="pj-modal-sheet">
-        <div class="pj-modal-head">
-          <h2>Registrar gasto</h2>
-          <button type="button" class="pj-close-btn" (click)="isExpenseModalOpen.set(false)">
-            <ion-icon name="close-outline"></ion-icon>
+      <div class="pj-tabbed-modal">
+        <div class="pj-tabbed-head">
+          <div class="pj-modal-head">
+            <h2>Registrar gasto</h2>
+            <button type="button" class="pj-close-btn" (click)="isExpenseModalOpen.set(false)">
+              <ion-icon name="close-outline"></ion-icon>
+            </button>
+          </div>
+        </div>
+        <div class="pj-tabbed-body">
+          <label class="pj-field">
+            <span>Fecha del gasto</span>
+            <input type="date" [(ngModel)]="expDate" />
+          </label>
+          <label class="pj-field">
+            <span>Categoría</span>
+            <select [(ngModel)]="expCategory">
+              @for (cat of expenseCategories; track cat) {
+                <option [value]="cat">{{ cat }}</option>
+              }
+            </select>
+          </label>
+          <label class="pj-field">
+            <span>Monto (RD$)</span>
+            <input type="number" [(ngModel)]="expAmount" min="1" />
+          </label>
+          <label class="pj-field">
+            <span>Descripción detallada</span>
+            <textarea
+              class="pj-hist-textarea"
+              rows="3"
+              [(ngModel)]="expDesc"
+              placeholder="Ej. Compra de cuchillas Dorco, alcohol 70% y capas desechables para el mes"
+            ></textarea>
+          </label>
+        </div>
+        <div class="pj-tabbed-footer">
+          <button type="button" class="pj-primary-btn" (click)="saveExpense()">Guardar gasto</button>
+        </div>
+      </div>
+    </ng-template>
+  </ion-modal>
+
+  <!-- Ver Gastos Ledger Modal (QA-12, QA-13) -->
+  <ion-modal [isOpen]="isExpensesListModalOpen()" (didDismiss)="isExpensesListModalOpen.set(false)" cssClass="pj-dialog-modal">
+    <ng-template>
+      <div class="pj-tabbed-modal">
+        <div class="pj-tabbed-head">
+          <div class="pj-modal-head">
+            <h2>Detalle de gastos ({{ visibleLedgerExpenses().length }})</h2>
+            <button type="button" class="pj-close-btn" (click)="isExpensesListModalOpen.set(false)">
+              <ion-icon name="close-outline"></ion-icon>
+            </button>
+          </div>
+          <div class="pj-cat-chip-row">
+            <button type="button" class="pj-mini-cat-chip" [class.active]="expenseLedgerCategory() === 'all'" (click)="expenseLedgerCategory.set('all')">
+              Todos
+            </button>
+            @for (cat of expenseCategoryBreakdown(); track cat.category) {
+              <button type="button" class="pj-mini-cat-chip" [class.active]="expenseLedgerCategory() === cat.category" (click)="expenseLedgerCategory.set(cat.category)">
+                {{ cat.category }} ({{ cat.count }})
+              </button>
+            }
+          </div>
+        </div>
+        <div class="pj-tabbed-body">
+          @for (exp of visibleLedgerExpenses(); track exp.id) {
+            <div class="pj-exp-row">
+              <div class="pj-exp-left">
+                <strong>{{ exp.description }}</strong>
+                <span class="pj-cat-mini">{{ exp.category }} · {{ formatExpenseDate(exp.incurredAt) }}</span>
+              </div>
+              <span class="pj-exp-right">
+                <strong class="danger">-{{ money(exp.amountDop) }}</strong>
+                <button type="button" class="pj-tiny-del" (click)="deleteExpense(exp)" aria-label="Eliminar gasto">
+                  <ion-icon name="trash-outline" aria-hidden="true"></ion-icon>
+                </button>
+              </span>
+            </div>
+          } @empty {
+            <p class="pj-empty-sm">No hay gastos registrados en esta categoría.</p>
+          }
+        </div>
+        <div class="pj-tabbed-footer pj-dual-footer">
+          <button type="button" class="pj-btn-outline-lg" (click)="isExpensesListModalOpen.set(false)">Cerrar</button>
+          <button type="button" class="pj-primary-btn" (click)="isExpensesListModalOpen.set(false); openExpenseModal()">+ Registrar gasto</button>
+        </div>
+      </div>
+    </ng-template>
+  </ion-modal>
+
+  <!-- CSV Preview Modal (QA-14) -->
+  <ion-modal [isOpen]="isCsvPreviewOpen()" (didDismiss)="isCsvPreviewOpen.set(false)" cssClass="pj-dialog-modal">
+    <ng-template>
+      <div class="pj-tabbed-modal">
+        <div class="pj-tabbed-head">
+          <div class="pj-modal-head">
+            <div>
+              <h2>Exportar datos</h2>
+              <small class="pj-cat-mini">
+                ponte-jevi-historial-{{ period() }}.csv · {{ csvPreview().rows.length }} filas · {{ money(csvPreview().totalRevenueDop) }}
+              </small>
+            </div>
+            <button type="button" class="pj-close-btn" (click)="isCsvPreviewOpen.set(false)">
+              <ion-icon name="close-outline"></ion-icon>
+            </button>
+          </div>
+        </div>
+        <div class="pj-tabbed-body">
+          @if (csvPreview().rows.length === 0) {
+            <p class="pj-empty-sm">No hay registros para exportar en este período.</p>
+          } @else {
+            <div class="pj-csv-scroll">
+              <table class="pj-csv-table">
+                <thead>
+                  <tr>
+                    @for (col of csvPreview().headers; track col) {
+                      <th>{{ col }}</th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of csvPreview().rows; track $index) {
+                    <tr>
+                      @for (cell of row; track $index) {
+                        <td>{{ cell }}</td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+        <div class="pj-tabbed-footer" style="display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:8px">
+          <button type="button" class="pj-btn-outline-lg" (click)="isCsvPreviewOpen.set(false)">Cancelar</button>
+          <button type="button" class="pj-btn-outline-lg" [disabled]="csvPreview().rows.length === 0" (click)="shareCsv()">
+            <ion-icon name="share-social-outline" aria-hidden="true"></ion-icon>
+            <span>Compartir</span>
+          </button>
+          <button type="button" class="pj-primary-btn" [disabled]="csvPreview().rows.length === 0" (click)="downloadCsv()">
+            Exportar datos
           </button>
         </div>
-        <label class="pj-field">
-          <span>Categoría</span>
-          <select [(ngModel)]="expCategory">
-            <option value="Insumos">Insumos</option>
-            <option value="Renta">Renta</option>
-            <option value="Servicios">Servicios (Luz/Agua)</option>
-            <option value="Marketing">Publicidad</option>
-            <option value="Otro">Otro</option>
-          </select>
-        </label>
-        <label class="pj-field"><span>Descripción</span><input type="text" [(ngModel)]="expDesc" placeholder="Ej. Cuchillas y alcohol" /></label>
-        <label class="pj-field"><span>Monto (RD$)</span><input type="number" [(ngModel)]="expAmount" min="1" /></label>
-        <button type="button" class="pj-primary-btn" (click)="saveExpense()">Guardar gasto</button>
       </div>
     </ng-template>
   </ion-modal>

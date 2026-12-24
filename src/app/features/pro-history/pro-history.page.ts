@@ -2,19 +2,36 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { AlertController, IonContent, IonIcon, IonModal, ToastController } from '@ionic/angular/standalone';
+import { AlertController, IonContent, IonIcon, IonModal } from '@ionic/angular/standalone';
 import {
   HistoryPeriod,
+  buildHistoryCsvPreview,
   buildWhatsAppRebookingUrl,
   computeBusinessStats,
-  exportHistoryToCsv,
+  computeDailyCashSummary,
+  computeSavingsAndInvestable,
   filterAppointmentsByPeriod,
   filterExpensesByPeriod,
   findInactiveClientsForRebooking,
   formatDop,
+  summarizeExpensesByCategory,
 } from '../../core/models/analytics.model';
 import { ShopExpenseItem } from '../../core/models/barber.model';
+import { toLocalDateKey } from '../../core/models/working-hours.model';
+import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
+import { NativeShareService } from '../../core/services/native-share.service';
+
+export const EXPENSE_CATEGORIES = [
+  'Insumos',
+  'Alquiler',
+  'Servicios',
+  'Equipos',
+  'Marketing',
+  'Mantenimiento',
+  'Nómina',
+  'Otro',
+];
 
 @Component({
   selector: 'app-pro-history',
@@ -24,20 +41,36 @@ import { BarbershopStoreService } from '../../core/services/barbershop-store.ser
   styleUrls: ['./pro-history.page.scss'],
 })
 export class ProHistoryPage {
-  private toastCtrl = inject(ToastController);
+  private appToast = inject(AppToastService);
   private alertCtrl = inject(AlertController);
+  private nativeShare = inject(NativeShareService);
   store = inject(BarbershopStoreService);
+
+  readonly expenseCategories = EXPENSE_CATEGORIES;
+  readonly savingsPresets = [10, 20, 30, 40];
 
   period = signal<HistoryPeriod>('30d');
   statusFilter = signal<'all' | 'completed' | 'active' | 'missed'>('all');
   search = signal('');
+  expenseLedgerCategory = signal<string>('all');
+
   isExpenseModalOpen = signal(false);
+  isExpensesListModalOpen = signal(false);
+  isCsvPreviewOpen = signal(false);
 
   expCategory = 'Insumos';
+  expDate = toLocalDateKey(new Date());
   expDesc = '';
   expAmount = 500;
 
+  // Daily reconciliation (QA-15)
+  closeDateKey = signal(toLocalDateKey(new Date()));
+  countedCashInput = signal<number | null>(null);
+  closeNotes = '';
+
   plan = computed(() => this.store.currentPlanDefinition());
+
+  savingsTargetPct = computed(() => this.store.currentUser()?.monthlySavingsTargetPct ?? 20);
 
   filteredAppointments = computed(() => {
     const base = filterAppointmentsByPeriod(
@@ -87,6 +120,16 @@ export class ProHistoryPage {
     )
   );
 
+  expenseCategoryBreakdown = computed(() =>
+    summarizeExpensesByCategory(this.filteredExpenses())
+  );
+
+  visibleLedgerExpenses = computed(() => {
+    const cat = this.expenseLedgerCategory();
+    const list = this.filteredExpenses();
+    return cat === 'all' ? list : list.filter((e) => e.category === cat);
+  });
+
   stats = computed(() =>
     computeBusinessStats(
       this.filteredAppointments(),
@@ -94,6 +137,30 @@ export class ProHistoryPage {
       this.plan().hasExpenses ? this.filteredExpenses() : []
     )
   );
+
+  savingsInfo = computed(() =>
+    computeSavingsAndInvestable(this.stats().netProfitDop, this.savingsTargetPct())
+  );
+
+  dailySummary = computed(() =>
+    computeDailyCashSummary(
+      this.store.ownerAllAppointments(),
+      this.store.ownerExpenses(),
+      this.closeDateKey()
+    )
+  );
+
+  dailyDifferenceDop = computed<number | null>(() => {
+    const counted = this.countedCashInput();
+    if (counted === null || counted === undefined || !Number.isFinite(Number(counted))) {
+      return null;
+    }
+    return Math.round(Number(counted)) - this.dailySummary().expectedCashDop;
+  });
+
+  recentDailyCloses = computed(() => this.store.ownerDailyCashCloses().slice(0, 5));
+
+  csvPreview = computed(() => buildHistoryCsvPreview(this.filteredAppointments()));
 
   balanceBars = computed(() => {
     const s = this.stats();
@@ -115,18 +182,53 @@ export class ProHistoryPage {
     findInactiveClientsForRebooking(this.store.ownerClients(), 14)
   );
 
+  // QA-13: Menu on pressing "Gasto"
+  async openExpenseMenu(): Promise<void> {
+    const alert = await this.alertCtrl.create({
+      header: 'Gastos del local',
+      message: '¿Qué deseas hacer?',
+      buttons: [
+        {
+          text: 'Ver gastos',
+          handler: () => {
+            this.expenseLedgerCategory.set('all');
+            this.isExpensesListModalOpen.set(true);
+          },
+        },
+        {
+          text: 'Registrar gasto',
+          handler: () => {
+            this.openExpenseModal();
+          },
+        },
+        { text: 'Cancelar', role: 'cancel' },
+      ],
+    });
+    await alert.present();
+  }
+
   openExpenseModal(): void {
     this.expCategory = 'Insumos';
+    this.expDate = toLocalDateKey(new Date());
     this.expDesc = '';
     this.expAmount = 500;
     this.isExpenseModalOpen.set(true);
   }
 
+  setSavingsTarget(pct: number): void {
+    this.store.setMonthlySavingsTargetPct(pct);
+    void this.toast(`Meta de ahorro actualizada a ${Math.round(pct)}%`);
+  }
+
   async saveExpense(): Promise<void> {
+    const incurredIso = this.expDate
+      ? new Date(`${this.expDate}T12:00:00`).toISOString()
+      : new Date().toISOString();
     const res = this.store.addShopExpense({
       category: this.expCategory,
       description: this.expDesc,
       amountDop: this.expAmount,
+      incurredAt: incurredIso,
     });
     if (!res.ok) {
       await this.toast(res.error ?? 'No se pudo registrar el gasto');
@@ -155,12 +257,46 @@ export class ProHistoryPage {
     await alert.present();
   }
 
-  money(amount: number): string {
-    return formatDop(amount);
+  // QA-15: Daily Cash Close
+  async saveDailyClose(): Promise<void> {
+    const counted = this.countedCashInput();
+    if (counted === null || !Number.isFinite(Number(counted)) || Number(counted) < 0) {
+      await this.toast('Ingresa el efectivo físico contado en caja.');
+      return;
+    }
+    const summary = this.dailySummary();
+    const res = this.store.recordDailyCashClose({
+      dateKey: summary.dateKey,
+      systemCashDop: summary.systemCashDop,
+      systemTransferDop: summary.systemTransferDop,
+      systemCardDop: summary.systemCardDop,
+      systemTipsDop: summary.systemTipsDop,
+      cashExpensesDop: summary.cashExpensesDop,
+      expectedCashDop: summary.expectedCashDop,
+      countedCashDop: Number(counted),
+      notes: this.closeNotes,
+    });
+    if (!res.ok || !res.item) {
+      await this.toast(res.error ?? 'No se pudo guardar el cuadre');
+      return;
+    }
+    this.closeNotes = '';
+    const diffLabel =
+      res.item.differenceDop === 0
+        ? 'Caja cuadrada ✓'
+        : res.item.differenceDop > 0
+          ? `Sobrante ${formatDop(res.item.differenceDop)}`
+          : `Faltante ${formatDop(res.item.differenceDop)}`;
+    await this.toast(`Cuadre guardado · ${diffLabel}`);
+  }
+
+  // QA-14: CSV Preview & Download/Share
+  openCsvPreview(): void {
+    this.isCsvPreviewOpen.set(true);
   }
 
   async downloadCsv(): Promise<void> {
-    const csv = exportHistoryToCsv(this.filteredAppointments());
+    const csv = this.csvPreview().csv;
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -168,11 +304,36 @@ export class ProHistoryPage {
     a.download = `ponte-jevi-historial-${this.period()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    await this.toast('CSV exportado');
+    this.isCsvPreviewOpen.set(false);
+    await this.toast('Datos exportados');
+  }
+
+  async shareCsv(): Promise<void> {
+    const preview = this.csvPreview();
+    await this.nativeShare.share({
+      title: `Ponte Jevi · Historial (${this.period()})`,
+      text: preview.csv,
+      url: '',
+    });
+  }
+
+  formatExpenseDate(iso?: string): string {
+    if (!iso) return '—';
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return iso.slice(0, 10);
+    return new Date(ms).toLocaleDateString('es-DO', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  }
+
+  money(amount: number): string {
+    return formatDop(amount);
   }
 
   whatsappRebook(phone: string | undefined, clientName: string): string {
-    const shop = this.store.currentOwnerShops()[0]?.name ?? 'Ponte Jevi RD';
+    const shop = this.store.currentOwnerShops()[0]?.name ?? 'Ponte Jevi';
     return buildWhatsAppRebookingUrl(phone, clientName, shop);
   }
 
@@ -206,7 +367,6 @@ export class ProHistoryPage {
   }
 
   private async toast(message: string): Promise<void> {
-    const t = await this.toastCtrl.create({ message, duration: 2200, position: 'top', color: 'dark' });
-    await t.present();
+    await this.appToast.show(message);
   }
 }
