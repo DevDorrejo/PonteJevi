@@ -10,8 +10,14 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private boolean lastImeVisible = false;
+    private int lastImeBottom = -1;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(DeviceSettingsPlugin.class);
+        registerPlugin(GoogleAccountPickerPlugin.class);
+        registerPlugin(LocalNotifyPlugin.class);
         super.onCreate(savedInstanceState);
 
         final int brandBg = Color.parseColor("#101113");
@@ -31,7 +37,27 @@ public class MainActivity extends BridgeActivity {
                 Insets bars = windowInsets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
                 );
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+                boolean imeVisible =
+                    windowInsets.isVisible(WindowInsetsCompat.Type.ime()) || ime.bottom > bars.bottom;
+                int bottomPadding = Math.max(bars.bottom, ime.bottom);
+                view.setPadding(bars.left, bars.top, bars.right, bottomPadding);
+
+                if (imeVisible != lastImeVisible || ime.bottom != lastImeBottom) {
+                    lastImeVisible = imeVisible;
+                    lastImeBottom = ime.bottom;
+                    if (getBridge() != null && getBridge().getWebView() != null) {
+                        final String js =
+                            "document.documentElement.classList.toggle('pj-keyboard-open'," + imeVisible + ");"
+                            + "window.dispatchEvent(new CustomEvent('pj-keyboard-change',{detail:{visible:"
+                            + imeVisible + ",height:" + ime.bottom + "}}));";
+                        getBridge().getWebView().post(() -> {
+                            if (getBridge() != null && getBridge().getWebView() != null) {
+                                getBridge().getWebView().evaluateJavascript(js, null);
+                            }
+                        });
+                    }
+                }
                 return WindowInsetsCompat.CONSUMED;
             });
             ViewCompat.requestApplyInsets(contentView);
