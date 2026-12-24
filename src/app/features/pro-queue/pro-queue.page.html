@@ -18,6 +18,12 @@
             <span>{{ cb.isAvailable ? 'Disponible' : 'En pausa' }}</span>
           </button>
         }
+        @if (shareUrl()) {
+          <button type="button" class="pj-qr-chip-btn" (click)="isQrModalOpen.set(true)" aria-label="Mi QR de reservas">
+            <ion-icon name="qr-code-outline" aria-hidden="true"></ion-icon>
+            <span>Mi QR</span>
+          </button>
+        }
         <button type="button" class="pj-tv-open-btn" (click)="openTvBoard()">
           <ion-icon name="tv-outline" aria-hidden="true"></ion-icon>
           <span>Pantalla de Sala</span>
@@ -61,10 +67,31 @@
     }
 
     @if (filteredQueue().length === 0) {
-      <section class="pj-empty-box">
-        <ion-icon name="calendar-outline"></ion-icon>
-        <h2>Sin turnos en espera</h2>
-        <p>Pulsa "+ Agendar cliente" para registrar un turno manual o espera nuevas reservas.</p>
+      <section class="pj-empty-box pj-today-card">
+        <span class="pj-kicker">RESUMEN DE HOY</span>
+        <div class="pj-today-kpis">
+          <div>
+            <strong>{{ todaySummary().completedCount }}</strong>
+            <span>Cortes hoy</span>
+          </div>
+          <div>
+            <strong class="gold">{{ money(todaySummary().totalRevenueDop) }}</strong>
+            <span>Cobrado hoy</span>
+          </div>
+        </div>
+        <p class="pj-today-sub">Sin turnos en espera ahora mismo. Comparte tu QR o agenda un cliente.</p>
+        <div class="pj-today-actions">
+          <button type="button" class="pj-book-btn" (click)="openBookClientModal()">
+            <ion-icon name="person-add-outline"></ion-icon>
+            <span>Agendar cliente</span>
+          </button>
+          @if (shareUrl()) {
+            <button type="button" class="pj-tv-open-btn" (click)="isQrModalOpen.set(true)">
+              <ion-icon name="qr-code-outline"></ion-icon>
+              <span>Mi QR</span>
+            </button>
+          }
+        </div>
       </section>
     } @else {
       <div class="pj-split-layout">
@@ -122,6 +149,18 @@
                   } @else if (appt.status === 'in_service') {
                     <button type="button" class="pj-act-green" (click)="finishService(appt)">Completar</button>
                   }
+                  @if (appt.clientPhone && appt.status !== 'in_service') {
+                    <a
+                      class="pj-act-wa"
+                      [href]="whatsappReminderUrl(appt)"
+                      target="_blank"
+                      rel="noopener"
+                      (click)="$event.stopPropagation()"
+                      aria-label="Avisar por WhatsApp"
+                    >
+                      <ion-icon name="logo-whatsapp" aria-hidden="true"></ion-icon>
+                    </a>
+                  }
                 </div>
 
                 <app-schedule-chat-panel
@@ -170,9 +209,9 @@
 
             @if (plan().hasStore && availableProducts().length > 0) {
               <select class="pj-add-prod-select" (change)="attachProduct(det, $event)">
-                <option value="">+ Agregar producto de tienda al ticket...</option>
+                <option value="">+ Agregar producto a la cuenta...</option>
                 @for (p of availableProducts(); track p.id) {
-                  <option [value]="p.id">{{ p.name }} · {{ money(p.priceDop) }} (Stock {{ p.stockQty }})</option>
+                  <option [value]="p.id">{{ p.name }} · {{ money(p.priceDop) }} ({{ p.stockQty }} disp.)</option>
                 }
               </select>
             }
@@ -187,6 +226,17 @@
                 <button type="button" class="pj-act-danger" (click)="markNoShow(det)">No llegó</button>
               } @else if (det.status === 'in_service') {
                 <button type="button" class="pj-act-green" (click)="finishService(det)">Completar corte</button>
+              }
+              @if (det.clientPhone && det.status !== 'in_service') {
+                <a
+                  class="pj-act-wa"
+                  [href]="whatsappReminderUrl(det)"
+                  target="_blank"
+                  rel="noopener"
+                  aria-label="Avisar por WhatsApp"
+                >
+                  <ion-icon name="logo-whatsapp" aria-hidden="true"></ion-icon>
+                </a>
               }
             </div>
 
@@ -209,15 +259,18 @@
   </div>
 
   <!-- + Agendar cliente Modal (Client DB Search + Inline New Client + Optional Product) -->
-  <ion-modal [isOpen]="isBookModalOpen()" (didDismiss)="isBookModalOpen.set(false)" [initialBreakpoint]="0.88" [breakpoints]="[0, 0.88]">
+  <ion-modal [isOpen]="isBookModalOpen()" (didDismiss)="isBookModalOpen.set(false)" cssClass="pj-dialog-modal">
     <ng-template>
-      <div class="pj-modal-sheet">
-        <div class="pj-modal-head">
-          <h2>Agendar cliente</h2>
-          <button type="button" class="pj-close-btn" (click)="isBookModalOpen.set(false)">
-            <ion-icon name="close-outline"></ion-icon>
-          </button>
+      <div class="pj-tabbed-modal">
+        <div class="pj-tabbed-head">
+          <div class="pj-modal-head">
+            <h2>Agendar cliente</h2>
+            <button type="button" class="pj-close-btn" (click)="isBookModalOpen.set(false)">
+              <ion-icon name="close-outline"></ion-icon>
+            </button>
+          </div>
         </div>
+        <div class="pj-tabbed-body">
 
         <div class="pj-cli-toggle">
           <button type="button" [class.active]="!creatingNewClient()" (click)="creatingNewClient.set(false)">
@@ -254,7 +307,27 @@
           </div>
         } @else {
           <label class="pj-field"><span>Nombre completo</span><input type="text" [(ngModel)]="newClientName" placeholder="Ej. Pedro Gómez" /></label>
-          <label class="pj-field"><span>Teléfono</span><input type="tel" appPhoneMask [(ngModel)]="newClientPhone" placeholder="(809) 555-0000" maxlength="14" /></label>
+          <label class="pj-field">
+            <span>Teléfono</span>
+            <div class="pj-phone-group">
+              <select
+                class="pj-country-select"
+                [(ngModel)]="newClientCountryCode"
+                aria-label="Código de país"
+              >
+                @for (c of countries; track c.code) {
+                  <option [value]="c.code">{{ c.flag }} {{ c.dialCode }}</option>
+                }
+              </select>
+              <input
+                type="tel"
+                appPhoneMask
+                [phoneDialCode]="newClientDialCode"
+                [(ngModel)]="newClientPhone"
+                [placeholder]="newClientPhonePlaceholder"
+              />
+            </div>
+          </label>
         }
 
         @if (ownerBarbers().length > 1) {
@@ -287,8 +360,10 @@
         }
 
         <label class="pj-field"><span>Nota (opcional)</span><input type="text" [(ngModel)]="bookNotes" placeholder="Estilo o indicación" /></label>
-
-        <button type="button" class="pj-primary-btn" (click)="confirmManualBooking()">Confirmar y agregar</button>
+        </div>
+        <div class="pj-tabbed-footer">
+          <button type="button" class="pj-primary-btn" (click)="confirmManualBooking()">Confirmar y agregar</button>
+        </div>
       </div>
     </ng-template>
   </ion-modal>
@@ -303,7 +378,7 @@
       <div class="pj-tv-screen">
         <header class="pj-tv-header">
           <div class="pj-tv-brand">
-            <img src="assets/brand/ponte-jevi-logo.svg" alt="Ponte Jevi RD" class="pj-tv-logo" />
+            <img src="assets/brand/ponte-jevi-logo.svg" alt="Ponte Jevi" class="pj-tv-logo" />
             <div>
               <span class="pj-kicker">PANTALLA DE SALA</span>
               <h1>Turnos en vivo</h1>
@@ -387,92 +462,239 @@
       </div>
     </ng-template>
   </ion-modal>
-  <!-- Fast 1-Tap Checkout Sheet -->
-  <ion-modal [isOpen]="isCheckoutOpen()" (didDismiss)="isCheckoutOpen.set(false)" [initialBreakpoint]="0.78" [breakpoints]="[0, 0.78]">
+  <!-- 2-Step Checkout Dialog with Dedicated Payment Screens (QA-23) -->
+  <ion-modal [isOpen]="isCheckoutOpen()" (didDismiss)="isCheckoutOpen.set(false)" cssClass="pj-dialog-modal">
     <ng-template>
       @if (checkoutAppointment(); as ca) {
-        <div class="pj-modal-sheet">
-          <div class="pj-modal-head">
-            <div>
-              <span class="pj-kicker">CIERRE DE TICKET</span>
-              <h2>{{ ca.clientName }}</h2>
-            </div>
-            <button type="button" class="pj-close-btn" (click)="isCheckoutOpen.set(false)">
-              <ion-icon name="close-outline"></ion-icon>
-            </button>
-          </div>
-
-          <div class="pj-checkout-summary">
-            <div><span>{{ ca.serviceName }}</span><strong>{{ checkoutApplyReward() ? 'GRATIS (9/9)' : money(ca.priceDop) }}</strong></div>
-            @if (ca.productsTotalDop) {
-              <div><span>Productos</span><strong>{{ money(ca.productsTotalDop) }}</strong></div>
-            }
-            @if (checkoutTipDop() > 0) {
-              <div><span>Propina</span><strong>{{ money(checkoutTipDop()) }}</strong></div>
-            }
-            <div class="pj-checkout-total">
-              <span>Total a cobrar</span>
-              <strong>{{ money(checkoutTotalDop()) }}</strong>
-            </div>
-          </div>
-
-          @if (checkoutEligibleForReward()) {
-            <button
-              type="button"
-              class="pj-reward-toggle"
-              [class.active]="checkoutApplyReward()"
-              (click)="checkoutApplyReward.set(!checkoutApplyReward())"
-            >
-              <ion-icon name="trophy-outline" aria-hidden="true"></ion-icon>
-              <span>
-                {{ checkoutApplyReward() ? 'Premio 9/9 aplicado (Corte gratis)' : 'Cliente tiene 9/9 sellos · Aplicar corte gratis' }}
-              </span>
-            </button>
-          }
-
-          <span class="pj-kicker">MÉTODO DE PAGO</span>
-          <div class="pj-pay-grid">
-            <button type="button" [class.active]="checkoutPaymentMethod() === 'cash'" (click)="checkoutPaymentMethod.set('cash')">
-              <ion-icon name="cash-outline" aria-hidden="true"></ion-icon>
-              <span>Efectivo</span>
-            </button>
-            <button type="button" [class.active]="checkoutPaymentMethod() === 'transfer'" (click)="checkoutPaymentMethod.set('transfer')">
-              <ion-icon name="swap-horizontal-outline" aria-hidden="true"></ion-icon>
-              <span>Transferencia</span>
-            </button>
-            <button type="button" [class.active]="checkoutPaymentMethod() === 'card'" (click)="checkoutPaymentMethod.set('card')">
-              <ion-icon name="card-outline" aria-hidden="true"></ion-icon>
-              <span>Tarjeta</span>
-            </button>
-          </div>
-
-          <span class="pj-kicker">PROPINA</span>
-          <div class="pj-tip-row">
-            @for (preset of tipPresets; track preset) {
-              <button type="button" [class.active]="checkoutTipDop() === preset" (click)="checkoutTipDop.set(preset)">
-                {{ money(preset) }}
+        <div class="pj-tabbed-modal">
+          <div class="pj-tabbed-head">
+            <div class="pj-modal-head">
+              @if (checkoutStep() === 'summary') {
+                <div>
+                  <span class="pj-kicker">COBRO DEL SERVICIO</span>
+                  <h2>{{ ca.clientName }}</h2>
+                </div>
+              } @else {
+                <button type="button" class="pj-back-pill" (click)="backToCheckoutSummary()">
+                  <ion-icon name="arrow-back-outline" aria-hidden="true"></ion-icon>
+                  <span>Cambiar método</span>
+                </button>
+                <strong style="font-size:0.96rem">
+                  {{ checkoutStep() === 'transfer' ? 'Transferencia' : checkoutStep() === 'card' ? 'Tarjeta' : 'Efectivo' }}
+                </strong>
+              }
+              <button type="button" class="pj-close-btn" (click)="isCheckoutOpen.set(false)">
+                <ion-icon name="close-outline"></ion-icon>
               </button>
-            }
-            <input
-              type="number"
-              min="0"
-              class="pj-tip-input"
-              [ngModel]="checkoutTipDop() || ''"
-              (ngModelChange)="onCustomTipChange($event)"
-              placeholder="Otra"
-            />
+            </div>
           </div>
 
-          <button type="button" class="pj-primary-btn pj-confirm-pay-btn" (click)="confirmCheckout()">
-            Confirmar cobro · {{ money(checkoutTotalDop()) }}
-          </button>
+          <div class="pj-tabbed-body">
+            @if (checkoutStep() === 'summary') {
+              <div class="pj-checkout-summary">
+                <div><span>{{ ca.serviceName }}</span><strong>{{ checkoutApplyReward() ? 'GRATIS (9/9)' : money(ca.priceDop) }}</strong></div>
+                @if (ca.productsTotalDop) {
+                  <div><span>Productos</span><strong>{{ money(ca.productsTotalDop) }}</strong></div>
+                }
+                @if (checkoutTipDop() > 0) {
+                  <div><span>Propina</span><strong>{{ money(checkoutTipDop()) }}</strong></div>
+                }
+                <div class="pj-checkout-total">
+                  <span>Total a cobrar</span>
+                  <strong>{{ money(checkoutTotalDop()) }}</strong>
+                </div>
+              </div>
+
+              @if (checkoutEligibleForReward()) {
+                <button
+                  type="button"
+                  class="pj-reward-toggle"
+                  [class.active]="checkoutApplyReward()"
+                  (click)="checkoutApplyReward.set(!checkoutApplyReward())"
+                >
+                  <ion-icon name="trophy-outline" aria-hidden="true"></ion-icon>
+                  <span>
+                    {{ checkoutApplyReward() ? 'Fidelidad 9/9 aplicada (Corte gratis)' : 'Fidelidad 9/9 lista · Aplicar corte gratis' }}
+                  </span>
+                </button>
+              }
+
+              <span class="pj-kicker">PROPINA</span>
+              <div class="pj-tip-row">
+                @for (preset of tipPresets; track preset) {
+                  <button type="button" [class.active]="checkoutTipDop() === preset" (click)="checkoutTipDop.set(preset)">
+                    {{ money(preset) }}
+                  </button>
+                }
+                <input
+                  type="number"
+                  min="0"
+                  class="pj-tip-input"
+                  [ngModel]="checkoutTipDop() || ''"
+                  (ngModelChange)="onCustomTipChange($event)"
+                  placeholder="Otra"
+                />
+              </div>
+
+              <span class="pj-kicker">MÉTODO DE PAGO (TOCA PARA CONTINUAR)</span>
+              <div class="pj-pay-action-list">
+                <button type="button" class="pj-pay-action-row" (click)="openPaymentMethodScreen('cash')">
+                  <span class="pj-pay-action-left">
+                    <ion-icon name="cash-outline" aria-hidden="true"></ion-icon>
+                    <div>
+                      <strong>Efectivo</strong>
+                      <small>Calcular devuelta y confirmar</small>
+                    </div>
+                  </span>
+                  <ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon>
+                </button>
+
+                <button type="button" class="pj-pay-action-row" (click)="openPaymentMethodScreen('transfer')">
+                  <span class="pj-pay-action-left">
+                    <ion-icon name="swap-horizontal-outline" aria-hidden="true"></ion-icon>
+                    <div>
+                      <strong>Transferencia</strong>
+                      <small>Ver cuentas bancarias, enviar datos y comprobante</small>
+                    </div>
+                  </span>
+                  <ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon>
+                </button>
+
+                <button type="button" class="pj-pay-action-row" (click)="openPaymentMethodScreen('card')">
+                  <span class="pj-pay-action-left">
+                    <ion-icon name="card-outline" aria-hidden="true"></ion-icon>
+                    <div>
+                      <strong>Tarjeta</strong>
+                      <small>Cobrar con tarjeta o Verifone</small>
+                    </div>
+                  </span>
+                  <ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon>
+                </button>
+              </div>
+            } @else if (checkoutStep() === 'transfer') {
+              <div class="pj-checkout-summary">
+                <div class="pj-checkout-total">
+                  <span>Monto a transferir</span>
+                  <strong>{{ money(checkoutTotalDop()) }}</strong>
+                </div>
+              </div>
+
+              <span class="pj-kicker">CUENTAS DEL LOCAL</span>
+              @for (acc of checkoutShopBankAccounts(); track acc.id) {
+                <div class="pj-bank-card">
+                  <div class="pj-bank-head">
+                    <strong>{{ acc.bankName }} · {{ acc.accountType }}</strong>
+                  </div>
+                  <span>{{ acc.accountNumber }}</span>
+                  <small>Titular: {{ acc.holderName }}</small>
+                  <div class="pj-bank-actions">
+                    <button type="button" class="pj-qr-sec-btn" (click)="copyBankDetails(acc)">
+                      <ion-icon name="copy-outline" aria-hidden="true"></ion-icon>
+                      <span>Copiar</span>
+                    </button>
+                    <a class="pj-qr-sec-btn" style="text-decoration:none" [href]="whatsappBankDetailsUrl(acc)" target="_blank" rel="noopener">
+                      <ion-icon name="logo-whatsapp" aria-hidden="true"></ion-icon>
+                      <span>WhatsApp</span>
+                    </a>
+                  </div>
+                </div>
+              } @empty {
+                <div class="pj-chair-warn" style="border-color:var(--pj-line);background:var(--pj-panel-2);color:var(--pj-muted)">
+                  Aún no has agregado cuentas bancarias. Configúralas en <strong>Negocio → Editar local</strong>.
+                </div>
+              }
+
+              <label class="pj-field">
+                <span>No. de referencia (opcional)</span>
+                <input type="text" [(ngModel)]="checkoutTransferRef" placeholder="Ej. 00482913" />
+              </label>
+
+              <label class="pj-qr-sec-btn" style="cursor:pointer">
+                <ion-icon name="camera-outline" aria-hidden="true"></ion-icon>
+                <span>{{ isUploadingReceipt() ? 'Subiendo comprobante...' : (checkoutReceiptImage() ? 'Cambiar foto comprobante' : 'Adjuntar comprobante (opcional)') }}</span>
+                <input type="file" accept="image/*" hidden (change)="onReceiptPhotoSelected($event)" />
+              </label>
+              @if (checkoutReceiptImage(); as recUrl) {
+                <img [src]="recUrl" alt="Comprobante" style="width:100%;max-height:160px;object-fit:contain;border-radius:12px;border:1px solid var(--pj-line)" />
+              }
+            } @else if (checkoutStep() === 'card') {
+              <div class="pj-checkout-summary">
+                <div class="pj-checkout-total">
+                  <span>Total a cobrar con tarjeta</span>
+                  <strong>{{ money(checkoutTotalDop()) }}</strong>
+                </div>
+              </div>
+
+              <div class="pj-two-col">
+                <label class="pj-field">
+                  <span>Últimos 4 dígitos (opcional)</span>
+                  <input type="text" maxlength="4" [(ngModel)]="checkoutCardLast4" placeholder="1234" />
+                </label>
+                <label class="pj-field">
+                  <span>No. aprobación (opcional)</span>
+                  <input type="text" [(ngModel)]="checkoutCardRef" placeholder="Ej. 849201" />
+                </label>
+              </div>
+            } @else if (checkoutStep() === 'cash') {
+              <div class="pj-checkout-summary">
+                <div class="pj-checkout-total">
+                  <span>Total a cobrar</span>
+                  <strong>{{ money(checkoutTotalDop()) }}</strong>
+                </div>
+              </div>
+
+              <label class="pj-field">
+                <span>Efectivo recibido (RD$)</span>
+                <input
+                  type="number"
+                  min="0"
+                  [ngModel]="checkoutCashReceived()"
+                  (ngModelChange)="checkoutCashReceived.set($event === '' ? null : +$event)"
+                  placeholder="Ej. 1000"
+                />
+              </label>
+
+              <div class="pj-pct-pills">
+                <button type="button" [class.active]="checkoutCashReceived() === checkoutTotalDop()" (click)="selectCashBill(checkoutTotalDop())">
+                  Exacto
+                </button>
+                @for (bill of cashQuickBills; track bill) {
+                  <button type="button" [class.active]="checkoutCashReceived() === bill" (click)="selectCashBill(bill)">
+                    {{ money(bill) }}
+                  </button>
+                }
+              </div>
+
+              @if (checkoutCashChangeDop() !== null) {
+                @let change = checkoutCashChangeDop()!;
+                <div class="pj-change-box" [class.short]="change < 0">
+                  <span>{{ change < 0 ? 'Falta por recibir' : 'Devuelta / Cambio' }}</span>
+                  <strong>{{ money(change < 0 ? -change : change) }}</strong>
+                </div>
+              }
+            }
+          </div>
+
+          @if (checkoutStep() !== 'summary') {
+            <div class="pj-tabbed-footer">
+              <button type="button" class="pj-primary-btn pj-confirm-pay-btn" (click)="confirmCheckout()">
+                {{
+                  checkoutStep() === 'transfer'
+                    ? 'Confirmar transferencia · ' + money(checkoutTotalDop())
+                    : checkoutStep() === 'card'
+                      ? 'Confirmar pago con tarjeta · ' + money(checkoutTotalDop())
+                      : 'Confirmar pago en efectivo · ' + money(checkoutTotalDop())
+                }}
+              </button>
+            </div>
+          }
         </div>
       }
     </ng-template>
   </ion-modal>
 
   <!-- Reference Photo Zoom Modal -->
-  <ion-modal [isOpen]="!!zoomedRefImage()" (didDismiss)="closeReferenceZoom()" [initialBreakpoint]="0.82" [breakpoints]="[0, 0.82]">
+  <ion-modal [isOpen]="!!zoomedRefImage()" (didDismiss)="closeReferenceZoom()" cssClass="pj-dialog-modal">
     <ng-template>
       <div class="pj-modal-sheet pj-zoom-sheet">
         <div class="pj-modal-head">
@@ -484,6 +706,42 @@
         @if (zoomedRefImage(); as imgUrl) {
           <img [src]="imgUrl" alt="Referencia ampliada" class="pj-zoom-img" />
         }
+      </div>
+    </ng-template>
+  </ion-modal>
+
+  <!-- Mi QR de Reservas Modal (1-tap from Agenda header) -->
+  <ion-modal [isOpen]="isQrModalOpen()" (didDismiss)="isQrModalOpen.set(false)" cssClass="pj-dialog-compact">
+    <ng-template>
+      <div class="pj-qr-modal">
+        <div class="pj-qr-head">
+          <div>
+            <span class="pj-kicker">LINK PERSONAL DE RESERVAS</span>
+            <h2>Mi QR de Reservas</h2>
+          </div>
+          <button type="button" class="pj-close-btn" (click)="isQrModalOpen.set(false)">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </div>
+        @if (qrSvgDataUrl(); as qrSrc) {
+          <div class="pj-qr-frame">
+            <img [src]="qrSrc" alt="Código QR de reserva" />
+          </div>
+        }
+        <p class="pj-qr-caption">
+          Tus clientes escanean este código para agregarte como barbero de confianza y abrir tu catálogo al instante.
+        </p>
+        <div class="pj-qr-url">{{ shareUrl() }}</div>
+        <div class="pj-qr-actions">
+          <button type="button" class="pj-qr-sec-btn" (click)="copyShareLink()">
+            <ion-icon name="copy-outline" aria-hidden="true"></ion-icon>
+            <span>Copiar enlace</span>
+          </button>
+          <button type="button" class="pj-primary-btn" (click)="shareQrLink()">
+            <ion-icon name="share-social-outline" aria-hidden="true"></ion-icon>
+            <span>Compartir</span>
+          </button>
+        </div>
       </div>
     </ng-template>
   </ion-modal>

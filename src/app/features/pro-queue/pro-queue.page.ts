@@ -2,19 +2,30 @@ import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { AlertController, IonContent, IonIcon, IonModal, ToastController } from '@ionic/angular/standalone';
-import { formatDop } from '../../core/models/analytics.model';
+import { AlertController, IonContent, IonIcon, IonModal } from '@ionic/angular/standalone';
+import { buildWhatsAppTurnReminderUrl, formatDop } from '../../core/models/analytics.model';
 import {
   AppointmentItem,
+  BankAccountInfo,
   BarberProfile,
   DEFAULT_GEOFENCE_ALERT_METERS,
   LOYALTY_STAMPS_FOR_REWARD,
   PaymentMethod,
   ShopClientItem,
 } from '../../core/models/barber.model';
-import { formatPhoneNumber } from '../../core/models/phone.model';
-import { buildBarberShareUrl, buildQrSvgDataUrl } from '../../core/models/qr.model';
+import {
+  COUNTRY_DIAL_OPTIONS,
+  DEFAULT_COUNTRY_CODE,
+  composeInternationalPhone,
+  formatPhoneNumber,
+  getCountryOption,
+  normalizePhoneForWhatsApp,
+} from '../../core/models/phone.model';
+import { buildBarberShareUrl, buildQrSvgDataUrl, buildWalkInCheckInUrl } from '../../core/models/qr.model';
+import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
+import { NativeShareService } from '../../core/services/native-share.service';
+import { SupabaseService } from '../../core/services/supabase.service';
 import { ScheduleChatPanelComponent } from '../../shared/components/schedule-chat-panel/schedule-chat-panel.component';
 import { PhoneMaskDirective } from '../../shared/directives/phone-mask.directive';
 
@@ -28,8 +39,10 @@ import { PhoneMaskDirective } from '../../shared/directives/phone-mask.directive
 export class ProQueuePage implements OnInit, OnDestroy {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
-  private toastCtrl = inject(ToastController);
+  private appToast = inject(AppToastService);
+  private nativeShare = inject(NativeShareService);
   private alertCtrl = inject(AlertController);
+  private supabase = inject(SupabaseService);
   private tvClockTimer?: ReturnType<typeof setInterval>;
   store = inject(BarbershopStoreService);
 
@@ -38,12 +51,21 @@ export class ProQueuePage implements OnInit, OnDestroy {
   selectedAppointmentId = signal<string | null>(null);
   isBookModalOpen = signal(false);
   isTvBoardOpen = signal(false);
+  isQrModalOpen = signal(false);
   tvClockLabel = signal('');
   isCheckoutOpen = signal(false);
   checkoutAppointment = signal<AppointmentItem | null>(null);
+  checkoutStep = signal<'summary' | 'cash' | 'transfer' | 'card'>('summary');
   checkoutPaymentMethod = signal<PaymentMethod>('cash');
   checkoutTipDop = signal(0);
   checkoutApplyReward = signal(false);
+  checkoutTransferRef = '';
+  checkoutReceiptImage = signal<string | null>(null);
+  isUploadingReceipt = signal(false);
+  checkoutCardLast4 = '';
+  checkoutCardRef = '';
+  checkoutCashReceived = signal<number | null>(null);
+  readonly cashQuickBills = [500, 1000, 2000];
   zoomedRefImage = signal<string | null>(null);
 
   readonly loyaltyThreshold = LOYALTY_STAMPS_FOR_REWARD;
@@ -53,12 +75,22 @@ export class ProQueuePage implements OnInit, OnDestroy {
   creatingNewClient = signal(false);
   selectedShopClientId = signal<string | null>(null);
 
+  readonly countries = COUNTRY_DIAL_OPTIONS;
   newClientName = '';
+  newClientCountryCode = DEFAULT_COUNTRY_CODE;
   newClientPhone = '';
   bookBarberId = '';
   bookServiceId = '';
   bookProductId = '';
   bookNotes = '';
+
+  get newClientDialCode(): string {
+    return getCountryOption(this.newClientCountryCode).dialCode;
+  }
+
+  get newClientPhonePlaceholder(): string {
+    return getCountryOption(this.newClientCountryCode).placeholder;
+  }
 
   plan = computed(() => this.store.currentPlanDefinition());
   isShopOwner = computed(() => this.store.currentRole() === 'shop_owner');
@@ -141,7 +173,7 @@ export class ProQueuePage implements OnInit, OnDestroy {
 
   bookServices = computed(() => {
     const barber = this.store.getBarberById(this.bookBarberId);
-    return barber?.services.filter((s) => s.active) ?? [];
+    return barber?.services.filter((s) => s.active && !s.deletedAt) ?? [];
   });
 
   tvChairs = computed(() => {
@@ -167,11 +199,59 @@ export class ProQueuePage implements OnInit, OnDestroy {
 
   currentBarber = computed<BarberProfile | null>(() => this.store.currentBarberProfile());
 
-  tvQrDataUrl = computed(() => {
-    const barber = this.currentBarber() ?? this.ownerBarbers()[0];
-    if (!barber) return '';
-    return buildQrSvgDataUrl(buildBarberShareUrl(barber.id, true), { quietZone: 3 });
+  todaySummary = computed(() => this.store.ownerTodaySummary());
+
+  shareBarber = computed(() => this.currentBarber() ?? this.ownerBarbers()[0] ?? null);
+
+  shareUrl = computed(() => {
+    const b = this.shareBarber();
+    return b ? buildBarberShareUrl(b.id, true) : '';
   });
+
+  qrSvgDataUrl = computed(() => {
+    const url = this.shareUrl();
+    return url ? buildQrSvgDataUrl(url, { quietZone: 4 }) : '';
+  });
+
+  tvQrDataUrl = computed(() => {
+    const barber = this.shareBarber();
+    if (!barber) return '';
+    return buildQrSvgDataUrl(buildWalkInCheckInUrl(barber.id), { quietZone: 3 });
+  });
+
+  whatsappReminderUrl(appt: AppointmentItem): string {
+    return buildWhatsAppTurnReminderUrl(
+      appt.clientPhone,
+      appt.clientName,
+      appt.shopName,
+      this.totalQueueWaitMinutes()
+    );
+  }
+
+  async copyShareLink(): Promise<void> {
+    const url = this.shareUrl();
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      await this.toast('Enlace copiado');
+    } catch {
+      await this.toast(url);
+    }
+  }
+
+  async shareQrLink(): Promise<void> {
+    const url = this.shareUrl();
+    if (!url) return;
+    const title = this.shareBarber()?.name || 'Ponte Jevi';
+    const result = await this.nativeShare.share({
+      title: `Reserva con ${title}`,
+      text: `Agenda tu turno en Ponte Jevi con ${title}`,
+      url,
+    });
+    if (result === 'copied') {
+      await this.toast('Enlace copiado');
+    }
+  }
 
   checkoutClient = computed<ShopClientItem | null>(() => {
     const appt = this.checkoutAppointment();
@@ -179,7 +259,9 @@ export class ProQueuePage implements OnInit, OnDestroy {
   });
 
   checkoutEligibleForReward = computed(() => {
+    const appt = this.checkoutAppointment();
     const client = this.checkoutClient();
+    if (!appt || !this.store.isLoyaltyEnabledForShop(appt.shopId)) return false;
     return Boolean(client && (client.loyaltyStamps ?? 0) >= LOYALTY_STAMPS_FOR_REWARD);
   });
 
@@ -190,6 +272,20 @@ export class ProQueuePage implements OnInit, OnDestroy {
     const prods = Math.max(0, appt.productsTotalDop || 0);
     const tip = Math.max(0, Math.round(this.checkoutTipDop() || 0));
     return cut + prods + tip;
+  });
+
+  checkoutShopBankAccounts = computed<BankAccountInfo[]>(() => {
+    const appt = this.checkoutAppointment();
+    const shop = appt?.shopId
+      ? this.store.getShopById(appt.shopId)
+      : (this.store.currentOwnerShops()[0] ?? null);
+    return shop?.bankAccounts ?? [];
+  });
+
+  checkoutCashChangeDop = computed<number | null>(() => {
+    const rec = this.checkoutCashReceived();
+    if (rec === null || rec === undefined || !Number.isFinite(Number(rec))) return null;
+    return Math.round(Number(rec)) - this.checkoutTotalDop();
   });
 
   toggleMyAvailability(): void {
@@ -258,6 +354,7 @@ export class ProQueuePage implements OnInit, OnDestroy {
       this.bookNotes = chosen.preferredCut;
     }
     this.newClientName = '';
+    this.newClientCountryCode = DEFAULT_COUNTRY_CODE;
     this.newClientPhone = '';
     this.isBookModalOpen.set(true);
   }
@@ -283,7 +380,9 @@ export class ProQueuePage implements OnInit, OnDestroy {
 
     if (this.creatingNewClient()) {
       clientName = this.newClientName.trim() || 'Cliente';
-      clientPhone = this.newClientPhone.trim();
+      clientPhone = this.newClientPhone.trim()
+        ? composeInternationalPhone(this.newClientDialCode, this.newClientPhone)
+        : '';
       const cliRes = this.store.addOrUpdateShopClient({
         name: clientName,
         phone: clientPhone,
@@ -323,7 +422,7 @@ export class ProQueuePage implements OnInit, OnDestroy {
     if (!productId) return;
     const res = this.store.attachProductToAppointment(appt.id, productId, 1);
     (event.target as HTMLSelectElement).value = '';
-    await this.toast(res.ok ? 'Producto agregado al ticket' : (res.error ?? 'Error'));
+    await this.toast(res.ok ? 'Producto agregado a la cuenta' : (res.error ?? 'Error'));
   }
 
   async callClient(appt: AppointmentItem): Promise<void> {
@@ -338,11 +437,81 @@ export class ProQueuePage implements OnInit, OnDestroy {
 
   finishService(appt: AppointmentItem): void {
     this.checkoutAppointment.set(appt);
+    this.checkoutStep.set('summary');
     this.checkoutPaymentMethod.set('cash');
     this.checkoutTipDop.set(0);
+    this.checkoutTransferRef = '';
+    this.checkoutReceiptImage.set(null);
+    this.checkoutCardLast4 = '';
+    this.checkoutCardRef = '';
+    this.checkoutCashReceived.set(null);
     const client = this.store.getShopClientForAppointment(appt);
-    this.checkoutApplyReward.set(Boolean(client && (client.loyaltyStamps ?? 0) >= LOYALTY_STAMPS_FOR_REWARD));
+    const enabled = this.store.isLoyaltyEnabledForShop(appt.shopId);
+    this.checkoutApplyReward.set(
+      Boolean(enabled && client && (client.loyaltyStamps ?? 0) >= LOYALTY_STAMPS_FOR_REWARD)
+    );
     this.isCheckoutOpen.set(true);
+  }
+
+  openPaymentMethodScreen(method: PaymentMethod): void {
+    this.checkoutPaymentMethod.set(method);
+    this.checkoutStep.set(method);
+    if (method === 'cash' && this.checkoutCashReceived() === null) {
+      this.checkoutCashReceived.set(this.checkoutTotalDop());
+    }
+  }
+
+  backToCheckoutSummary(): void {
+    this.checkoutStep.set('summary');
+  }
+
+  selectCashBill(amount: number): void {
+    this.checkoutCashReceived.set(amount);
+  }
+
+  async copyBankDetails(acc: BankAccountInfo): Promise<void> {
+    const total = this.checkoutTotalDop();
+    const text =
+      `${acc.bankName} (${acc.accountType})\n` +
+      `Cuenta: ${acc.accountNumber}\n` +
+      `Titular: ${acc.holderName}\n` +
+      `Monto: ${this.money(total)}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      await this.toast('Datos bancarios copiados');
+    } catch {
+      await this.toast(acc.accountNumber);
+    }
+  }
+
+  whatsappBankDetailsUrl(acc: BankAccountInfo): string {
+    const appt = this.checkoutAppointment();
+    const total = this.money(this.checkoutTotalDop());
+    const msg =
+      `Hola ${appt?.clientName ?? ''}, aquí los datos para transferir ${total}:\n` +
+      `Banco: ${acc.bankName} (${acc.accountType})\n` +
+      `Cuenta: ${acc.accountNumber}\n` +
+      `Titular: ${acc.holderName}`;
+    const phone = normalizePhoneForWhatsApp(appt?.clientPhone);
+    const encoded = encodeURIComponent(msg);
+    return phone ? `https://wa.me/${phone}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+  }
+
+  async onReceiptPhotoSelected(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    this.isUploadingReceipt.set(true);
+    try {
+      const ownerId = this.store.currentUser()?.id || 'shop';
+      const url = await this.supabase.uploadReferenceImage(ownerId, file);
+      this.checkoutReceiptImage.set(url);
+    } catch {
+      await this.toast('No se pudo cargar el comprobante.');
+    } finally {
+      this.isUploadingReceipt.set(false);
+      input.value = '';
+    }
   }
 
   onCustomTipChange(value: string | number): void {
@@ -354,16 +523,39 @@ export class ProQueuePage implements OnInit, OnDestroy {
     const appt = this.checkoutAppointment();
     if (!appt) return;
     const total = this.checkoutTotalDop();
+    const method = this.checkoutPaymentMethod();
     const rewardApplied = this.checkoutEligibleForReward() && this.checkoutApplyReward();
+
+    if (method === 'cash') {
+      const rec = this.checkoutCashReceived();
+      if (rec !== null && Number(rec) < total) {
+        await this.toast(`Faltan ${this.money(total - Number(rec))} para completar el cobro.`);
+        return;
+      }
+    }
+
+    const changeDop = this.checkoutCashChangeDop();
     this.store.completeService(appt.id, {
       applyLoyaltyReward: rewardApplied,
-      paymentMethod: this.checkoutPaymentMethod(),
+      paymentMethod: method,
+      paymentReference:
+        method === 'transfer'
+          ? this.checkoutTransferRef
+          : method === 'card'
+            ? this.checkoutCardRef
+            : undefined,
+      paymentCardLast4: method === 'card' ? this.checkoutCardLast4 : undefined,
+      cashReceivedDop: method === 'cash' && this.checkoutCashReceived() !== null ? Number(this.checkoutCashReceived()) : undefined,
+      cashChangeDop: method === 'cash' && changeDop !== null ? Math.max(0, changeDop) : undefined,
+      paymentReceiptImage: method === 'transfer' ? (this.checkoutReceiptImage() ?? undefined) : undefined,
       tipDop: this.checkoutTipDop(),
     });
+    const methodName = method === 'transfer' ? 'Transferencia' : method === 'card' ? 'Tarjeta' : 'Efectivo';
     this.isCheckoutOpen.set(false);
     this.checkoutAppointment.set(null);
+    this.checkoutStep.set('summary');
     await this.toast(
-      `Cobrado ${this.money(total)} · ${appt.clientName}${rewardApplied ? ' (Corte gratis 9/9)' : ''}`
+      `Cobrado ${this.money(total)} (${methodName}) · ${appt.clientName}${rewardApplied ? ' (Corte gratis 9/9)' : ''}`
     );
   }
 
@@ -408,7 +600,6 @@ export class ProQueuePage implements OnInit, OnDestroy {
   }
 
   private async toast(message: string): Promise<void> {
-    const t = await this.toastCtrl.create({ message, duration: 2200, position: 'top', color: 'dark' });
-    await t.present();
+    await this.appToast.show(message);
   }
 }
