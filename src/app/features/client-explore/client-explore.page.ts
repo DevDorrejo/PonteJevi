@@ -2,10 +2,11 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { IonContent, IonIcon, ToastController } from '@ionic/angular/standalone';
+import { IonContent, IonIcon } from '@ionic/angular/standalone';
 import { BarberProfile, ShopItem } from '../../core/models/barber.model';
 import { GeoPoint, formatDistance, haversineDistanceMeters } from '../../core/models/location.model';
 import { findActiveScheduleOverride, isOpenNow } from '../../core/models/working-hours.model';
+import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 import { GeolocationService } from '../../core/services/geolocation.service';
 import { LocationPromptService } from '../../core/services/location-prompt.service';
@@ -40,7 +41,7 @@ interface BarberWithMeta {
 })
 export class ClientExplorePage {
   private router = inject(Router);
-  private toastCtrl = inject(ToastController);
+  private appToast = inject(AppToastService);
   private geo = inject(GeolocationService);
   private locationPrompt = inject(LocationPromptService);
   store = inject(BarbershopStoreService);
@@ -162,12 +163,14 @@ export class ClientExplorePage {
       });
   });
 
-  waitLabel(waitMinutes: number, queueCount: number): string {
+  waitLabel(waitMinutes: number, queueCount: number, isOpen = true): string {
+    if (!isOpen) return 'Fuera de horario · Agenda próximo día';
     if (waitMinutes <= 0 || queueCount === 0) return 'Disponible ahora';
     return `~${waitMinutes} min · ${queueCount} en fila`;
   }
 
-  barberMiniWait(barberId: string): string {
+  barberMiniWait(barberId: string, isOpen = true): string {
+    if (!isOpen) return 'Agenda';
     const info = this.store.estimateBarberWaitInfo(barberId);
     return info.queueCount === 0 ? 'Libre' : `~${info.waitMinutes}m`;
   }
@@ -175,13 +178,7 @@ export class ClientExplorePage {
   async bookFastest(shopId?: string): Promise<void> {
     const pick = this.store.findFastestAvailableBarber(shopId);
     if (!pick) {
-      const t = await this.toastCtrl.create({
-        message: 'No hay barberos disponibles en este momento.',
-        duration: 2000,
-        position: 'top',
-        color: 'dark',
-      });
-      await t.present();
+      await this.appToast.show('No hay barberos disponibles en este momento.');
       return;
     }
     this.bookBarber(pick.barber.id);
@@ -198,20 +195,16 @@ export class ClientExplorePage {
   async toggleFavorite(barber: BarberProfile): Promise<void> {
     const nextId = this.trustedBarberId() === barber.id ? null : barber.id;
     this.store.setTrustedBarber(nextId);
-    const t = await this.toastCtrl.create({
-      message: nextId
+    await this.appToast.show(
+      nextId
         ? `${barber.name} guardado como tu favorito`
-        : `${barber.name} quitado de favoritos`,
-      duration: 2000,
-      position: 'top',
-      color: 'dark',
-    });
-    await t.present();
+        : `${barber.name} quitado de favoritos`
+    );
   }
 
   bookBarber(barberId: string): void {
     void this.router.navigate(['/client/home'], {
-      queryParams: { bookBarberId: barberId },
+      queryParams: { bookBarberId: barberId, from: 'explore' },
     });
   }
 }

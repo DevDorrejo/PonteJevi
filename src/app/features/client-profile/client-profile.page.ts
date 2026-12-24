@@ -2,10 +2,11 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { IonContent, IonIcon, ToastController } from '@ionic/angular/standalone';
+import { IonContent, IonIcon } from '@ionic/angular/standalone';
 import { AppointmentItem, BarberProfile, HomeLocation } from '../../core/models/barber.model';
 import { GeoPoint, formatDistance } from '../../core/models/location.model';
 import { formatPhoneNumber } from '../../core/models/phone.model';
+import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 import { GeolocationService } from '../../core/services/geolocation.service';
 import { EmailChangeCardComponent } from '../../shared/components/email-change-card/email-change-card.component';
@@ -34,7 +35,7 @@ const DEFAULT_HOME_REF: GeoPoint = { latitude: 18.4721, longitude: -69.9396 };
 })
 export class ClientProfilePage implements OnInit {
   private router = inject(Router);
-  private toastCtrl = inject(ToastController);
+  private appToast = inject(AppToastService);
   private geo = inject(GeolocationService);
   store = inject(BarbershopStoreService);
 
@@ -128,13 +129,7 @@ export class ClientProfilePage implements OnInit {
       openTrustedCatalogFirst: this.openTrustedCatalogFirst,
       homeLocation: this.homeLocation(),
     });
-    const t = await this.toastCtrl.create({
-      message: 'Perfil actualizado',
-      duration: 2000,
-      position: 'top',
-      color: 'dark',
-    });
-    await t.present();
+    await this.appToast.show('Perfil actualizado');
   }
 
   repeatCutFromHistory(item: AppointmentItem): void {

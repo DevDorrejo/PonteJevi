@@ -10,7 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { IonContent, IonIcon, ToastController } from '@ionic/angular/standalone';
+import { IonContent, IonIcon } from '@ionic/angular/standalone';
 import * as L from 'leaflet';
 import { GeoPoint, formatDistance } from '../../core/models/location.model';
 import {
@@ -19,6 +19,7 @@ import {
   OSM_TILE_URL,
 } from '../../core/models/osm.model';
 import { ArrivalSyncEvaluation, TravelMode } from '../../core/models/routing.model';
+import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 import { ChatService } from '../../core/services/chat.service';
 import { GeolocationService } from '../../core/services/geolocation.service';
@@ -39,7 +40,7 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
   @ViewChild('mapContainer') mapContainer?: ElementRef<HTMLDivElement>;
 
   private router = inject(Router);
-  private toastCtrl = inject(ToastController);
+  private appToast = inject(AppToastService);
   private chat = inject(ChatService);
   private locationPrompt = inject(LocationPromptService);
   store = inject(BarbershopStoreService);
@@ -48,6 +49,7 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
 
   private map?: L.Map;
   private routeLine?: L.Polyline;
+  private altRouteLines: L.Polyline[] = [];
   private originMarker?: L.CircleMarker;
   private shopMarker?: L.CircleMarker;
   private shopHalo?: L.CircleMarker;
@@ -144,6 +146,21 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
   async selectMode(mode: TravelMode): Promise<void> {
     this.routeSync.setTravelMode(mode);
     await this.refreshRoute();
+  }
+
+  selectAlternativeRoute(index: number): void {
+    this.routeSync.selectRouteAlternative(index);
+    const estimate = this.routeSync.routeEstimate();
+    if (!estimate) return;
+    const appt = this.activeAppointment();
+    if (appt && this.routeSync.shareEtaLive()) {
+      this.store.updateClientLiveEta(appt.id, estimate.durationMinutes, estimate.distanceMeters, true);
+    }
+    this.drawOverlay(this.originPoint(), this.destinationPoint(), estimate.polyline);
+  }
+
+  kmText(meters: number): string {
+    return meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`;
   }
 
   async locateUser(silentIfDenied = false): Promise<void> {
@@ -243,13 +260,7 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
       senderRole: 'client',
       body: text,
     });
-    const t = await this.toastCtrl.create({
-      message: 'Aviso enviado al chat del turno',
-      duration: 2000,
-      position: 'top',
-      color: 'dark',
-    });
-    await t.present();
+    await this.appToast.show('Aviso enviado al chat del turno');
     await this.router.navigateByUrl('/client/home');
   }
 
@@ -303,15 +314,31 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
       return;
     }
     this.routeLine?.remove();
+    for (const alt of this.altRouteLines) alt.remove();
+    this.altRouteLines = [];
     this.originMarker?.remove();
     this.shopMarker?.remove();
     this.shopHalo?.remove();
 
+    const selectedIdx = this.routeSync.selectedRouteIndex();
+    const alts = this.routeSync.routeAlternatives();
+    alts.forEach((alt, idx) => {
+      if (idx === selectedIdx) return;
+      const altCoords: L.LatLngExpression[] = alt.polyline.map((pt) => [pt.latitude, pt.longitude]);
+      const line = L.polyline(altCoords, {
+        color: '#8f96a3',
+        weight: 4,
+        opacity: 0.55,
+        dashArray: '6 8',
+      }).addTo(this.map!);
+      this.altRouteLines.push(line);
+    });
+
     const latLngs: L.LatLngExpression[] = polyline.map((pt) => [pt.latitude, pt.longitude]);
     this.routeLine = L.polyline(latLngs, {
-      color: '#3b82f6',
+      color: this.routeSync.travelMode() === 'walking' ? '#8ed2ae' : '#3b82f6',
       weight: 5,
-      opacity: 0.92,
+      opacity: 0.94,
     }).addTo(this.map);
 
     this.originMarker = L.circleMarker([origin.latitude, origin.longitude], {

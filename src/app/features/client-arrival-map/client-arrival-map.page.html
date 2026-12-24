@@ -9,7 +9,7 @@
         <span class="pj-leg-item"><i class="pj-leg-dot shop"></i>Barbería</span>
         <span class="pj-leg-sep" aria-hidden="true"></span>
         <span class="pj-leg-src">
-          {{ routeSync.routeEstimate()?.source === 'osrm' ? 'OSM · OSRM' : 'Offline' }}
+          {{ routeSync.routeEstimate()?.source === 'osrm' ? 'En vivo' : 'Estimado' }}
         </span>
       </div>
 
@@ -95,6 +95,26 @@
         </button>
       </div>
 
+      @if (routeSync.travelMode() === 'driving' && routeSync.routeAlternatives().length > 1) {
+        <div class="pj-alt-routes" role="group" aria-label="Opciones de ruta">
+          @for (alt of routeSync.routeAlternatives(); track alt.routeLabel || $index; let idx = $index) {
+            <button
+              type="button"
+              class="pj-alt-route-chip"
+              [class.active]="routeSync.selectedRouteIndex() === idx"
+              (click)="selectAlternativeRoute(idx)"
+            >
+              <strong>{{ alt.routeLabel || ('Ruta ' + (idx + 1)) }}</strong>
+              <span>{{ alt.durationMinutes }} min · {{ kmText(alt.distanceMeters) }}</span>
+            </button>
+          }
+        </div>
+      }
+
+      @if (routeSync.travelMode() === 'driving') {
+        <p class="pj-traffic-hint">Para tráfico en vivo usa el botón Navegar (Google Maps / Waze).</p>
+      }
+
       <!-- Arrival Sync Hero Card -->
       @if (arrivalEval(); as ev) {
         <section
@@ -107,7 +127,7 @@
           <div class="pj-sync-top">
             <span class="pj-sync-badge">{{ stateChipLabel(ev.state) }}</span>
             <span class="pj-eta-state">
-              {{ routeSync.shareEtaLive() ? 'Avisando llegada' : 'En privado' }}
+              {{ routeSync.isFetchingRoute() ? 'Calculando...' : (routeSync.shareEtaLive() ? 'Avisando llegada' : 'En privado') }}
             </span>
           </div>
 
@@ -116,7 +136,9 @@
 
           <div class="pj-metrics-row">
             <div class="pj-metric-tile">
-              <strong [class.warn]="ev.state === 'late'">{{ ev.routeMinutes }} min</strong>
+              <strong [class.warn]="ev.state === 'late'">
+                {{ routeSync.isFetchingRoute() ? '...' : (ev.routeMinutes + ' min') }}
+              </strong>
               <span>Ruta</span>
             </div>
             <div class="pj-metric-tile">
@@ -131,7 +153,7 @@
         </section>
       } @else {
         <section class="pj-empty-turn">
-          <p>Agenda un corte en <strong>Mi Turno</strong> para sincronizar tu salida en tiempo real.</p>
+          <p>Agenda un corte en <strong>Mi Turno</strong> para ver tu camino y tiempo de llegada.</p>
         </section>
       }
 
