@@ -7,12 +7,17 @@ import {
   IonContent,
   IonIcon,
   IonModal,
-  ToastController,
 } from '@ionic/angular/standalone';
 import { BarberProfile, ServiceItem, getPresetImageUrl } from '../../core/models/barber.model';
 import { GeoPoint } from '../../core/models/location.model';
 import { estimateFallbackRoute, estimateTurnReadyMinutes } from '../../core/models/routing.model';
-import { SmartDaySlot, SmartTimeSlot, buildSmartBookingDays } from '../../core/models/working-hours.model';
+import {
+  SmartDaySlot,
+  SmartTimeSlot,
+  buildSmartBookingDays,
+  formatClosedDayMessage,
+} from '../../core/models/working-hours.model';
+import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 import { GeolocationService } from '../../core/services/geolocation.service';
 import { RouteSyncService } from '../../core/services/route-sync.service';
@@ -39,7 +44,7 @@ const DEFAULT_CLIENT_ORIGIN: GeoPoint = { latitude: 18.4628, longitude: -69.9182
 export class ClientHomePage implements OnInit {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
-  private toastCtrl = inject(ToastController);
+  private appToast = inject(AppToastService);
   private alertCtrl = inject(AlertController);
   private geo = inject(GeolocationService);
   private routeSync = inject(RouteSyncService);
@@ -47,6 +52,9 @@ export class ClientHomePage implements OnInit {
   store = inject(BarbershopStoreService);
 
   isBookModalOpen = signal(false);
+  isWalkInCheckIn = signal(false);
+  openedFromExplore = signal(false);
+  isRefLightboxOpen = signal(false);
 
   selectedBarberId = signal<string | null>(null);
   selectedServiceId = signal<string | null>(null);
@@ -118,7 +126,22 @@ export class ClientHomePage implements OnInit {
     if (!barber) {
       return [];
     }
-    return barber.services.filter((srv) => srv.active);
+    const own = barber.services.filter((srv) => srv.active && !srv.deletedAt);
+    if (own.length > 0) return own;
+    // Fallback to same-shop active services so newly added barbers are immediately bookable (QA-01)
+    if (barber.shopId) {
+      const siblingServices = this.store
+        .barbers()
+        .filter((b) => b.shopId === barber.shopId)
+        .flatMap((b) => b.services.filter((srv) => srv.active && !srv.deletedAt));
+      if (siblingServices.length > 0) return siblingServices;
+    }
+    return [];
+  });
+
+  selectedServiceObj = computed<ServiceItem | null>(() => {
+    const id = this.selectedServiceId();
+    return this.activeServicesForSelected().find((s) => s.id === id) ?? null;
   });
 
   smartDays = computed<SmartDaySlot[]>(() => {
@@ -144,19 +167,39 @@ export class ClientHomePage implements OnInit {
     this.route.queryParamMap.subscribe((params) => {
       const bookBarberId = params.get('bookBarberId');
       const setTrusted = params.get('trusted') === '1';
+      const checkIn = params.get('checkin') === '1';
+      const fromExplore = params.get('from') === 'explore';
       if (bookBarberId) {
         if (setTrusted) {
           this.store.setTrustedBarber(bookBarberId);
         }
+        this.isWalkInCheckIn.set(checkIn);
+        this.openedFromExplore.set(fromExplore);
         this.openBookingModal(bookBarberId);
         void this.router.navigate([], {
           relativeTo: this.route,
-          queryParams: { bookBarberId: null, trusted: null },
+          queryParams: { bookBarberId: null, trusted: null, checkin: null, from: null },
           queryParamsHandling: 'merge',
           replaceUrl: true,
         });
       }
     });
+
+    const active = this.activeAppointment();
+    if (active && !this.routeSync.routeEstimate()) {
+      const shop = this.store.getShopForBarber(active.barberId);
+      const dest: GeoPoint = shop
+        ? { latitude: shop.latitude, longitude: shop.longitude }
+        : { latitude: 18.4721, longitude: -69.9396 };
+      const sim = this.geo.simulatedGeofencePoint();
+      const pos = this.geo.currentPosition();
+      const origin: GeoPoint = sim
+        ? sim
+        : pos
+          ? { latitude: pos.latitude, longitude: pos.longitude }
+          : DEFAULT_CLIENT_ORIGIN;
+      void this.routeSync.fetchRoute(origin, dest, this.routeSync.travelMode());
+    }
 
     const autoOpen = this.store.consumeAutoOpenTrustedCatalog();
     if (autoOpen && !this.activeAppointment() && this.trustedBarber()) {
@@ -185,8 +228,17 @@ export class ClientHomePage implements OnInit {
 
   selectBarberForBooking(barber: BarberProfile): void {
     this.selectedBarberId.set(barber.id);
-    const firstService = barber.services.find((s) => s.active);
-    this.selectedServiceId.set(firstService?.id ?? null);
+    const ownActive = barber.services.filter((s) => s.active && !s.deletedAt);
+    const fallbackActive =
+      ownActive.length > 0
+        ? ownActive
+        : barber.shopId
+          ? this.store
+              .barbers()
+              .filter((b) => b.shopId === barber.shopId)
+              .flatMap((b) => b.services.filter((s) => s.active && !s.deletedAt))
+          : [];
+    this.selectedServiceId.set(fallbackActive[0]?.id ?? null);
 
     const shop = this.store.getShopForBarber(barber.id);
     const days = buildSmartBookingDays({
@@ -210,8 +262,22 @@ export class ClientHomePage implements OnInit {
   }
 
   goToExplore(): void {
+    this.openedFromExplore.set(false);
     this.isBookModalOpen.set(false);
     void this.router.navigateByUrl('/client/explore');
+  }
+
+  closeBookingBack(): void {
+    const returnToExplore = this.openedFromExplore();
+    this.openedFromExplore.set(false);
+    this.isBookModalOpen.set(false);
+    if (returnToExplore) {
+      void this.router.navigateByUrl('/client/explore');
+    }
+  }
+
+  closedDayText(reason?: string): string {
+    return formatClosedDayMessage(reason);
   }
 
   selectDay(dayId: string): void {
@@ -251,26 +317,63 @@ export class ClientHomePage implements OnInit {
 
   async confirmBooking(): Promise<void> {
     const barber = this.selectedBarber();
-    const serviceId = this.selectedServiceId();
+    const service = this.selectedServiceObj();
     const day = this.selectedDaySlots();
     const timeLabel = this.selectedTimeSlot();
-    if (!barber || !serviceId || !day || !timeLabel) {
+    if (!barber || !service || !day || !timeLabel || day.isClosed) {
       return;
     }
-    const appt = this.store.createAppointment({
-      barberId: barber.id,
-      serviceId,
-      dateLabel: day.label,
-      timeLabel,
-      scheduledAt: this.selectedSlotIso(),
-      notes: this.bookingNotes,
-      referenceImage: this.referenceImage() ?? undefined,
-    });
-    if (appt) {
-      this.referenceImage.set(null);
-      this.isBookModalOpen.set(false);
-      await this.toast(`Turno confirmado con ${barber.name} · ${day.label} ${timeLabel}`);
+
+    // Ensure fallback shop service is usable if barber didn't have a personal copy yet
+    let targetServiceId = service.id;
+    if (!barber.services.some((s) => s.id === service.id)) {
+      const cloned = this.store.addBarberService(barber.id, {
+        name: service.name,
+        category: service.category,
+        durationMinutes: service.durationMinutes,
+        priceDop: service.priceDop,
+        presetKey: service.presetKey,
+        imageUrl: service.imageUrl,
+        active: true,
+      });
+      if (cloned.ok && cloned.service) {
+        targetServiceId = cloned.service.id;
+      }
     }
+
+    const alert = await this.alertCtrl.create({
+      header: '¿Confirmar esta cita?',
+      message:
+        `${barber.name} (${barber.shopName})\n` +
+        `${service.name} · RD$ ${service.priceDop}\n` +
+        `${day.label} a las ${timeLabel}`,
+      buttons: [
+        { text: 'Cambiar hora', role: 'cancel' },
+        {
+          text: 'Sí, confirmar',
+          handler: () => {
+            const appt = this.store.createAppointment({
+              barberId: barber.id,
+              serviceId: targetServiceId,
+              dateLabel: day.label,
+              timeLabel,
+              scheduledAt: this.selectedSlotIso(),
+              notes: this.bookingNotes,
+              referenceImage: this.referenceImage() ?? undefined,
+            });
+            if (appt) {
+              this.referenceImage.set(null);
+              this.openedFromExplore.set(false);
+              this.isBookModalOpen.set(false);
+              void this.toast(`Turno confirmado con ${barber.name} · ${day.label} ${timeLabel}`);
+            } else {
+              void this.toast('No se pudo agendar el turno. Intenta nuevamente.');
+            }
+          },
+        },
+      ],
+    });
+    await alert.present();
   }
 
   async cancelActiveTurn(): Promise<void> {
@@ -395,13 +498,34 @@ export class ClientHomePage implements OnInit {
     return `#${idx >= 0 ? idx + 1 : 1} EN TURNO`;
   }
 
-  private async toast(message: string): Promise<void> {
-    const t = await this.toastCtrl.create({
-      message,
-      duration: 2400,
-      position: 'top',
-      color: 'dark',
+  async joinWalkInNow(): Promise<void> {
+    const barber = this.selectedBarber();
+    const serviceId = this.selectedServiceId();
+    if (!barber || !serviceId) return;
+    const days = this.smartDays();
+    const openDay = days.find((d) => !d.isClosed && d.timeSlots.some((s) => !s.booked && !s.isPast));
+    const slot = openDay?.timeSlots.find((s) => !s.booked && !s.isPast);
+    if (!openDay || !slot) {
+      await this.toast('Elige otro día disponible.');
+      return;
+    }
+    const appt = this.store.createAppointment({
+      barberId: barber.id,
+      serviceId,
+      dateLabel: openDay.label,
+      timeLabel: slot.timeLabel,
+      scheduledAt: slot.isoAt,
+      notes: this.bookingNotes || 'Registrado en la barbería',
+      referenceImage: this.referenceImage() ?? undefined,
     });
-    await t.present();
+    if (appt) {
+      this.isWalkInCheckIn.set(false);
+      this.isBookModalOpen.set(false);
+      await this.toast(`¡En fila! ${barber.name} · ${openDay.label} ${slot.timeLabel}`);
+    }
+  }
+
+  private async toast(message: string): Promise<void> {
+    await this.appToast.show(message, { duration: 2400 });
   }
 }
