@@ -1,0 +1,145 @@
+<ion-content class="pj-cli-content">
+  <div class="pj-cli-wrap">
+    <header class="pj-page-head">
+      <div>
+        <span class="pj-kicker">
+          BASE DE CLIENTES
+          @if (plan().maxClients !== null) {
+            · {{ store.ownerClients().length }}/{{ plan().maxClients }}
+          }
+        </span>
+        <h1>Clientes</h1>
+      </div>
+      <button type="button" class="pj-gold-btn" (click)="openNew()">
+        <ion-icon name="person-add-outline"></ion-icon>
+        <span>Nuevo</span>
+      </button>
+    </header>
+
+    <div class="pj-search-bar">
+      <ion-icon name="search-outline"></ion-icon>
+      <input
+        type="text"
+        [ngModel]="search()"
+        (ngModelChange)="search.set($event)"
+        placeholder="Buscar por nombre, teléfono o corte..."
+      />
+    </div>
+
+    <div class="pj-cli-layout">
+      <div class="pj-cli-list">
+        @for (c of clients(); track c.id) {
+          <article
+            class="pj-cli-card"
+            [class.selected]="selectedClient()?.id === c.id"
+            (click)="selectedClientId.set(c.id)"
+          >
+            <div class="pj-cli-top">
+              <strong>{{ c.name }}</strong>
+              <span class="pj-stamp-pill" [class.reward]="c.loyaltyStamps >= maxStamps">
+                {{ c.loyaltyStamps >= maxStamps ? '¡Corte gratis!' : (c.loyaltyStamps + '/' + maxStamps + ' sellos') }}
+              </span>
+            </div>
+            <p>{{ phoneText(c.phone) }} · {{ c.preferredCut || 'Sin corte favorito' }}</p>
+            <div class="pj-cli-foot">
+              <span>{{ c.visitCount }} visitas · {{ money(c.totalSpentDop) }}</span>
+              <span [class.pj-inactive]="inactiveIds().has(c.id)">{{ formatLastVisit(c.lastVisitAt) }}</span>
+            </div>
+          </article>
+        }
+      </div>
+
+      @if (selectedClient(); as sel) {
+        <section class="pj-cli-detail">
+          <div class="pj-det-head">
+            <div>
+              <h2>{{ sel.name }}</h2>
+              <p>{{ phoneText(sel.phone) }}</p>
+            </div>
+            <div class="pj-det-icons">
+              <button type="button" class="pj-mini-icon" (click)="openEdit(sel)" aria-label="Editar cliente">
+                <ion-icon name="create-outline"></ion-icon>
+              </button>
+              <button type="button" class="pj-mini-icon danger" (click)="deleteClient(sel)" aria-label="Eliminar cliente">
+                <ion-icon name="trash-outline"></ion-icon>
+              </button>
+            </div>
+          </div>
+
+          <div class="pj-det-stats">
+            <div><strong>{{ sel.visitCount }}</strong><span>Visitas</span></div>
+            <div><strong>{{ money(sel.totalSpentDop) }}</strong><span>Gastado</span></div>
+            <div><strong>{{ sel.loyaltyStamps }}/{{ maxStamps }}</strong><span>Sellos</span></div>
+          </div>
+
+          <p class="pj-loyalty-hint">
+            Fidelidad: 1 sello por corte completado · al llegar a {{ maxStamps }} sellos gana 1 corte gratis.
+          </p>
+
+          <div class="pj-det-info">
+            <span class="pj-kicker">CORTE PREFERIDO &amp; NOTAS</span>
+            <p>{{ sel.preferredCut || 'Aún sin especificar' }}</p>
+            @if (sel.notes) {
+              <small>{{ sel.notes }}</small>
+            }
+          </div>
+
+          <div class="pj-det-actions">
+            <button type="button" class="pj-gold-btn" (click)="goToQueue(sel)">
+              <ion-icon name="calendar-outline"></ion-icon>
+              <span>Agendar turno</span>
+            </button>
+            @if (plan().hasRebookingReminders && sel.phone) {
+              <a
+                class="pj-wa-btn"
+                [href]="whatsappLink(sel)"
+                target="_blank"
+                rel="noopener"
+              >
+                <ion-icon name="logo-whatsapp"></ion-icon>
+                <span>WhatsApp</span>
+              </a>
+            }
+          </div>
+        </section>
+      }
+    </div>
+  </div>
+
+  <ion-modal [isOpen]="isModalOpen()" (didDismiss)="isModalOpen.set(false)" [initialBreakpoint]="0.82" [breakpoints]="[0, 0.82]">
+    <ng-template>
+      <div class="pj-modal-sheet">
+        <div class="pj-modal-head">
+          <h2>{{ editingId() ? 'Editar cliente' : 'Nuevo cliente' }}</h2>
+          <button type="button" class="pj-close-btn" (click)="isModalOpen.set(false)">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </div>
+
+        <label class="pj-field"><span>Nombre completo</span><input type="text" [(ngModel)]="formName" placeholder="Ej. Luis Martínez" /></label>
+        <label class="pj-field"><span>Teléfono</span><input type="tel" appPhoneMask [(ngModel)]="formPhone" placeholder="(809) 555-0000" maxlength="14" /></label>
+        <label class="pj-field">
+          <span>Corte favorito</span>
+          <select [(ngModel)]="formPreferredCut">
+            <option value="">Sin corte favorito</option>
+            @for (cut of accountCuts(); track cut) {
+              <option [value]="cut">{{ cut }}</option>
+            }
+            @if (formPreferredCut && !accountCuts().includes(formPreferredCut)) {
+              <option [value]="formPreferredCut">{{ formPreferredCut }} (guardado)</option>
+            }
+          </select>
+        </label>
+        <label class="pj-field">
+          <span>Notas</span>
+          <textarea
+            [(ngModel)]="formNotes"
+            rows="4"
+            placeholder="Preferencias de navaja, detalles de estilo o notas del cliente..."
+          ></textarea>
+        </label>
+        <button type="button" class="pj-primary-btn" (click)="save()">Guardar cliente</button>
+      </div>
+    </ng-template>
+  </ion-modal>
+</ion-content>

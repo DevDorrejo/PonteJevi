@@ -1,0 +1,309 @@
+<ion-content class="pj-hist-content">
+  <div class="pj-hist-wrap">
+    <header class="pj-page-head">
+      <div>
+        <span class="pj-kicker">
+          FINANZAS Y ANALÍTICA
+          @if (plan().historyDaysLimit !== null) {
+            · ÚLTIMOS {{ plan().historyDaysLimit }} DÍAS (GRATIS)
+          }
+        </span>
+        <h1>Historial</h1>
+      </div>
+    </header>
+
+    <!-- Unified Toolbar: Period Pills + Actions -->
+    <div class="pj-hist-toolbar">
+      <div class="pj-period-row" role="group" aria-label="Período de análisis">
+        <button type="button" [class.active]="period() === 'today'" (click)="period.set('today')">Hoy</button>
+        <button type="button" [class.active]="period() === '7d'" (click)="period.set('7d')">7 días</button>
+        <button type="button" [class.active]="period() === '30d'" (click)="period.set('30d')">30 días</button>
+        <button type="button" [class.active]="period() === 'month'" (click)="period.set('month')">Mes</button>
+      </div>
+
+      <div class="pj-head-actions">
+        @if (plan().hasExpenses) {
+          <button type="button" class="pj-danger-chip" (click)="openExpenseModal()">+ Gasto</button>
+        }
+        @if (plan().hasCsvExport) {
+          <button type="button" class="pj-gold-chip" (click)="downloadCsv()">
+            <ion-icon name="download-outline" aria-hidden="true"></ion-icon>
+            <span>CSV</span>
+          </button>
+        }
+      </div>
+    </div>
+
+    <!-- KPI Grid with Accent Borders & Icon Badges -->
+    <div class="pj-kpi-grid">
+      <article class="pj-kpi-card accent-gold">
+        <div class="pj-kpi-top">
+          <span>INGRESOS TOTALES</span>
+          <span class="pj-kpi-icon gold-bg"><ion-icon name="wallet-outline" aria-hidden="true"></ion-icon></span>
+        </div>
+        <strong class="gold">{{ money(stats().totalRevenueDop) }}</strong>
+        <small>Ticket prom. {{ money(stats().averageTicketDop) }}</small>
+      </article>
+      <article class="pj-kpi-card" [class.accent-green]="stats().netProfitDop >= 0" [class.accent-danger]="stats().netProfitDop < 0">
+        <div class="pj-kpi-top">
+          <span>GANANCIA NETA</span>
+          <span class="pj-kpi-icon" [class.green-bg]="stats().netProfitDop >= 0" [class.danger-bg]="stats().netProfitDop < 0">
+            <ion-icon name="bar-chart-outline" aria-hidden="true"></ion-icon>
+          </span>
+        </div>
+        <strong [class.green]="stats().netProfitDop >= 0" [class.danger]="stats().netProfitDop < 0">
+          {{ money(stats().netProfitDop) }}
+        </strong>
+        <small>Gastos: {{ money(stats().totalExpensesDop) }}</small>
+      </article>
+      <article class="pj-kpi-card accent-neutral">
+        <div class="pj-kpi-top">
+          <span>CORTES HECHOS</span>
+          <span class="pj-kpi-icon neutral-bg"><ion-icon name="cut-outline" aria-hidden="true"></ion-icon></span>
+        </div>
+        <strong>{{ stats().completedCount }}</strong>
+        <small>{{ stats().attendanceRate }}% asistencia · {{ stats().noShowCount }} no llegó</small>
+      </article>
+      <article class="pj-kpi-card accent-blue">
+        <div class="pj-kpi-top">
+          <span>TIENDA PRODUCTOS</span>
+          <span class="pj-kpi-icon blue-bg"><ion-icon name="bag-handle-outline" aria-hidden="true"></ion-icon></span>
+        </div>
+        <strong class="blue">{{ money(stats().totalProductsRevenueDop) }}</strong>
+        <small>{{ stats().uniqueClientsCount }} clientes únicos</small>
+      </article>
+    </div>
+
+    <!-- Visual Period Balance Summary -->
+    <section class="pj-balance-card">
+      <div class="pj-box-head">
+        <span class="pj-kicker">BALANCE DEL PERÍODO</span>
+        <strong [class.green]="stats().netProfitDop >= 0" [class.danger]="stats().netProfitDop < 0">
+          {{ money(stats().netProfitDop) }}
+        </strong>
+      </div>
+      <div class="pj-balance-bar" role="img" aria-label="Proporción de ingresos, gastos y comisiones">
+        @if (balanceBars().revenuePct > 0) {
+          <span class="seg-rev" [style.width.%]="balanceBars().revenuePct"></span>
+        }
+        @if (balanceBars().expensesPct > 0) {
+          <span class="seg-exp" [style.width.%]="balanceBars().expensesPct"></span>
+        }
+        @if (balanceBars().commissionsPct > 0) {
+          <span class="seg-com" [style.width.%]="balanceBars().commissionsPct"></span>
+        }
+      </div>
+      <div class="pj-balance-legend">
+        <div><i class="dot-gold"></i><span>Cortes</span><strong>{{ money(stats().totalCutsRevenueDop) }}</strong></div>
+        <div><i class="dot-blue"></i><span>Tienda</span><strong>{{ money(stats().totalProductsRevenueDop) }}</strong></div>
+        <div><i class="dot-red"></i><span>Gastos</span><strong>-{{ money(stats().totalExpensesDop) }}</strong></div>
+        @if (balanceBars().appliedCommissionsDop > 0) {
+          <div><i class="dot-muted"></i><span>Comisiones</span><strong>-{{ money(balanceBars().appliedCommissionsDop) }}</strong></div>
+        }
+      </div>
+
+      <div class="pj-cash-close-row">
+        <span class="pj-kicker">CIERRE DE CAJA</span>
+        <div class="pj-cash-pills">
+          <span class="pj-cash-pill">Efectivo <strong>{{ money(stats().paymentBreakdown.cashDop) }}</strong></span>
+          <span class="pj-cash-pill">Transferencia <strong>{{ money(stats().paymentBreakdown.transferDop) }}</strong></span>
+          <span class="pj-cash-pill">Tarjeta <strong>{{ money(stats().paymentBreakdown.cardDop) }}</strong></span>
+          <span class="pj-cash-pill gold">Propinas <strong>{{ money(stats().totalTipsDop) }}</strong></span>
+        </div>
+      </div>
+    </section>
+
+    <div class="pj-hist-cols">
+      <div class="pj-col-stack">
+        <!-- Commissions -->
+        @if (plan().hasCommissions && stats().barberCommissions.length > 0) {
+          <section class="pj-card-box">
+            <span class="pj-kicker">COMISIONES Y CIERRE DE CAJA</span>
+            @for (row of stats().barberCommissions; track row.barberId) {
+              <div class="pj-line-row">
+                <span>{{ row.barberName }} <small>({{ row.commissionPct }}% · {{ row.completedCount }} cortes)</small></span>
+                <strong>{{ money(row.payoutDop) }}</strong>
+              </div>
+            }
+          </section>
+        }
+
+        <!-- Expenses -->
+        @if (plan().hasExpenses) {
+          <section class="pj-card-box">
+            <div class="pj-box-head">
+              <span class="pj-kicker">GASTOS DEL LOCAL</span>
+              <button type="button" class="pj-text-btn" (click)="openExpenseModal()">+ Registrar</button>
+            </div>
+            @if (filteredExpenses().length === 0) {
+              <p class="pj-empty-sm">Sin gastos en este período.</p>
+            } @else {
+              @for (exp of filteredExpenses(); track exp.id) {
+                <div class="pj-exp-row">
+                  <div class="pj-exp-left">
+                    <strong>{{ exp.description }}</strong>
+                    <span class="pj-cat-mini">{{ exp.category }}</span>
+                  </div>
+                  <span class="pj-exp-right">
+                    <strong class="danger">-{{ money(exp.amountDop) }}</strong>
+                    <button type="button" class="pj-tiny-del" (click)="deleteExpense(exp)" aria-label="Eliminar gasto">
+                      <ion-icon name="trash-outline" aria-hidden="true"></ion-icon>
+                    </button>
+                  </span>
+                </div>
+              }
+            }
+          </section>
+        }
+
+        <!-- Top cuts -->
+        <section class="pj-card-box">
+          <span class="pj-kicker">CORTES MÁS PEDIDOS</span>
+          @if (stats().topCuts.length === 0) {
+            <p class="pj-empty-sm">Aún no hay cortes completados en este período.</p>
+          } @else {
+            @for (cut of stats().topCuts; track cut.name) {
+              <div class="pj-bar-item">
+                <div class="pj-line-row">
+                  <span>{{ cut.name }}</span>
+                  <strong class="gold">{{ cut.count }} · {{ money(cut.revenueDop) }}</strong>
+                </div>
+                <div class="pj-track">
+                  <div class="pj-fill" [style.width.%]="(cut.count / maxCutCount()) * 100"></div>
+                </div>
+              </div>
+            }
+          }
+        </section>
+
+        <!-- Re-booking reminders -->
+        @if (plan().hasRebookingReminders && inactiveClients().length > 0) {
+          <section class="pj-rebook-card">
+            <span class="pj-rebook-title">
+              <ion-icon name="logo-whatsapp" aria-hidden="true"></ion-icon>
+              CLIENTES POR REACTIVAR (+14 días · {{ inactiveClients().length }})
+            </span>
+            @for (c of inactiveClients().slice(0, 4); track c.id) {
+              <div class="pj-rebook-row">
+                <div class="pj-rebook-info">
+                  <strong>{{ c.name }}</strong>
+                  <span>{{ c.preferredCut || 'Corte' }}</span>
+                </div>
+                <span class="pj-days-pill">{{ daysInactiveLabel(c.lastVisitAt) }}</span>
+                <a
+                  class="pj-wa-pill"
+                  [href]="whatsappRebook(c.phone, c.name)"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  WhatsApp →
+                </a>
+              </div>
+            }
+          </section>
+        }
+      </div>
+
+      <!-- Chronological History with Status Filters -->
+      <section class="pj-card-box">
+        <span class="pj-kicker">REGISTRO DE TURNOS Y VENTAS</span>
+        <label class="pj-hist-search-wrap">
+          <ion-icon name="search-outline" aria-hidden="true"></ion-icon>
+          <input
+            type="search"
+            [ngModel]="search()"
+            (ngModelChange)="search.set($event)"
+            placeholder="Buscar cliente, corte o barbero..."
+          />
+        </label>
+
+        <div class="pj-status-filters" role="group" aria-label="Filtrar por estado">
+          <button type="button" [class.active]="statusFilter() === 'all'" (click)="statusFilter.set('all')">
+            Todos ({{ statusCounts().all }})
+          </button>
+          <button type="button" [class.active]="statusFilter() === 'completed'" (click)="statusFilter.set('completed')">
+            Completados ({{ statusCounts().completed }})
+          </button>
+          <button type="button" [class.active]="statusFilter() === 'active'" (click)="statusFilter.set('active')">
+            En curso ({{ statusCounts().active }})
+          </button>
+          <button type="button" [class.active]="statusFilter() === 'missed'" (click)="statusFilter.set('missed')">
+            No llegó ({{ statusCounts().missed }})
+          </button>
+        </div>
+
+        <div class="pj-hist-list">
+          @for (apt of visibleAppointments(); track apt.id) {
+            <article class="pj-hist-item">
+              <div class="pj-hist-left">
+                <div class="pj-hist-title-row">
+                  <strong>{{ apt.clientName }}</strong>
+                  <span class="pj-status-badge" [class]="statusBadgeClass(apt.status)">
+                    {{ statusText(apt.status) }}
+                  </span>
+                </div>
+                <p>{{ apt.serviceName }} · {{ apt.barberName }}</p>
+                <div class="pj-hist-tags">
+                  <small>{{ apt.dateLabel }} {{ apt.timeLabel }}</small>
+                  @if (apt.productsTotalDop) {
+                    <span class="pj-mini-tag blue">+ Productos {{ money(apt.productsTotalDop) }}</span>
+                  }
+                  @if (apt.loyaltyRewardApplied) {
+                    <span class="pj-mini-tag gold">Sello gratis</span>
+                  }
+                  @if (apt.status === 'completed') {
+                    <span class="pj-mini-tag">{{ paymentLabel(apt.paymentMethod) }}</span>
+                  }
+                  @if (apt.tipDop) {
+                    <span class="pj-mini-tag green">+ Propina {{ money(apt.tipDop) }}</span>
+                  }
+                </div>
+              </div>
+              <span class="pj-hist-total">
+                {{ money((apt.loyaltyRewardApplied ? 0 : apt.priceDop) + (apt.productsTotalDop || 0) + (apt.tipDop || 0)) }}
+              </span>
+            </article>
+          } @empty {
+            <div class="pj-empty-state">
+              <ion-icon name="receipt-outline" aria-hidden="true"></ion-icon>
+              <span>No hay movimientos con este filtro.</span>
+            </div>
+          }
+        </div>
+
+        @if (plan().historyDaysLimit !== null) {
+          <a routerLink="/pro/settings" class="pj-upgrade-note">
+            Desbloquea historial ilimitado y estadísticas completas →
+          </a>
+        }
+      </section>
+    </div>
+  </div>
+
+  <!-- Add Expense Modal -->
+  <ion-modal [isOpen]="isExpenseModalOpen()" (didDismiss)="isExpenseModalOpen.set(false)" [initialBreakpoint]="0.54" [breakpoints]="[0, 0.54]">
+    <ng-template>
+      <div class="pj-modal-sheet">
+        <div class="pj-modal-head">
+          <h2>Registrar gasto</h2>
+          <button type="button" class="pj-close-btn" (click)="isExpenseModalOpen.set(false)">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </div>
+        <label class="pj-field">
+          <span>Categoría</span>
+          <select [(ngModel)]="expCategory">
+            <option value="Insumos">Insumos</option>
+            <option value="Renta">Renta</option>
+            <option value="Servicios">Servicios (Luz/Agua)</option>
+            <option value="Marketing">Publicidad</option>
+            <option value="Otro">Otro</option>
+          </select>
+        </label>
+        <label class="pj-field"><span>Descripción</span><input type="text" [(ngModel)]="expDesc" placeholder="Ej. Cuchillas y alcohol" /></label>
+        <label class="pj-field"><span>Monto (RD$)</span><input type="number" [(ngModel)]="expAmount" min="1" /></label>
+        <button type="button" class="pj-primary-btn" (click)="saveExpense()">Guardar gasto</button>
+      </div>
+    </ng-template>
+  </ion-modal>
+</ion-content>

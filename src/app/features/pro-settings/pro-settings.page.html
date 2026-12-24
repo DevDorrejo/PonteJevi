@@ -1,37 +1,121 @@
 <ion-content class="pj-set-content">
   <div class="pj-set-wrap">
-    <header class="pj-back-header">
-      <a routerLink="/pro/queue" class="pj-back-btn" aria-label="Volver a Agenda">
-        <ion-icon name="arrow-back-outline"></ion-icon>
-      </a>
-      <h1>Perfil del Negocio</h1>
-    </header>
+    <a routerLink="/pro/queue" class="pj-mobile-back" aria-label="Volver a Agenda">
+      <ion-icon name="arrow-back-outline"></ion-icon>
+      <span>Volver a Agenda</span>
+    </a>
 
-    <section class="pj-plan-card" [class.active-shop]="!isFreePlan()">
-      <span class="pj-kicker">
-        {{ isFreePlan() ? 'PLAN GRATIS · BARBERO INDEPENDIENTE' : 'PLAN BARBERÍA ACTIVO' }}
-      </span>
-      <h2>{{ isFreePlan() ? '1 local · 1 barbero · hasta 6 cortes' : 'Locales, barberos y cortes ilimitados' }}</h2>
-      @if (isFreePlan()) {
-        <button type="button" class="pj-primary-btn" (click)="upgrade()">
-          Subir a Plan Barbería
-        </button>
-      }
-    </section>
+    <div class="pj-set-grid">
+      <!-- Left: Account Identity, Profile & Email Verification -->
+      <div class="pj-col-stack">
+        <section class="pj-user-card">
+          <div class="pj-avatar-lg">{{ store.currentUser()?.avatarInitials || 'PJ' }}</div>
+          <div class="pj-user-meta">
+            <h2>{{ store.currentUser()?.name }}</h2>
+            <p>{{ store.currentUser()?.email }}</p>
+            <span class="pj-active-plan-chip">{{ currentPlan().name }}</span>
+          </div>
+          @if (shareUrl()) {
+            <button type="button" class="pj-qr-btn" (click)="isQrModalOpen.set(true)">
+              <ion-icon name="qr-code-outline" aria-hidden="true"></ion-icon>
+              <span>Mi QR</span>
+            </button>
+          }
+        </section>
 
-    <section class="pj-card-box">
-      <span class="pj-kicker">DATOS DEL NEGOCIO</span>
-      <label class="pj-field"><span>Nombre</span><input type="text" [(ngModel)]="name" /></label>
-      <label class="pj-field"><span>Local / Barbería</span><input type="text" [(ngModel)]="shopName" /></label>
-      <label class="pj-field"><span>Especialidad</span><input type="text" [(ngModel)]="specialty" /></label>
-      <label class="pj-field"><span>Sector</span><input type="text" [(ngModel)]="district" /></label>
-      <label class="pj-field"><span>Horario</span><input type="text" [(ngModel)]="workingHours" /></label>
-      <button type="button" class="pj-primary-btn" (click)="saveSettings()">Guardar cambios</button>
-    </section>
+        <section class="pj-card-box">
+          <span class="pj-kicker">MI PERFIL</span>
+          <label class="pj-field"><span>Nombre</span><input type="text" [(ngModel)]="name" /></label>
+          <label class="pj-field"><span>Especialidad</span><input type="text" [(ngModel)]="specialty" /></label>
+          <button type="button" class="pj-primary-btn" (click)="saveSettings()">Guardar cambios</button>
+        </section>
+
+        <app-email-change-card></app-email-change-card>
+      </div>
+
+      <!-- Right: 6-Tier Plan Switcher -->
+      <section class="pj-card-box">
+        <span class="pj-kicker">CONTROL DE FUNCIONES · 6 PLANES</span>
+        <div class="pj-track-seg">
+          <button type="button" [class.active]="planTrack() === 'barber'" (click)="planTrack.set('barber')">
+            Barbero (3)
+          </button>
+          <button type="button" [class.active]="planTrack() === 'barbershop'" (click)="planTrack.set('barbershop')">
+            Barbería (3)
+          </button>
+        </div>
+
+        <div class="pj-plans-list">
+          @for (p of plansForTrack(); track p.tier) {
+            <article class="pj-plan-card" [class.current]="currentPlan().tier === p.tier">
+              <div class="pj-plan-head">
+                <strong>{{ p.name }}</strong>
+                <span class="pj-plan-pill" [class.active]="currentPlan().tier === p.tier">
+                  {{ currentPlan().tier === p.tier ? 'ACTIVO' : p.shortBadge }}
+                </span>
+              </div>
+              <div class="pj-plan-price">
+                {{ p.priceDopMonthly === 0 ? 'RD$ 0' : (money(p.priceDopMonthly) + '/mes') }}
+              </div>
+              <ul class="pj-plan-feats">
+                @for (h of p.highlights; track h) {
+                  <li>✓ {{ h }}</li>
+                }
+              </ul>
+              <button
+                type="button"
+                class="pj-plan-btn"
+                [class.primary]="currentPlan().tier !== p.tier"
+                [disabled]="currentPlan().tier === p.tier"
+                (click)="choosePlan(p.tier)"
+              >
+                {{ currentPlan().tier === p.tier ? 'Plan actual' : ('Activar ' + p.name) }}
+              </button>
+            </article>
+          }
+        </div>
+      </section>
+    </div>
 
     <button type="button" class="pj-logout-btn" (click)="logout()">
       <ion-icon name="log-out-outline"></ion-icon>
       <span>Cerrar sesión</span>
     </button>
   </div>
+
+  <!-- Mi QR de Reservas Modal -->
+  <ion-modal [isOpen]="isQrModalOpen()" (didDismiss)="isQrModalOpen.set(false)" [initialBreakpoint]="0.72" [breakpoints]="[0, 0.72]">
+    <ng-template>
+      <div class="pj-qr-modal">
+        <div class="pj-qr-head">
+          <div>
+            <span class="pj-kicker">LINK PERSONAL DE RESERVAS</span>
+            <h2>Mi QR de Reservas</h2>
+          </div>
+          <button type="button" class="pj-close-btn" (click)="isQrModalOpen.set(false)">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </div>
+        @if (qrSvgDataUrl(); as qrSrc) {
+          <div class="pj-qr-frame">
+            <img [src]="qrSrc" alt="Código QR de reserva" />
+          </div>
+        }
+        <p class="pj-qr-caption">
+          Tus clientes escanean este código para agregarte como barbero de confianza y abrir tu catálogo al instante.
+        </p>
+        <div class="pj-qr-url">{{ shareUrl() }}</div>
+        <div class="pj-qr-actions">
+          <button type="button" class="pj-qr-sec-btn" (click)="copyShareLink()">
+            <ion-icon name="copy-outline" aria-hidden="true"></ion-icon>
+            <span>Copiar enlace</span>
+          </button>
+          <button type="button" class="pj-primary-btn" (click)="shareQrLink()">
+            <ion-icon name="share-social-outline" aria-hidden="true"></ion-icon>
+            <span>Compartir</span>
+          </button>
+        </div>
+      </div>
+    </ng-template>
+  </ion-modal>
 </ion-content>
