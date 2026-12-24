@@ -26,17 +26,15 @@ export interface ArrivalSyncEvaluation {
   routeMinutes: number;
   distanceMeters: number;
   isArrived: boolean;
+  isNearShop: boolean;
+  alertRadiusMeters: number;
 }
 
 const ROAD_FACTOR = 1.28;
 const DRIVING_KMH = 24;
 const WALKING_KMH = 4.8;
-const DEFAULT_ARRIVAL_RADIUS_METERS = 80;
+const DEFAULT_ARRIVAL_RADIUS_METERS = 250;
 
-/**
- * Estimates road distance, travel time, and an interpolated polyline offline
- * using geodesic Haversine distance adjusted by a Santo Domingo street factor.
- */
 export function estimateFallbackRoute(
   origin: GeoPoint,
   destination: GeoPoint,
@@ -96,11 +94,6 @@ function compareQueueOrder(a: AppointmentItem, b: AppointmentItem): number {
   return (Number.isFinite(timeA) ? timeA : 0) - (Number.isFinite(timeB) ? timeB : 0);
 }
 
-/**
- * Computes estimated minutes until the target appointment's chair is ready,
- * accounting for active in_service elapsed time, called/waiting queue order,
- * and ignoring completed, cancelled, and no_show appointments.
- */
 export function estimateTurnReadyMinutes(
   target: AppointmentItem,
   barberQueue: AppointmentItem[],
@@ -143,9 +136,6 @@ export function estimateTurnReadyMinutes(
   return Math.max(0, Math.round(waitMinutes));
 }
 
-/**
- * Evaluates whether the client should wait, leave now, hurry (late), or has arrived.
- */
 export function evaluateArrivalSync(
   turnReadyMinutes: number,
   routeMinutes: number,
@@ -155,8 +145,10 @@ export function evaluateArrivalSync(
   const safeTurn = Math.max(0, Math.round(turnReadyMinutes));
   const safeRoute = Math.max(0, Math.round(routeMinutes));
   const safeDistance = Math.max(0, Math.round(distanceMeters));
+  const safeRadius = Math.min(1000, Math.max(50, Math.round(arrivalRadiusMeters)));
+  const isNearShop = safeDistance <= safeRadius;
 
-  if (safeDistance <= arrivalRadiusMeters) {
+  if (safeDistance <= Math.min(80, safeRadius)) {
     return {
       state: 'arrived',
       badgeLabel: 'LLEGASTE',
@@ -167,6 +159,24 @@ export function evaluateArrivalSync(
       routeMinutes: safeRoute,
       distanceMeters: safeDistance,
       isArrived: true,
+      isNearShop: true,
+      alertRadiusMeters: safeRadius,
+    };
+  }
+
+  if (isNearShop) {
+    return {
+      state: 'leave_now',
+      badgeLabel: `CERCA · ${safeDistance} m`,
+      headline: `Estás cerca del local (${safeDistance} m)`,
+      detail: `Entraste en tu radio de alerta de ${safeRadius} m. Avisa al barbero en el chat.`,
+      leaveInMinutes: 0,
+      turnReadyMinutes: safeTurn,
+      routeMinutes: safeRoute,
+      distanceMeters: safeDistance,
+      isArrived: false,
+      isNearShop: true,
+      alertRadiusMeters: safeRadius,
     };
   }
 
@@ -183,6 +193,8 @@ export function evaluateArrivalSync(
       routeMinutes: safeRoute,
       distanceMeters: safeDistance,
       isArrived: false,
+      isNearShop: false,
+      alertRadiusMeters: safeRadius,
     };
   }
 
@@ -197,6 +209,8 @@ export function evaluateArrivalSync(
       routeMinutes: safeRoute,
       distanceMeters: safeDistance,
       isArrived: false,
+      isNearShop: false,
+      alertRadiusMeters: safeRadius,
     };
   }
 
@@ -211,5 +225,7 @@ export function evaluateArrivalSync(
     routeMinutes: safeRoute,
     distanceMeters: safeDistance,
     isArrived: false,
+    isNearShop: false,
+    alertRadiusMeters: safeRadius,
   };
 }
