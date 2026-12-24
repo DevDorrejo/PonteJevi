@@ -1,35 +1,51 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
-import { IonContent, IonIcon, IonModal, ToastController } from '@ionic/angular/standalone';
+import { Router, RouterLink } from '@angular/router';
+import { AlertController, IonContent, IonIcon, IonModal, ToastController } from '@ionic/angular/standalone';
+import { formatDop } from '../../core/models/analytics.model';
 import {
   CUT_PRESETS,
-  FREE_PLAN_MAX_ACTIVE_SERVICES,
+  DEFAULT_GEOFENCE_ALERT_METERS,
+  ScheduleOverride,
   ServiceItem,
   getPresetImageUrl,
 } from '../../core/models/barber.model';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 import { SupabaseService } from '../../core/services/supabase.service';
+import {
+  ShopLocationChange,
+  ShopLocationPickerComponent,
+} from '../../shared/components/shop-location-picker/shop-location-picker.component';
+import { WorkingHoursPickerComponent } from '../../shared/components/working-hours-picker/working-hours-picker.component';
 
 @Component({
   selector: 'app-pro-services',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonContent, IonIcon, IonModal],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    IonContent,
+    IonIcon,
+    IonModal,
+    ShopLocationPickerComponent,
+    WorkingHoursPickerComponent,
+  ],
   templateUrl: './pro-services.page.html',
   styleUrls: ['./pro-services.page.scss'],
 })
 export class ProServicesPage {
   private router = inject(Router);
   private toastCtrl = inject(ToastController);
+  private alertCtrl = inject(AlertController);
   private supabase = inject(SupabaseService);
   store = inject(BarbershopStoreService);
 
   presets = CUT_PRESETS;
-  maxActive = FREE_PLAN_MAX_ACTIVE_SERVICES;
-
   isCutModalOpen = signal(false);
   isShopModalOpen = signal(false);
+  showTempIcons = signal(false);
   editingServiceId = signal<string | null>(null);
 
   cutName = '';
@@ -37,13 +53,18 @@ export class ProServicesPage {
   cutDuration = 35;
   cutPrice = 550;
   cutPresetKey = 'skin-fade';
-  cutImageUrl = getPresetImageUrl('skin-fade');
+  cutImageUrl = '';
 
   shopName = '';
   shopDistrict = '';
   shopAddress = '';
   shopHours = '';
+  shopOverrides: ScheduleOverride[] = [];
+  shopLat = 18.4721;
+  shopLng = -69.9396;
+  shopRadius = DEFAULT_GEOFENCE_ALERT_METERS;
 
+  plan = computed(() => this.store.currentPlanDefinition());
   barber = computed(() => this.store.currentBarberProfile());
   shop = computed(() => {
     const b = this.barber();
@@ -51,10 +72,11 @@ export class ProServicesPage {
   });
   services = computed(() => this.barber()?.services ?? []);
   activeCount = computed(() => this.services().filter((s) => s.active).length);
-  isFreePlan = computed(() => this.store.currentPlanTier() === 'free');
-  progressPercent = computed(() =>
-    Math.min(100, Math.round((this.activeCount() / this.maxActive) * 100))
-  );
+  progressPercent = computed(() => {
+    const max = this.plan().maxActiveServices;
+    if (!max) return 100;
+    return Math.min(100, Math.round((this.activeCount() / max) * 100));
+  });
 
   openSettings(): void {
     void this.router.navigateByUrl('/pro/settings');
@@ -67,7 +89,8 @@ export class ProServicesPage {
     this.cutDuration = 35;
     this.cutPrice = 550;
     this.cutPresetKey = 'skin-fade';
-    this.cutImageUrl = getPresetImageUrl('skin-fade');
+    this.cutImageUrl = '';
+    this.showTempIcons.set(false);
     this.isCutModalOpen.set(true);
   }
 
@@ -78,7 +101,8 @@ export class ProServicesPage {
     this.cutDuration = srv.durationMinutes;
     this.cutPrice = srv.priceDop;
     this.cutPresetKey = srv.presetKey || 'skin-fade';
-    this.cutImageUrl = srv.imageUrl || getPresetImageUrl(srv.presetKey);
+    this.cutImageUrl = srv.imageUrl || '';
+    this.showTempIcons.set(false);
     this.isCutModalOpen.set(true);
   }
 
@@ -87,7 +111,7 @@ export class ProServicesPage {
     if (!preset) return;
     this.cutPresetKey = preset.key;
     this.cutImageUrl = preset.imageUrl;
-    if (!this.editingServiceId()) {
+    if (!this.editingServiceId() && !this.cutName) {
       this.cutName = preset.label;
       this.cutCategory = preset.category;
       this.cutDuration = preset.suggestedDuration;
@@ -95,31 +119,61 @@ export class ProServicesPage {
     }
   }
 
-  async onFilePicked(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+  async onCutPhotoPicked(event: Event): Promise<void> {
+    const file = (event.target as HTMLInputElement).files?.[0];
     const ownerId = this.store.currentUser()?.id;
     if (!file || !ownerId) return;
     try {
       this.cutImageUrl = await this.supabase.uploadCutImage(ownerId, file);
     } catch {
-      await this.toast('No se pudo cargar la foto seleccionada');
+      await this.toast('No se pudo cargar la foto del corte');
+    }
+  }
+
+  async onShopPhotoPicked(event: Event): Promise<void> {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    const ownerId = this.store.currentUser()?.id;
+    const s = this.shop();
+    if (!file || !ownerId || !s) return;
+    try {
+      const url = await this.supabase.uploadShopImage(ownerId, file);
+      const res = this.store.addShopPhoto(s.id, url);
+      if (!res.ok) await this.toast(res.error ?? 'Límite de fotos alcanzado');
+    } catch {
+      await this.toast('No se pudo subir la foto del local');
+    }
+  }
+
+  removeShopPhoto(url: string): void {
+    const s = this.shop();
+    if (s) this.store.removeShopPhoto(s.id, url);
+  }
+
+  onLocationChanged(ev: ShopLocationChange): void {
+    this.shopLat = ev.latitude;
+    this.shopLng = ev.longitude;
+    this.shopRadius = ev.geofenceRadiusMeters;
+    if (ev.address && (ev.fromSearch || !this.shopAddress.trim())) {
+      this.shopAddress = ev.address;
+    }
+    if (ev.district && (ev.fromSearch || !this.shopDistrict.trim())) {
+      this.shopDistrict = ev.district;
     }
   }
 
   async saveCut(): Promise<void> {
     const b = this.barber();
     if (!b || !this.cutName.trim()) return;
-
+    const finalImg = this.cutImageUrl || getPresetImageUrl(this.cutPresetKey);
     const editingId = this.editingServiceId();
-    const result = editingId
+    const res = editingId
       ? this.store.updateBarberService(b.id, editingId, {
           name: this.cutName,
           category: this.cutCategory,
           durationMinutes: this.cutDuration,
           priceDop: this.cutPrice,
           presetKey: this.cutPresetKey,
-          imageUrl: this.cutImageUrl,
+          imageUrl: finalImg,
         })
       : this.store.addBarberService(b.id, {
           name: this.cutName,
@@ -127,31 +181,47 @@ export class ProServicesPage {
           durationMinutes: this.cutDuration,
           priceDop: this.cutPrice,
           presetKey: this.cutPresetKey,
-          imageUrl: this.cutImageUrl,
+          imageUrl: finalImg,
           active: true,
         });
-
-    if (!result.ok) {
-      await this.toast(result.error ?? 'No se pudo guardar el corte');
+    if (!res.ok) {
+      await this.toast(res.error ?? 'No se pudo guardar');
       return;
     }
     this.isCutModalOpen.set(false);
-    await this.toast(editingId ? 'Corte actualizado' : 'Corte agregado a tu catálogo');
+    await this.toast(editingId ? 'Corte actualizado' : 'Corte agregado');
   }
 
   async toggleActive(srv: ServiceItem): Promise<void> {
     const b = this.barber();
     if (!b) return;
     const res = this.store.toggleServiceActive(b.id, srv.id);
-    if (!res.ok) {
-      await this.toast(res.error ?? 'Límite alcanzado');
-    }
+    if (!res.ok) await this.toast(res.error ?? 'Límite alcanzado');
   }
 
-  deleteCut(srv: ServiceItem): void {
+  async deleteCut(srv: ServiceItem): Promise<void> {
     const b = this.barber();
     if (!b) return;
-    this.store.deleteBarberService(b.id, srv.id);
+    const alert = await this.alertCtrl.create({
+      header: '¿Eliminar corte?',
+      message: `Se eliminará "${srv.name}" de tu catálogo.`,
+      buttons: [
+        { text: 'Cancelar', role: 'cancel' },
+        {
+          text: 'Eliminar',
+          role: 'destructive',
+          handler: () => {
+            this.store.deleteBarberService(b.id, srv.id);
+            void this.toast('Corte eliminado');
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  money(amount: number): string {
+    return formatDop(amount);
   }
 
   openShopModal(): void {
@@ -160,6 +230,10 @@ export class ProServicesPage {
     this.shopDistrict = s?.district ?? this.barber()?.district ?? '';
     this.shopAddress = s?.address ?? this.barber()?.address ?? '';
     this.shopHours = s?.workingHours ?? this.barber()?.workingHours ?? '';
+    this.shopOverrides = [...(s?.scheduleOverrides ?? [])];
+    this.shopLat = s?.latitude ?? 18.4721;
+    this.shopLng = s?.longitude ?? -69.9396;
+    this.shopRadius = s?.geofenceRadiusMeters ?? DEFAULT_GEOFENCE_ALERT_METERS;
     this.isShopModalOpen.set(true);
   }
 
@@ -171,33 +245,19 @@ export class ProServicesPage {
         district: this.shopDistrict,
         address: this.shopAddress,
         workingHours: this.shopHours,
-      });
-    } else if (this.barber()) {
-      this.store.updateBarberProfile({
-        barberId: this.barber()!.id,
-        shopName: this.shopName,
-        district: this.shopDistrict,
-        address: this.shopAddress,
-        workingHours: this.shopHours,
+        scheduleOverrides: this.shopOverrides,
+        latitude: this.shopLat,
+        longitude: this.shopLng,
+        geofenceRadiusMeters: this.shopRadius,
       });
     }
     this.isShopModalOpen.set(false);
-    await this.toast('Local actualizado');
+    await this.toast('Local, GPS y geocerca guardados');
   }
 
   toggleShopOpen(): void {
     const s = this.shop();
-    if (s) {
-      this.store.toggleShopOpen(s.id);
-    }
-  }
-
-  async upgradeNow(): Promise<void> {
-    const res = this.store.upgradeBarberToBarbershop(this.shop()?.name);
-    if (res.ok) {
-      await this.toast('¡Cuenta actualizada a Barbería! Catálogo y locales ilimitados.');
-      await this.router.navigateByUrl('/pro/manage');
-    }
+    if (s) this.store.toggleShopOpen(s.id);
   }
 
   cutImage(srv: ServiceItem): string {
@@ -205,12 +265,7 @@ export class ProServicesPage {
   }
 
   private async toast(message: string): Promise<void> {
-    const t = await this.toastCtrl.create({
-      message,
-      duration: 2400,
-      position: 'top',
-      color: 'dark',
-    });
+    const t = await this.toastCtrl.create({ message, duration: 2400, position: 'top', color: 'dark' });
     await t.present();
   }
 }
