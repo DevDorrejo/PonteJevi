@@ -33,29 +33,100 @@ export class SupabaseService {
     return this._client;
   }
 
-  /**
-   * Uploads a cut reference photo to the `cut-images` bucket when Supabase is configured
-   * and online; otherwise converts the file to a local DataURL so offline/demo mode works.
-   */
   async uploadCutImage(ownerId: string, file: File): Promise<string> {
+    return this.uploadToBucket('cut-images', ownerId, file);
+  }
+
+  async uploadShopImage(ownerId: string, file: File): Promise<string> {
+    return this.uploadToBucket('shop-images', ownerId, file);
+  }
+
+  async uploadReferenceImage(clientId: string, file: File): Promise<string> {
+    return this.uploadToBucket('reference-images', clientId, file);
+  }
+
+  async compressImageFile(
+    file: File,
+    maxDimension = 1080,
+    quality = 0.78
+  ): Promise<File> {
+    const isSvg =
+      file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg');
+    if (
+      isSvg ||
+      typeof document === 'undefined' ||
+      typeof Image === 'undefined' ||
+      typeof URL === 'undefined' ||
+      typeof URL.createObjectURL !== 'function'
+    ) {
+      return file;
+    }
+
+    try {
+      const objectUrl = URL.createObjectURL(file);
+      try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('image-load-failed'));
+          el.src = objectUrl;
+        });
+
+        const srcW = img.naturalWidth || img.width;
+        const srcH = img.naturalHeight || img.height;
+        if (!srcW || !srcH) return file;
+
+        const scale = Math.min(1, maxDimension / Math.max(srcW, srcH));
+        const targetW = Math.max(1, Math.round(srcW * scale));
+        const targetH = Math.max(1, Math.round(srcH * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return file;
+
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+
+        const blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob((b) => resolve(b), 'image/jpeg', quality)
+        );
+        if (!blob || blob.size === 0) return file;
+        if (blob.size >= file.size && scale === 1) return file;
+
+        const baseName = file.name.replace(/\.[^.]+$/, '') || 'photo';
+        return new File([blob], `${baseName}.jpg`, {
+          type: 'image/jpeg',
+          lastModified: Date.now(),
+        });
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    } catch {
+      return file;
+    }
+  }
+
+  private async uploadToBucket(bucket: string, ownerId: string, file: File): Promise<string> {
+    const processedFile = await this.compressImageFile(file);
     const supabase = this.client;
     if (supabase && this.network.isOnline()) {
-      const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
+      const ext = processedFile.name.split('.').pop()?.toLowerCase() || 'jpg';
       const safeExt = ['jpg', 'jpeg', 'png', 'webp', 'svg'].includes(ext) ? ext : 'jpg';
       const filePath = `${ownerId}/${crypto.randomUUID()}.${safeExt}`;
-      const { error } = await supabase.storage.from('cut-images').upload(filePath, file, {
+      const { error } = await supabase.storage.from(bucket).upload(filePath, processedFile, {
         upsert: true,
-        contentType: file.type || 'image/jpeg',
+        contentType: processedFile.type || 'image/jpeg',
       });
       if (!error) {
-        const { data } = supabase.storage.from('cut-images').getPublicUrl(filePath);
+        const { data } = supabase.storage.from(bucket).getPublicUrl(filePath);
         if (data?.publicUrl) {
           return data.publicUrl;
         }
       }
     }
 
-    return this.readFileAsDataUrl(file);
+    return this.readFileAsDataUrl(processedFile);
   }
 
   private readFileAsDataUrl(file: File): Promise<string> {

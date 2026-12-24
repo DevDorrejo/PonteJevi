@@ -97,11 +97,12 @@ export class RouteSyncService {
     appointment: AppointmentItem,
     barberQueue: AppointmentItem[],
     route: RouteEstimate | null = this.routeEstimate(),
+    alertRadiusMeters = 250,
     nowMs = Date.now()
   ): ArrivalSyncEvaluation {
     const turnReady = estimateTurnReadyMinutes(appointment, barberQueue, nowMs);
     const routeMinutes = route?.durationMinutes ?? 0;
     const distanceMeters = route?.distanceMeters ?? 0;
-    return evaluateArrivalSync(turnReady, routeMinutes, distanceMeters);
+    return evaluateArrivalSync(turnReady, routeMinutes, distanceMeters, alertRadiusMeters);
   }
 }

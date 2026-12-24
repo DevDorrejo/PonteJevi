@@ -164,11 +164,27 @@ export class GeolocationService implements OnDestroy {
         return null;
       }
 
-      const position = await this.adapter.getCurrentPosition({
-        enableHighAccuracy: highAccuracy,
-        timeout: 12000,
-        maximumAge: 0,
-      });
+      let position: Position;
+      try {
+        position = await this.adapter.getCurrentPosition({
+          enableHighAccuracy: highAccuracy,
+          timeout: 8000,
+          maximumAge: 15000,
+        });
+      } catch (primaryError) {
+        if (!highAccuracy) {
+          throw primaryError;
+        }
+        const primaryInfo = classifyLocationError(primaryError);
+        if (primaryInfo.code === 'PERMISSION_DENIED' || primaryInfo.code === 'GPS_DISABLED') {
+          throw primaryError;
+        }
+        position = await this.adapter.getCurrentPosition({
+          enableHighAccuracy: false,
+          timeout: 10000,
+          maximumAge: 60000,
+        });
+      }
 
       const reading = this.toGeoReading(position);
       this.permissionState.set('granted');
@@ -436,9 +452,11 @@ export class GeolocationService implements OnDestroy {
   }
 
   private mapPermissionStatus(status: PermissionStatus): LocationPermissionState {
+    if (status.location === 'granted' || status.coarseLocation === 'granted') {
+      return 'granted';
+    }
     const raw = status.location ?? status.coarseLocation ?? 'prompt';
     if (
-      raw === 'granted' ||
       raw === 'denied' ||
       raw === 'prompt' ||
       raw === 'prompt-with-rationale'
