@@ -36,9 +36,11 @@
           >
             <div class="pj-cli-top">
               <strong>{{ c.name }}</strong>
-              <span class="pj-stamp-pill" [class.reward]="c.loyaltyStamps >= maxStamps">
-                {{ c.loyaltyStamps >= maxStamps ? '¡Corte gratis!' : (c.loyaltyStamps + '/' + maxStamps + ' sellos') }}
-              </span>
+              @if (store.isLoyaltyEnabledForOwner()) {
+                <span class="pj-stamp-pill" [class.reward]="c.loyaltyStamps >= maxStamps">
+                  {{ c.loyaltyStamps >= maxStamps ? '¡Corte gratis!' : ('Fidelidad: ' + c.loyaltyStamps + '/' + maxStamps) }}
+                </span>
+              }
             </div>
             <p>{{ phoneText(c.phone) }} · {{ c.preferredCut || 'Sin corte favorito' }}</p>
             <div class="pj-cli-foot">
@@ -69,12 +71,16 @@
           <div class="pj-det-stats">
             <div><strong>{{ sel.visitCount }}</strong><span>Visitas</span></div>
             <div><strong>{{ money(sel.totalSpentDop) }}</strong><span>Gastado</span></div>
-            <div><strong>{{ sel.loyaltyStamps }}/{{ maxStamps }}</strong><span>Sellos</span></div>
+            @if (store.isLoyaltyEnabledForOwner()) {
+              <div><strong>{{ sel.loyaltyStamps }}/{{ maxStamps }}</strong><span>Fidelidad</span></div>
+            }
           </div>
 
-          <p class="pj-loyalty-hint">
-            Fidelidad: 1 sello por corte completado · al llegar a {{ maxStamps }} sellos gana 1 corte gratis.
-          </p>
+          @if (store.isLoyaltyEnabledForOwner()) {
+            <p class="pj-loyalty-hint">
+              Fidelidad: 1 corte acumulado por visita completada · al llegar a {{ maxStamps }} gana 1 corte gratis.
+            </p>
+          }
 
           <div class="pj-det-info">
             <span class="pj-kicker">CORTE PREFERIDO &amp; NOTAS</span>
@@ -106,39 +112,66 @@
     </div>
   </div>
 
-  <ion-modal [isOpen]="isModalOpen()" (didDismiss)="isModalOpen.set(false)" [initialBreakpoint]="0.82" [breakpoints]="[0, 0.82]">
+  <ion-modal [isOpen]="isModalOpen()" (didDismiss)="isModalOpen.set(false)" cssClass="pj-dialog-modal">
     <ng-template>
-      <div class="pj-modal-sheet">
-        <div class="pj-modal-head">
-          <h2>{{ editingId() ? 'Editar cliente' : 'Nuevo cliente' }}</h2>
-          <button type="button" class="pj-close-btn" (click)="isModalOpen.set(false)">
-            <ion-icon name="close-outline"></ion-icon>
-          </button>
+      <div class="pj-tabbed-modal">
+        <div class="pj-tabbed-head">
+          <div class="pj-modal-head">
+            <h2>{{ editingId() ? 'Editar cliente' : 'Nuevo cliente' }}</h2>
+            <button type="button" class="pj-close-btn" (click)="isModalOpen.set(false)">
+              <ion-icon name="close-outline"></ion-icon>
+            </button>
+          </div>
         </div>
 
-        <label class="pj-field"><span>Nombre completo</span><input type="text" [(ngModel)]="formName" placeholder="Ej. Luis Martínez" /></label>
-        <label class="pj-field"><span>Teléfono</span><input type="tel" appPhoneMask [(ngModel)]="formPhone" placeholder="(809) 555-0000" maxlength="14" /></label>
-        <label class="pj-field">
-          <span>Corte favorito</span>
-          <select [(ngModel)]="formPreferredCut">
-            <option value="">Sin corte favorito</option>
-            @for (cut of accountCuts(); track cut) {
-              <option [value]="cut">{{ cut }}</option>
-            }
-            @if (formPreferredCut && !accountCuts().includes(formPreferredCut)) {
-              <option [value]="formPreferredCut">{{ formPreferredCut }} (guardado)</option>
-            }
-          </select>
-        </label>
-        <label class="pj-field">
-          <span>Notas</span>
-          <textarea
-            [(ngModel)]="formNotes"
-            rows="4"
-            placeholder="Preferencias de navaja, detalles de estilo o notas del cliente..."
-          ></textarea>
-        </label>
-        <button type="button" class="pj-primary-btn" (click)="save()">Guardar cliente</button>
+        <div class="pj-tabbed-body">
+          <label class="pj-field"><span>Nombre completo</span><input type="text" [(ngModel)]="formName" placeholder="Ej. Luis Martínez" /></label>
+          <label class="pj-field">
+            <span>Teléfono</span>
+            <div class="pj-phone-group">
+              <select
+                class="pj-country-select"
+                [(ngModel)]="formCountryCode"
+                aria-label="Código de país"
+              >
+                @for (c of countries; track c.code) {
+                  <option [value]="c.code">{{ c.flag }} {{ c.dialCode }}</option>
+                }
+              </select>
+              <input
+                type="tel"
+                appPhoneMask
+                [phoneDialCode]="formDialCode"
+                [(ngModel)]="formPhone"
+                [placeholder]="formPhonePlaceholder"
+              />
+            </div>
+          </label>
+          <label class="pj-field">
+            <span>Corte favorito</span>
+            <select [(ngModel)]="formPreferredCut">
+              <option value="">Sin corte favorito</option>
+              @for (cut of accountCuts(); track cut) {
+                <option [value]="cut">{{ cut }}</option>
+              }
+              @if (formPreferredCut && !accountCuts().includes(formPreferredCut)) {
+                <option [value]="formPreferredCut">{{ formPreferredCut }} (guardado)</option>
+              }
+            </select>
+          </label>
+          <label class="pj-field">
+            <span>Notas</span>
+            <textarea
+              [(ngModel)]="formNotes"
+              rows="4"
+              placeholder="Preferencias de navaja, detalles de estilo o notas del cliente..."
+            ></textarea>
+          </label>
+        </div>
+
+        <div class="pj-tabbed-footer">
+          <button type="button" class="pj-primary-btn" (click)="save()">Guardar cliente</button>
+        </div>
       </div>
     </ng-template>
   </ion-modal>

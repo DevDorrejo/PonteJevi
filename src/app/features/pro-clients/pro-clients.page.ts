@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { AlertController, IonContent, IonIcon, IonModal, ToastController } from '@ionic/angular/standalone';
+import { AlertController, IonContent, IonIcon, IonModal } from '@ionic/angular/standalone';
 import {
   buildWhatsAppRebookingUrl,
   findInactiveClientsForRebooking,
@@ -12,7 +12,15 @@ import {
   LOYALTY_STAMPS_FOR_REWARD,
   ShopClientItem,
 } from '../../core/models/barber.model';
-import { formatPhoneNumber } from '../../core/models/phone.model';
+import {
+  COUNTRY_DIAL_OPTIONS,
+  DEFAULT_COUNTRY_CODE,
+  composeInternationalPhone,
+  formatPhoneNumber,
+  getCountryOption,
+  splitPhoneWithCountry,
+} from '../../core/models/phone.model';
+import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 import { PhoneMaskDirective } from '../../shared/directives/phone-mask.directive';
 
@@ -25,7 +33,7 @@ import { PhoneMaskDirective } from '../../shared/directives/phone-mask.directive
 })
 export class ProClientsPage {
   private router = inject(Router);
-  private toastCtrl = inject(ToastController);
+  private appToast = inject(AppToastService);
   private alertCtrl = inject(AlertController);
   store = inject(BarbershopStoreService);
 
@@ -34,10 +42,20 @@ export class ProClientsPage {
   isModalOpen = signal(false);
   editingId = signal<string | null>(null);
 
+  readonly countries = COUNTRY_DIAL_OPTIONS;
   formName = '';
+  formCountryCode = DEFAULT_COUNTRY_CODE;
   formPhone = '';
   formPreferredCut = '';
   formNotes = '';
+
+  get formDialCode(): string {
+    return getCountryOption(this.formCountryCode).dialCode;
+  }
+
+  get formPhonePlaceholder(): string {
+    return getCountryOption(this.formCountryCode).placeholder;
+  }
 
   readonly maxStamps = LOYALTY_STAMPS_FOR_REWARD;
   plan = computed(() => this.store.currentPlanDefinition());
@@ -46,6 +64,7 @@ export class ProClientsPage {
     const names = new Set<string>();
     for (const barber of this.store.currentOwnerBarbers()) {
       for (const srv of barber.services ?? []) {
+        if (srv.deletedAt) continue;
         const clean = srv.name?.trim();
         if (clean) names.add(clean);
       }
@@ -66,6 +85,7 @@ export class ProClientsPage {
   openNew(): void {
     this.editingId.set(null);
     this.formName = '';
+    this.formCountryCode = DEFAULT_COUNTRY_CODE;
     this.formPhone = '';
     this.formPreferredCut = '';
     this.formNotes = '';
@@ -73,19 +93,24 @@ export class ProClientsPage {
   }
 
   openEdit(client: ShopClientItem): void {
+    const parsed = splitPhoneWithCountry(client.phone);
     this.editingId.set(client.id);
     this.formName = client.name;
-    this.formPhone = client.phone ?? '';
+    this.formCountryCode = parsed.countryCode;
+    this.formPhone = parsed.localNumber;
     this.formPreferredCut = client.preferredCut ?? '';
     this.formNotes = client.notes ?? '';
     this.isModalOpen.set(true);
   }
 
   async save(): Promise<void> {
+    const phone = this.formPhone.trim()
+      ? composeInternationalPhone(this.formDialCode, this.formPhone)
+      : '';
     const res = this.store.addOrUpdateShopClient({
       id: this.editingId() || undefined,
       name: this.formName,
-      phone: this.formPhone,
+      phone,
       preferredCut: this.formPreferredCut,
       notes: this.formNotes,
     });
@@ -101,7 +126,7 @@ export class ProClientsPage {
   async deleteClient(client: ShopClientItem): Promise<void> {
     const alert = await this.alertCtrl.create({
       header: '¿Eliminar cliente?',
-      message: `Se eliminará "${client.name}" y sus sellos de fidelidad.`,
+      message: `Se eliminará "${client.name}" y su historial de fidelidad.`,
       buttons: [
         { text: 'Cancelar', role: 'cancel' },
         {
@@ -127,7 +152,7 @@ export class ProClientsPage {
   }
 
   whatsappLink(client: ShopClientItem): string {
-    const shop = this.store.currentOwnerShops()[0]?.name ?? 'Ponte Jevi RD';
+    const shop = this.store.currentOwnerShops()[0]?.name ?? 'Ponte Jevi';
     return buildWhatsAppRebookingUrl(client.phone, client.name, shop);
   }
 
@@ -146,7 +171,6 @@ export class ProClientsPage {
   }
 
   private async toast(message: string): Promise<void> {
-    const t = await this.toastCtrl.create({ message, duration: 2200, position: 'top', color: 'dark' });
-    await t.present();
+    await this.appToast.show(message);
   }
 }

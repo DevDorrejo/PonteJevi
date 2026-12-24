@@ -2,9 +2,10 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { AlertController, IonContent, IonIcon, IonModal, ToastController } from '@ionic/angular/standalone';
+import { AlertController, IonContent, IonIcon, IonModal } from '@ionic/angular/standalone';
 import { formatDop } from '../../core/models/analytics.model';
 import { MAX_PRODUCT_PHOTOS, ProductItem } from '../../core/models/barber.model';
+import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 import { SupabaseService } from '../../core/services/supabase.service';
 
@@ -17,7 +18,7 @@ import { SupabaseService } from '../../core/services/supabase.service';
 })
 export class ProStorePage implements OnInit {
   private router = inject(Router);
-  private toastCtrl = inject(ToastController);
+  private appToast = inject(AppToastService);
   private alertCtrl = inject(AlertController);
   private supabase = inject(SupabaseService);
   store = inject(BarbershopStoreService);
@@ -31,6 +32,8 @@ export class ProStorePage implements OnInit {
   galleryProduct = signal<ProductItem | null>(null);
   galleryIndex = signal(0);
   editingProductId = signal<string | null>(null);
+  private productSnapshot = '';
+  private allowProductDismiss = false;
 
   saleProductId = '';
   saleQty = 1;
@@ -148,6 +151,8 @@ export class ProStorePage implements OnInit {
     this.prodStock = 10;
     this.prodLowThreshold = 3;
     this.prodPhotos = [];
+    this.allowProductDismiss = false;
+    this.captureProductSnapshot();
     this.isProductModalOpen.set(true);
   }
 
@@ -164,7 +169,82 @@ export class ProStorePage implements OnInit {
       : product.imageUrl
         ? [product.imageUrl]
         : [];
+    this.allowProductDismiss = false;
+    this.captureProductSnapshot();
     this.isProductModalOpen.set(true);
+  }
+
+  private captureProductSnapshot(): void {
+    this.productSnapshot = JSON.stringify({
+      name: this.prodName.trim(),
+      catId: this.prodCategoryId,
+      catIn: this.prodCategoryInput.trim(),
+      price: Number(this.prodPrice),
+      stock: Number(this.prodStock),
+      photos: this.prodPhotos,
+    });
+  }
+
+  isProductDirty(): boolean {
+    const current = JSON.stringify({
+      name: this.prodName.trim(),
+      catId: this.prodCategoryId,
+      catIn: this.prodCategoryInput.trim(),
+      price: Number(this.prodPrice),
+      stock: Number(this.prodStock),
+      photos: this.prodPhotos,
+    });
+    return current !== this.productSnapshot;
+  }
+
+  readonly canDismissProductModal = async (): Promise<boolean> => {
+    if (this.allowProductDismiss || !this.isProductDirty()) {
+      this.allowProductDismiss = false;
+      return true;
+    }
+    return this.confirmDiscardOrSaveProduct();
+  };
+
+  async requestCloseProductModal(): Promise<void> {
+    const ok = await this.canDismissProductModal();
+    if (ok) {
+      this.allowProductDismiss = true;
+      this.isProductModalOpen.set(false);
+    }
+  }
+
+  private async confirmDiscardOrSaveProduct(): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      void this.alertCtrl
+        .create({
+          header: 'Tienes cambios sin guardar',
+          message: '¿Deseas guardar los cambios del producto o descartarlos?',
+          buttons: [
+            {
+              text: 'Seguir editando',
+              role: 'cancel',
+              handler: () => resolve(false),
+            },
+            {
+              text: 'Cancelar cambios',
+              role: 'destructive',
+              handler: () => {
+                this.allowProductDismiss = true;
+                resolve(true);
+              },
+            },
+            {
+              text: 'Guardar',
+              handler: () => {
+                this.allowProductDismiss = true;
+                void this.saveProduct();
+                resolve(true);
+              },
+            },
+          ],
+        })
+        .then((alert) => alert.present());
+    });
   }
 
   async onFilePicked(event: Event): Promise<void> {
@@ -235,6 +315,7 @@ export class ProStorePage implements OnInit {
         imageUrl: photos[0] || undefined,
       });
       this.selectedCategoryId.set(catId || 'uncategorized');
+      this.allowProductDismiss = true;
       this.isProductModalOpen.set(false);
       await this.toast('Producto actualizado');
       return;
@@ -254,6 +335,7 @@ export class ProStorePage implements OnInit {
       return;
     }
     this.selectedCategoryId.set(catId || 'uncategorized');
+    this.allowProductDismiss = true;
     this.isProductModalOpen.set(false);
     await this.toast('Producto agregado a la tienda');
   }
@@ -261,7 +343,7 @@ export class ProStorePage implements OnInit {
   async quickSale(product: ProductItem): Promise<void> {
     const res = this.store.recordQuickProductSale(product.id, 1);
     if (!res.ok) {
-      await this.toast(res.error ?? 'Sin stock disponible');
+      await this.toast(res.error ?? 'Producto agotado');
       return;
     }
     await this.toast(`Venta registrada: ${product.name} · ${formatDop(product.priceDop)}`);
@@ -270,7 +352,7 @@ export class ProStorePage implements OnInit {
   openQuickSaleModal(): void {
     const list = this.inStockProducts();
     if (list.length === 0) {
-      void this.toast('No hay productos con stock disponible.');
+      void this.toast('No hay productos disponibles para vender.');
       return;
     }
     this.saleProductId = list[0].id;
@@ -300,7 +382,7 @@ export class ProStorePage implements OnInit {
 
   async restockProduct(product: ProductItem, delta = 5): Promise<void> {
     this.store.updateProduct(product.id, { stockQty: product.stockQty + delta });
-    await this.toast(`Stock actualizado: ${product.name} (${product.stockQty + delta})`);
+    await this.toast(`Inventario actualizado: ${product.name} (${product.stockQty + delta})`);
   }
 
   async deleteProduct(product: ProductItem): Promise<void> {
@@ -353,7 +435,6 @@ export class ProStorePage implements OnInit {
   }
 
   private async toast(message: string): Promise<void> {
-    const t = await this.toastCtrl.create({ message, duration: 2200, position: 'top', color: 'dark' });
-    await t.present();
+    await this.appToast.show(message);
   }
 }

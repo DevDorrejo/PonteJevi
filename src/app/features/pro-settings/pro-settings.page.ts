@@ -2,11 +2,13 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { IonContent, IonIcon, IonModal, ToastController } from '@ionic/angular/standalone';
+import { IonContent, IonIcon, IonModal } from '@ionic/angular/standalone';
 import { formatDop } from '../../core/models/analytics.model';
 import { PlanTier, PlanTrack, getPlansByTrack } from '../../core/models/barber.model';
 import { buildBarberShareUrl, buildQrSvgDataUrl } from '../../core/models/qr.model';
+import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
+import { NativeShareService } from '../../core/services/native-share.service';
 import { EmailChangeCardComponent } from '../../shared/components/email-change-card/email-change-card.component';
 
 @Component({
@@ -26,7 +28,8 @@ import { EmailChangeCardComponent } from '../../shared/components/email-change-c
 })
 export class ProSettingsPage implements OnInit {
   private router = inject(Router);
-  private toastCtrl = inject(ToastController);
+  private appToast = inject(AppToastService);
+  private nativeShare = inject(NativeShareService);
   store = inject(BarbershopStoreService);
 
   planTrack = signal<PlanTrack>('barber');
@@ -63,20 +66,21 @@ export class ProSettingsPage implements OnInit {
   async shareQrLink(): Promise<void> {
     const url = this.shareUrl();
     if (!url) return;
-    const title = this.barber()?.name || 'Ponte Jevi RD';
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({
-          title: `Reserva con ${title}`,
-          text: `Agenda tu turno en Ponte Jevi RD con ${title}`,
-          url,
-        });
-        return;
-      } catch {
-        // User cancelled or unsupported
-      }
+    const title = this.barber()?.name || 'Ponte Jevi';
+    const result = await this.nativeShare.share({
+      title: `Reserva con ${title}`,
+      text: `Agenda tu turno en Ponte Jevi con ${title}`,
+      url,
+    });
+    if (result === 'copied') {
+      await this.toast('Enlace copiado');
     }
-    await this.copyShareLink();
+  }
+
+  toggleLoyalty(): void {
+    const next = !this.store.isLoyaltyEnabledForOwner();
+    this.store.toggleOwnerLoyaltyEnabled(next);
+    void this.toast(next ? 'Fidelidad activada (corte gratis cada 9)' : 'Fidelidad desactivada');
   }
 
   money(amount: number): string {
@@ -119,7 +123,6 @@ export class ProSettingsPage implements OnInit {
   }
 
   private async toast(message: string): Promise<void> {
-    const t = await this.toastCtrl.create({ message, duration: 2200, position: 'top', color: 'dark' });
-    await t.present();
+    await this.appToast.show(message);
   }
 }

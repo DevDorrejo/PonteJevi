@@ -27,6 +27,23 @@
           <span class="pj-kicker">MI PERFIL</span>
           <label class="pj-field"><span>Nombre</span><input type="text" [(ngModel)]="name" /></label>
           <label class="pj-field"><span>Especialidad</span><input type="text" [(ngModel)]="specialty" /></label>
+          <div class="pj-toggle-row">
+            <div>
+              <strong>Programa de fidelidad</strong>
+              <small>1 corte gratis cada 9 completados</small>
+            </div>
+            <button
+              type="button"
+              class="pj-switch"
+              [class.on]="store.isLoyaltyEnabledForOwner()"
+              (click)="toggleLoyalty()"
+              role="switch"
+              [attr.aria-checked]="store.isLoyaltyEnabledForOwner()"
+              aria-label="Activar programa de fidelidad"
+            >
+              <span class="pj-knob"></span>
+            </button>
+          </div>
           <button type="button" class="pj-primary-btn" (click)="saveSettings()">Guardar cambios</button>
         </section>
 
@@ -84,7 +101,7 @@
   </div>
 
   <!-- Mi QR de Reservas Modal -->
-  <ion-modal [isOpen]="isQrModalOpen()" (didDismiss)="isQrModalOpen.set(false)" [initialBreakpoint]="0.72" [breakpoints]="[0, 0.72]">
+  <ion-modal [isOpen]="isQrModalOpen()" (didDismiss)="isQrModalOpen.set(false)" cssClass="pj-dialog-compact">
     <ng-template>
       <div class="pj-qr-modal">
         <div class="pj-qr-head">
