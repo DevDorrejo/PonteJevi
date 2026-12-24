@@ -93,10 +93,13 @@ import {
   warningOutline,
 } from 'ionicons/icons';
 import { Subscription, filter } from 'rxjs';
+import { parseBookingDeepLink } from './core/models/qr.model';
+import { AppToastService } from './core/services/app-toast.service';
 import { BarbershopStoreService } from './core/services/barbershop-store.service';
 import { ChatService } from './core/services/chat.service';
 import { NativeNotificationService } from './core/services/native-notification.service';
 import { NetworkService } from './core/services/network.service';
+import { SupabaseService } from './core/services/supabase.service';
 
 interface NavItem {
   label: string;
@@ -151,8 +154,10 @@ export class AppComponent implements OnInit, OnDestroy {
   private modalCtrl = inject(ModalController);
   private alertCtrl = inject(AlertController);
   private network = inject(NetworkService);
+  private supabase = inject(SupabaseService);
   private chat = inject(ChatService);
   private nativeNotify = inject(NativeNotificationService);
+  private appToast = inject(AppToastService);
   store = inject(BarbershopStoreService);
 
   currentUrl = signal<string>('/auth');
@@ -189,6 +194,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private routerSub?: Subscription;
   private platformBackSub?: Subscription;
   private capBackHandle?: PluginListenerHandle;
+  private capUrlHandle?: PluginListenerHandle;
   private lastBackPressAt = 0;
   private lastHandledBackAt = 0;
   private lastHandledTurnSeq = 0;
@@ -407,6 +413,21 @@ export class AppComponent implements OnInit, OnDestroy {
           void this.handleBackNavigation();
         });
       });
+
+      this.capUrlHandle = await App.addListener('appUrlOpen', ({ url }) => {
+        this.ngZone.run(() => {
+          void this.handleIncomingDeepLink(url);
+        });
+      });
+
+      try {
+        const launch = await App.getLaunchUrl();
+        if (launch?.url) {
+          void this.handleIncomingDeepLink(launch.url);
+        }
+      } catch {
+        // Ignore launch URL lookup errors
+      }
     }
 
     this.platformBackSub = this.platform.backButton.subscribeWithPriority(20, () => {
@@ -423,7 +444,7 @@ export class AppComponent implements OnInit, OnDestroy {
     actionLabel: string,
     targetRoute: string,
     duration = 3800,
-    title = 'Ponte Jevi RD'
+    title = 'Ponte Jevi'
   ): Promise<void> {
     void this.nativeNotify.notify(title, message);
     const toast = await this.toastCtrl.create({
@@ -447,6 +468,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.routerSub?.unsubscribe();
     this.platformBackSub?.unsubscribe();
     void this.capBackHandle?.remove();
+    void this.capUrlHandle?.remove();
     document.removeEventListener('focusin', this.onFocusIn, true);
     window.removeEventListener('pj-keyboard-change', this.onKeyboardChange);
     window.visualViewport?.removeEventListener('resize', this.onViewportResize);
@@ -480,6 +502,56 @@ export class AppComponent implements OnInit, OnDestroy {
       clearTimeout(timer);
     }
     this.focusScrollTimers = [];
+  }
+
+  private async handleIncomingDeepLink(rawUrl: string): Promise<void> {
+    // Handle Supabase Google OAuth PKCE callback on Android
+    if (/^pontejevi:\/\/auth-callback/i.test(rawUrl)) {
+      try {
+        const url = new URL(rawUrl);
+        const code = url.searchParams.get('code');
+        if (code && this.supabase.client) {
+          const { error } = await this.supabase.client.auth.exchangeCodeForSession(code);
+          if (!error) {
+            await this.store.syncFromCloud();
+            await this.router.navigateByUrl(this.homeRouteForRole(), { replaceUrl: true });
+            return;
+          }
+        }
+      } catch {
+        await this.appToast.show('No se pudo completar el inicio de sesión');
+      }
+      return;
+    }
+
+    const parsed = parseBookingDeepLink(rawUrl);
+    if (!parsed) return;
+
+    if (!this.store.isAuthenticated()) {
+      this.store.setPendingDeepLink(parsed);
+      await this.appToast.show('Inicia sesión para agendar con este barbero');
+      await this.router.navigateByUrl('/auth', { replaceUrl: true });
+      return;
+    }
+
+    if (this.store.isProUser()) {
+      const barber = this.store.getBarberById(parsed.barberId);
+      await this.appToast.show(
+        barber
+          ? `Enlace QR válido para ${barber.name} (${barber.shopName})`
+          : 'Enlace QR de reserva recibido'
+      );
+      return;
+    }
+
+    await this.router.navigate(['/client/home'], {
+      queryParams: {
+        bookBarberId: parsed.barberId,
+        trusted: parsed.trusted ? '1' : null,
+        checkin: parsed.checkin ? '1' : null,
+      },
+      replaceUrl: false,
+    });
   }
 
   private homeRouteForRole(): string {

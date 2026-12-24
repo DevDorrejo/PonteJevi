@@ -26,6 +26,8 @@ export class SupabaseService {
           auth: {
             persistSession: true,
             autoRefreshToken: true,
+            detectSessionInUrl: true,
+            flowType: 'pkce',
           },
         }
       );
@@ -42,7 +44,11 @@ export class SupabaseService {
   }
 
   async uploadReferenceImage(clientId: string, file: File): Promise<string> {
-    return this.uploadToBucket('reference-images', clientId, file);
+    return this.uploadPrivateToBucket('reference-images', clientId, file);
+  }
+
+  async uploadPaymentReceipt(ownerId: string, file: File): Promise<string> {
+    return this.uploadPrivateToBucket('payment-receipts', ownerId, file);
   }
 
   async compressImageFile(
@@ -122,6 +128,30 @@ export class SupabaseService {
         const { data } = supabase.storage.from(bucket).getPublicUrl(filePath);
         if (data?.publicUrl) {
           return data.publicUrl;
+        }
+      }
+    }
+
+    return this.readFileAsDataUrl(processedFile);
+  }
+
+  private async uploadPrivateToBucket(bucket: string, ownerId: string, file: File): Promise<string> {
+    const processedFile = await this.compressImageFile(file);
+    const supabase = this.client;
+    if (supabase && this.network.isOnline()) {
+      const ext = processedFile.name.split('.').pop()?.toLowerCase() || 'jpg';
+      const safeExt = ['jpg', 'jpeg', 'png', 'webp'].includes(ext) ? ext : 'jpg';
+      const filePath = `${ownerId}/${crypto.randomUUID()}.${safeExt}`;
+      const { error } = await supabase.storage.from(bucket).upload(filePath, processedFile, {
+        upsert: true,
+        contentType: processedFile.type || 'image/jpeg',
+      });
+      if (!error) {
+        const { data } = await supabase.storage
+          .from(bucket)
+          .createSignedUrl(filePath, 60 * 60 * 24 * 7);
+        if (data?.signedUrl) {
+          return data.signedUrl;
         }
       }
     }

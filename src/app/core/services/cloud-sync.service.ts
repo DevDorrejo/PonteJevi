@@ -1,0 +1,512 @@
+import { Injectable, inject, signal } from '@angular/core';
+import { RealtimeChannel } from '@supabase/supabase-js';
+import {
+  AppState,
+  AppointmentItem,
+  BankAccountInfo,
+  BarberProfile,
+  DailyCashCloseItem,
+  PlanTier,
+  ProductCategoryItem,
+  ProductItem,
+  ScheduleOverride,
+  ServiceItem,
+  ShopClientItem,
+  ShopExpenseItem,
+  ShopItem,
+  UserAccount,
+  UserRole,
+  normalizePlanTier,
+} from '../models/barber.model';
+import { SupabaseService } from './supabase.service';
+
+export interface CloudSnapshot {
+  profile: UserAccount | null;
+  shops: ShopItem[];
+  barbers: BarberProfile[];
+  appointments: AppointmentItem[];
+  clients: ShopClientItem[];
+  productCategories: ProductCategoryItem[];
+  products: ProductItem[];
+  expenses: ShopExpenseItem[];
+  dailyCashCloses: DailyCashCloseItem[];
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuid(value: string | undefined | null): value is string {
+  return typeof value === 'string' && UUID_RE.test(value);
+}
+
+function initialsFrom(name: string): string {
+  const parts = (name || 'PJ').trim().split(/\s+/).filter(Boolean);
+  return (parts.slice(0, 2).map((p) => p[0] ?? '').join('') || 'PJ').toUpperCase();
+}
+
+@Injectable({ providedIn: 'root' })
+export class CloudSyncService {
+  private supabase = inject(SupabaseService);
+  private channel: RealtimeChannel | null = null;
+  private debounceTimer?: ReturnType<typeof setTimeout>;
+
+  isHydrating = signal(false);
+  lastCloudSyncAt = signal<string | null>(null);
+  lastSyncError = signal<string | null>(null);
+
+  async getSessionUser(): Promise<{ id: string; email: string; name: string } | null> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady()) return null;
+    try {
+      const { data, error } = await client.auth.getSession();
+      if (error || !data.session?.user) return null;
+      const u = data.session.user;
+      const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
+      const rawName = typeof meta['full_name'] === 'string'
+        ? meta['full_name']
+        : typeof meta['name'] === 'string'
+          ? meta['name']
+          : (u.email?.split('@')[0] ?? 'Usuario');
+      return {
+        id: u.id,
+        email: (u.email ?? '').toLowerCase(),
+        name: rawName,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async fetchSnapshot(userId: string): Promise<CloudSnapshot | null> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady() || !isUuid(userId)) {
+      return null;
+    }
+
+    this.isHydrating.set(true);
+    this.lastSyncError.set(null);
+    try {
+      const [
+        profileRes,
+        shopsRes,
+        banksRes,
+        barbersRes,
+        servicesRes,
+        apptsRes,
+        clientsRes,
+        catsRes,
+        productsRes,
+        expensesRes,
+        closesRes,
+      ] = await Promise.all([
+        client.from('profiles').select('*').eq('id', userId).maybeSingle(),
+        client.from('shops').select('*').order('created_at', { ascending: true }),
+        client.from('shop_bank_accounts').select('*').order('created_at', { ascending: true }),
+        client.from('barbers').select('*').order('created_at', { ascending: true }),
+        client.from('services').select('*').order('created_at', { ascending: true }),
+        client.from('appointments').select('*').order('scheduled_at', { ascending: false }).limit(250),
+        client.from('shop_clients').select('*').eq('owner_id', userId).order('name', { ascending: true }),
+        client.from('product_categories').select('*').order('sort_order', { ascending: true }),
+        client.from('products').select('*').order('created_at', { ascending: true }),
+        client.from('shop_expenses').select('*').eq('owner_id', userId).order('incurred_at', { ascending: false }),
+        client.from('daily_cash_closes').select('*').eq('owner_id', userId).order('close_date', { ascending: false }),
+      ]);
+
+      const banksByShop = new Map<string, BankAccountInfo[]>();
+      for (const row of (banksRes.data ?? []) as Record<string, unknown>[]) {
+        const shopId = String(row['shop_id'] ?? '');
+        const list = banksByShop.get(shopId) ?? [];
+        list.push({
+          id: String(row['id']),
+          bankName: String(row['bank_name'] ?? ''),
+          accountType: row['account_type'] === 'Corriente' ? 'Corriente' : 'Ahorro',
+          accountNumber: String(row['account_number'] ?? ''),
+          holderName: String(row['holder_name'] ?? ''),
+        });
+        banksByShop.set(shopId, list);
+      }
+
+      const shops: ShopItem[] = ((shopsRes.data ?? []) as Record<string, unknown>[]).map((s) => ({
+        id: String(s['id']),
+        ownerId: String(s['owner_id']),
+        name: String(s['name'] ?? ''),
+        district: String(s['district'] ?? 'Santo Domingo'),
+        address: String(s['address'] ?? ''),
+        workingHours: String(s['working_hours'] ?? 'Lun - Sáb · 9:00 AM - 7:30 PM'),
+        latitude: Number(s['latitude'] ?? 18.4721),
+        longitude: Number(s['longitude'] ?? -69.9396),
+        isOpen: Boolean(s['is_open'] ?? true),
+        photos: Array.isArray(s['photos']) ? (s['photos'] as string[]) : [],
+        geofenceRadiusMeters: Number(s['geofence_radius_meters'] ?? 250),
+        chairCount: Number(s['chair_count'] ?? 4),
+        scheduleOverrides: Array.isArray(s['schedule_overrides'])
+          ? (s['schedule_overrides'] as ScheduleOverride[])
+          : [],
+        bankAccounts: banksByShop.get(String(s['id'])) ?? [],
+      }));
+
+      const shopMap = new Map(shops.map((s) => [s.id, s]));
+
+      const servicesByBarber = new Map<string, ServiceItem[]>();
+      for (const sr of (servicesRes.data ?? []) as Record<string, unknown>[]) {
+        const barberId = String(sr['barber_id'] ?? '');
+        const list = servicesByBarber.get(barberId) ?? [];
+        list.push({
+          id: String(sr['id']),
+          barberId,
+          shopId: sr['shop_id'] ? String(sr['shop_id']) : undefined,
+          name: String(sr['name'] ?? ''),
+          category: (sr['category'] as ServiceItem['category']) ?? 'Corte',
+          durationMinutes: Number(sr['duration_minutes'] ?? 30),
+          priceDop: Number(sr['price_dop'] ?? 0),
+          presetKey: sr['preset_key'] ? String(sr['preset_key']) : undefined,
+          imageUrl: sr['image_url'] ? String(sr['image_url']) : undefined,
+          active: Boolean(sr['active'] ?? true),
+          deletedAt: sr['deleted_at'] ? String(sr['deleted_at']) : null,
+        });
+        servicesByBarber.set(barberId, list);
+      }
+
+      const barbers: BarberProfile[] = ((barbersRes.data ?? []) as Record<string, unknown>[]).map((b) => {
+        const id = String(b['id']);
+        const shopId = String(b['shop_id'] ?? '');
+        const shop = shopMap.get(shopId);
+        const name = String(b['name'] ?? 'Barbero');
+        return {
+          id,
+          ownerId: String(b['owner_id']),
+          shopId,
+          shopName: shop?.name ?? 'Barbería',
+          kind: 'barbershop',
+          planTier: normalizePlanTier(String(b['plan_tier'] ?? 'barber_free')),
+          name,
+          initials: String(b['initials'] ?? initialsFrom(name)),
+          specialty: String(b['specialty'] ?? 'Cortes y barba'),
+          district: shop?.district ?? 'Santo Domingo',
+          address: shop?.address ?? '',
+          latitude: shop?.latitude ?? 18.4721,
+          longitude: shop?.longitude ?? -69.9396,
+          rating: Number(b['rating'] ?? 5),
+          reviewCount: Number(b['review_count'] ?? 0),
+          isAvailable: Boolean(b['is_available'] ?? true),
+          chairLabel: String(b['chair_label'] ?? 'Silla #1'),
+          workingHours: String(b['working_hours'] ?? shop?.workingHours ?? 'Lun - Sáb · 9:00 AM - 7:30 PM'),
+          commissionPct: Number(b['commission_pct'] ?? 60),
+          deletedAt: b['deleted_at'] ? String(b['deleted_at']) : null,
+          services: servicesByBarber.get(id) ?? [],
+        };
+      });
+
+      const barberMap = new Map(barbers.map((b) => [b.id, b]));
+
+      const appointments: AppointmentItem[] = ((apptsRes.data ?? []) as Record<string, unknown>[]).map((a) => {
+        const barberId = String(a['barber_id'] ?? '');
+        const barber = barberMap.get(barberId);
+        const shopId = a['shop_id'] ? String(a['shop_id']) : barber?.shopId;
+        const shop = shopId ? shopMap.get(shopId) : undefined;
+        const schedIso = String(a['scheduled_at'] ?? a['created_at'] ?? new Date().toISOString());
+        const schedDate = new Date(schedIso);
+        return {
+          id: String(a['id']),
+          clientId: String(a['client_id'] ?? ''),
+          clientName: String(a['client_name'] ?? 'Cliente'),
+          clientPhone: a['client_phone'] ? String(a['client_phone']) : undefined,
+          shopClientId: a['shop_client_id'] ? String(a['shop_client_id']) : undefined,
+          shopId,
+          shopName: shop?.name ?? barber?.shopName ?? 'Barbería',
+          barberId,
+          barberName: barber?.name ?? 'Barbero',
+          serviceId: String(a['service_id'] ?? ''),
+          serviceName: String(a['service_name'] ?? 'Corte'),
+          priceDop: Number(a['price_dop'] ?? 0),
+          durationMinutes: Number(a['duration_minutes'] ?? 30),
+          dateLabel: Number.isNaN(schedDate.getTime())
+            ? 'Hoy'
+            : schedDate.toLocaleDateString('es-DO', { weekday: 'short', day: 'numeric' }),
+          timeLabel: Number.isNaN(schedDate.getTime())
+            ? '9:00 AM'
+            : schedDate.toLocaleTimeString('es-DO', { hour: 'numeric', minute: '2-digit' }),
+          scheduledAt: schedIso,
+          status: (a['status'] as AppointmentItem['status']) ?? 'confirmed',
+          chairCode: String(a['chair_code'] ?? barber?.chairLabel ?? 'Silla #1'),
+          notes: a['notes'] ? String(a['notes']) : undefined,
+          referenceImage: a['reference_image'] ? String(a['reference_image']) : undefined,
+          isWalkIn: Boolean(a['is_walk_in'] ?? false),
+          clientEtaMinutes: a['client_eta_minutes'] != null ? Number(a['client_eta_minutes']) : undefined,
+          clientDistanceMeters: a['client_distance_meters'] != null ? Number(a['client_distance_meters']) : undefined,
+          clientShareEta: Boolean(a['client_share_eta'] ?? false),
+          productItems: Array.isArray(a['product_items']) ? (a['product_items'] as AppointmentItem['productItems']) : [],
+          productsTotalDop: Number(a['products_total_dop'] ?? 0),
+          loyaltyRewardApplied: Boolean(a['loyalty_reward_applied'] ?? false),
+          paymentMethod: a['payment_method'] ? (a['payment_method'] as AppointmentItem['paymentMethod']) : undefined,
+          tipDop: Number(a['tip_dop'] ?? 0),
+          paymentReference: a['payment_reference'] ? String(a['payment_reference']) : undefined,
+          paymentCardLast4: a['payment_card_last4'] ? String(a['payment_card_last4']) : undefined,
+          cashReceivedDop: a['cash_received_dop'] != null ? Number(a['cash_received_dop']) : undefined,
+          cashChangeDop: a['cash_change_dop'] != null ? Number(a['cash_change_dop']) : undefined,
+          paymentReceiptImage: a['payment_receipt_image'] ? String(a['payment_receipt_image']) : undefined,
+          completedAt: a['completed_at'] ? String(a['completed_at']) : undefined,
+          createdAt: String(a['created_at'] ?? new Date().toISOString()),
+        };
+      });
+
+      const clients: ShopClientItem[] = ((clientsRes.data ?? []) as Record<string, unknown>[]).map((c) => ({
+        id: String(c['id']),
+        ownerId: String(c['owner_id']),
+        linkedProfileId: c['linked_profile_id'] ? String(c['linked_profile_id']) : undefined,
+        name: String(c['name'] ?? ''),
+        phone: c['phone'] ? String(c['phone']) : undefined,
+        preferredCut: c['preferred_cut'] ? String(c['preferred_cut']) : undefined,
+        notes: c['notes'] ? String(c['notes']) : undefined,
+        visitCount: Number(c['visit_count'] ?? 0),
+        loyaltyStamps: Number(c['loyalty_stamps'] ?? 0),
+        totalSpentDop: Number(c['total_spent_dop'] ?? 0),
+        lastVisitAt: c['last_visit_at'] ? String(c['last_visit_at']) : undefined,
+        createdAt: String(c['created_at'] ?? new Date().toISOString()),
+      }));
+
+      const productCategories: ProductCategoryItem[] = ((catsRes.data ?? []) as Record<string, unknown>[]).map((pc) => ({
+        id: String(pc['id']),
+        ownerId: String(pc['owner_id']),
+        shopId: pc['shop_id'] ? String(pc['shop_id']) : undefined,
+        name: String(pc['name'] ?? ''),
+        sortOrder: Number(pc['sort_order'] ?? 0),
+      }));
+
+      const products: ProductItem[] = ((productsRes.data ?? []) as Record<string, unknown>[]).map((p) => ({
+        id: String(p['id']),
+        ownerId: String(p['owner_id']),
+        shopId: p['shop_id'] ? String(p['shop_id']) : undefined,
+        categoryId: p['category_id'] ? String(p['category_id']) : '',
+        name: String(p['name'] ?? ''),
+        priceDop: Number(p['price_dop'] ?? 0),
+        stockQty: Number(p['stock_qty'] ?? 0),
+        lowStockThreshold: Number(p['low_stock_threshold'] ?? 3),
+        imageUrl: p['image_url'] ? String(p['image_url']) : undefined,
+        photos: Array.isArray(p['photos']) ? (p['photos'] as string[]) : [],
+        active: Boolean(p['active'] ?? true),
+      }));
+
+      const expenses: ShopExpenseItem[] = ((expensesRes.data ?? []) as Record<string, unknown>[]).map((e) => ({
+        id: String(e['id']),
+        ownerId: String(e['owner_id']),
+        shopId: e['shop_id'] ? String(e['shop_id']) : undefined,
+        category: String(e['category'] ?? 'Operación'),
+        description: String(e['description'] ?? ''),
+        amountDop: Number(e['amount_dop'] ?? 0),
+        incurredAt: String(e['incurred_at'] ?? e['created_at'] ?? new Date().toISOString()),
+        createdAt: String(e['created_at'] ?? new Date().toISOString()),
+      }));
+
+      const dailyCashCloses: DailyCashCloseItem[] = ((closesRes.data ?? []) as Record<string, unknown>[]).map((dc) => ({
+        id: String(dc['id']),
+        ownerId: String(dc['owner_id']),
+        dateKey: String(dc['close_date'] ?? ''),
+        systemCashDop: 0,
+        systemTransferDop: 0,
+        systemCardDop: 0,
+        systemTipsDop: 0,
+        cashExpensesDop: 0,
+        expectedCashDop: Number(dc['expected_cash_dop'] ?? 0),
+        countedCashDop: Number(dc['counted_cash_dop'] ?? 0),
+        differenceDop: Number(dc['difference_dop'] ?? 0),
+        notes: dc['note'] ? String(dc['note']) : undefined,
+        createdAt: String(dc['created_at'] ?? new Date().toISOString()),
+      }));
+
+      const pRow = profileRes.data as Record<string, unknown> | null;
+      let profile: UserAccount | null = null;
+      if (pRow) {
+        const ownedBarber = barbers.find((b) => b.ownerId === userId);
+        profile = {
+          id: String(pRow['id']),
+          name: String(pRow['full_name'] ?? 'Usuario'),
+          email: String(pRow['email'] ?? ''),
+          role: (pRow['role'] as UserRole) ?? 'client',
+          provider: 'google',
+          avatarInitials: String(pRow['avatar_initials'] ?? initialsFrom(String(pRow['full_name'] ?? 'PJ'))),
+          phone: pRow['phone'] ? String(pRow['phone']) : undefined,
+          preferredCutNote: pRow['preferred_cut_note'] ? String(pRow['preferred_cut_note']) : undefined,
+          trustedBarberId: pRow['trusted_barber_id'] ? String(pRow['trusted_barber_id']) : null,
+          openTrustedCatalogFirst: Boolean(pRow['open_trusted_catalog_first'] ?? true),
+          clientGeofenceAlertMeters: Number(pRow['client_geofence_alert_meters'] ?? 250),
+          planTier: normalizePlanTier(String(pRow['plan_tier'] ?? 'barber_free')) as PlanTier,
+          barberId: ownedBarber?.id,
+          homeLocation:
+            pRow['home_latitude'] != null && pRow['home_longitude'] != null
+              ? {
+                  latitude: Number(pRow['home_latitude']),
+                  longitude: Number(pRow['home_longitude']),
+                  address: pRow['home_address'] ? String(pRow['home_address']) : undefined,
+                }
+              : undefined,
+        };
+      }
+
+      this.lastCloudSyncAt.set(new Date().toISOString());
+      return {
+        profile,
+        shops,
+        barbers,
+        appointments,
+        clients,
+        productCategories,
+        products,
+        expenses,
+        dailyCashCloses,
+      };
+    } catch (err) {
+      this.lastSyncError.set(err instanceof Error ? err.message : 'Error al sincronizar con Supabase');
+      return null;
+    } finally {
+      this.isHydrating.set(false);
+    }
+  }
+
+  async upsertProfile(user: UserAccount): Promise<void> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady() || !isUuid(user.id)) return;
+    try {
+      await client.from('profiles').upsert({
+        id: user.id,
+        email: user.email,
+        full_name: user.name,
+        phone: user.phone ?? null,
+        avatar_initials: user.avatarInitials || initialsFrom(user.name),
+        preferred_cut_note: user.preferredCutNote ?? '',
+        role: user.role,
+        plan_tier: user.planTier ?? (user.role === 'shop_owner' ? 'shop_pro' : 'barber_free'),
+        trusted_barber_id: isUuid(user.trustedBarberId) ? user.trustedBarberId : null,
+        open_trusted_catalog_first: Boolean(user.openTrustedCatalogFirst ?? true),
+        client_geofence_alert_meters: user.clientGeofenceAlertMeters ?? 250,
+        home_latitude: user.homeLocation?.latitude ?? null,
+        home_longitude: user.homeLocation?.longitude ?? null,
+        home_address: user.homeLocation?.address ?? null,
+      });
+    } catch {
+      // Best-effort sync; offline queue retries later.
+    }
+  }
+
+  async pushStateDiff(prev: AppState, next: AppState): Promise<void> {
+    const client = this.supabase.client;
+    const user = next.currentUser;
+    if (!client || !this.supabase.isCloudReady() || !user || !isUuid(user.id)) return;
+
+    try {
+      if (JSON.stringify(prev.currentUser) !== JSON.stringify(next.currentUser)) {
+        await this.upsertProfile(user);
+      }
+
+      const prevShops = new Map((prev.shops ?? []).map((s) => [s.id, JSON.stringify(s)]));
+      for (const s of next.shops ?? []) {
+        if (s.ownerId === user.id && isUuid(s.id) && prevShops.get(s.id) !== JSON.stringify(s)) {
+          await client.from('shops').upsert({
+            id: s.id,
+            owner_id: s.ownerId,
+            name: s.name,
+            district: s.district,
+            address: s.address,
+            working_hours: s.workingHours,
+            latitude: s.latitude,
+            longitude: s.longitude,
+            is_open: s.isOpen,
+            photos: s.photos ?? [],
+            geofence_radius_meters: s.geofenceRadiusMeters ?? 250,
+            chair_count: s.chairCount ?? 4,
+            schedule_overrides: s.scheduleOverrides ?? [],
+          });
+        }
+      }
+
+      const prevBarbers = new Map(prev.barbers.map((b) => [b.id, JSON.stringify(b)]));
+      for (const b of next.barbers) {
+        if (b.ownerId === user.id && isUuid(b.id) && isUuid(b.shopId) && prevBarbers.get(b.id) !== JSON.stringify(b)) {
+          await client.from('barbers').upsert({
+            id: b.id,
+            owner_id: b.ownerId,
+            shop_id: b.shopId,
+            name: b.name,
+            specialty: b.specialty,
+            chair_label: b.chairLabel,
+            initials: b.initials,
+            is_available: b.isAvailable,
+            working_hours: b.workingHours,
+            plan_tier: b.planTier ?? 'barber_free',
+            commission_pct: b.commissionPct ?? 60,
+            deleted_at: b.deletedAt ?? null,
+          });
+        }
+      }
+
+      const prevAppts = new Map(prev.appointments.map((a) => [a.id, JSON.stringify(a)]));
+      for (const a of next.appointments) {
+        if (isUuid(a.id) && isUuid(a.barberId) && prevAppts.get(a.id) !== JSON.stringify(a)) {
+          await client.from('appointments').upsert({
+            id: a.id,
+            client_id: isUuid(a.clientId) ? a.clientId : null,
+            client_name: a.clientName,
+            client_phone: a.clientPhone ?? null,
+            shop_id: isUuid(a.shopId) ? a.shopId : null,
+            barber_id: a.barberId,
+            service_id: isUuid(a.serviceId) ? a.serviceId : null,
+            service_name: a.serviceName,
+            price_dop: a.priceDop,
+            duration_minutes: a.durationMinutes,
+            chair_code: a.chairCode,
+            scheduled_at: a.scheduledAt ?? a.createdAt,
+            status: a.status,
+            notes: a.notes ?? '',
+            reference_image: a.referenceImage ?? null,
+            is_walk_in: Boolean(a.isWalkIn),
+            client_eta_minutes: a.clientEtaMinutes ?? null,
+            client_distance_meters: a.clientDistanceMeters ?? null,
+            client_share_eta: Boolean(a.clientShareEta),
+            shop_client_id: isUuid(a.shopClientId) ? a.shopClientId : null,
+            product_items: a.productItems ?? [],
+            products_total_dop: a.productsTotalDop ?? 0,
+            loyalty_reward_applied: Boolean(a.loyaltyRewardApplied),
+            payment_method: a.paymentMethod ?? null,
+            tip_dop: a.tipDop ?? 0,
+            payment_reference: a.paymentReference ?? null,
+            payment_card_last4: a.paymentCardLast4 ?? null,
+            cash_received_dop: a.cashReceivedDop ?? null,
+            cash_change_dop: a.cashChangeDop ?? null,
+            payment_receipt_image: a.paymentReceiptImage ?? null,
+            completed_at: a.completedAt ?? null,
+          });
+        }
+      }
+    } catch {
+      // Errors are non-fatal; next online sync retries cleanly.
+    }
+  }
+
+  subscribeRealtime(onRemoteChange: () => void): void {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady()) return;
+    this.unsubscribeRealtime();
+
+    const trigger = () => {
+      if (this.debounceTimer) clearTimeout(this.debounceTimer);
+      this.debounceTimer = setTimeout(() => onRemoteChange(), 350);
+    };
+
+    this.channel = client
+      .channel('pontejevi-live-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments' }, trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'barbers' }, trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'shops' }, trigger)
+      .subscribe();
+  }
+
+  unsubscribeRealtime(): void {
+    if (this.debounceTimer) {
+      clearTimeout(this.debounceTimer);
+      this.debounceTimer = undefined;
+    }
+    if (this.channel && this.supabase.client) {
+      void this.supabase.client.removeChannel(this.channel);
+    }
+    this.channel = null;
+  }
+}
