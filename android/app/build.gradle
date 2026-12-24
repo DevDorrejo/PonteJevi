@@ -16,8 +16,21 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (System.getenv("PONTEJEVI_KEYSTORE_PATH")) {
+                storeFile file(System.getenv("PONTEJEVI_KEYSTORE_PATH"))
+                storePassword System.getenv("PONTEJEVI_KEYSTORE_PASS")
+                keyAlias System.getenv("PONTEJEVI_KEY_ALIAS")
+                keyPassword System.getenv("PONTEJEVI_KEY_PASS")
+            }
+        }
+    }
     buildTypes {
         release {
+            if (System.getenv("PONTEJEVI_KEYSTORE_PATH")) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

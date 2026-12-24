@@ -4,6 +4,7 @@
     <application
         android:allowBackup="true"
         android:enableOnBackInvokedCallback="false"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -22,6 +23,23 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="pontejevi" android:host="book" />
+                <data android:scheme="pontejevi" android:host="auth-callback" />
+            </intent-filter>
+
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="pontejevi.app" android:pathPrefix="/book" />
+                <data android:scheme="https" android:host="pontejevi.com" android:pathPrefix="/book" />
+                <data android:scheme="https" android:host="pontejevi.do" android:pathPrefix="/book" />
             </intent-filter>
 
         </activity>

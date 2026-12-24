@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.pontejevi.app",
+      "sha256_cert_fingerprints": [
+        "9F:11:6D:C8:62:FC:4B:AC:11:07:9D:B9:46:67:18:D4:13:75:D3:2D:F9:F3:A0:F9:FF:64:FD:D8:BB:46:60:02"
+      ]
+    }
+  }
+]
