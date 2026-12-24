@@ -4,13 +4,19 @@ import {
   AppointmentItem,
   AppointmentProductLine,
   AppointmentStatus,
+  BankAccountInfo,
   BarberKind,
   BarberProfile,
+  CUT_TRASH_RETENTION_DAYS,
+  ChairSlotStatus,
   ChatMessage,
   DEFAULT_GEOFENCE_ALERT_METERS,
+  DEFAULT_SHOP_CHAIR_COUNT,
+  DailyCashCloseItem,
   DaySlot,
   HomeLocation,
   LOYALTY_STAMPS_FOR_REWARD,
+  MAX_SHOP_CHAIR_COUNT,
   PaymentMethod,
   PlanDefinition,
   PlanTier,
@@ -23,13 +29,18 @@ import {
   ShopItem,
   UserAccount,
   UserRole,
+  computeShopChairSlots,
+  formatChairLabel,
   getPlanDefinition,
   getPresetImageUrl,
   normalizePlanTier,
+  parseChairNumber,
 } from '../models/barber.model';
 import { GeoPoint, haversineDistanceMeters } from '../models/location.model';
 import { formatPhoneNumber } from '../models/phone.model';
-import { isOpenNow } from '../models/working-hours.model';
+import { isOpenNow, toLocalDateKey } from '../models/working-hours.model';
+import { environment } from '../../../environments/environment';
+import { CloudSyncService } from './cloud-sync.service';
 import { NetworkService } from './network.service';
 import { OfflineStorageService } from './offline-storage.service';
 import { SupabaseService } from './supabase.service';
@@ -37,7 +48,7 @@ import { SupabaseService } from './supabase.service';
 export const DEMO_CLIENT_ACCOUNT: UserAccount = {
   id: 'client-walddys',
   name: 'Walddys Dorrejo',
-  email: 'cliente@pontejevi.do',
+  email: 'cliente@pontejevi.app',
   role: 'client',
   provider: 'demo',
   avatarInitials: 'WD',
@@ -51,7 +62,7 @@ export const DEMO_CLIENT_ACCOUNT: UserAccount = {
 export const DEMO_BARBER_ACCOUNT: UserAccount = {
   id: 'barber-user-carlos',
   name: 'Carlos Reyes',
-  email: 'carlos@pontejevi.do',
+  email: 'carlos@pontejevi.app',
   role: 'barber',
   provider: 'demo',
   planTier: 'barber_free',
@@ -63,7 +74,7 @@ export const DEMO_BARBER_ACCOUNT: UserAccount = {
 export const DEMO_OWNER_ACCOUNT: UserAccount = {
   id: 'owner-user-jose',
   name: 'José Martínez',
-  email: 'barberia@pontejevi.do',
+  email: 'barberia@pontejevi.app',
   role: 'shop_owner',
   provider: 'demo',
   planTier: 'shop_pro',
@@ -106,18 +117,37 @@ function computeInitials(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
+function normalizeShopNameKey(name?: string | null): string {
+  return (name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
 function createInitialShops(): ShopItem[] {
   return [
     {
       id: 'shop-clasico',
       ownerId: DEMO_OWNER_ACCOUNT.id,
-      name: 'Barbería El Clásico RD',
+      name: 'Barbería El Clásico',
       district: 'Piantini',
       address: 'Av. Winston Churchill #45',
       workingHours: 'Lun - Sáb · 9:00 AM - 7:30 PM',
       latitude: 18.4721,
       longitude: -69.9396,
       geofenceRadiusMeters: 250,
+      chairCount: DEFAULT_SHOP_CHAIR_COUNT,
+      bankAccounts: [
+        {
+          id: 'bank-clasico-1',
+          bankName: 'Banreservas',
+          accountType: 'Ahorro',
+          accountNumber: '960-123456-7',
+          holderName: 'José Martínez',
+        },
+      ],
       photos: [],
       isOpen: true,
     },
@@ -131,6 +161,8 @@ function createInitialShops(): ShopItem[] {
       latitude: 18.4730,
       longitude: -69.8834,
       geofenceRadiusMeters: 250,
+      chairCount: DEFAULT_SHOP_CHAIR_COUNT,
+      bankAccounts: [],
       photos: [],
       isOpen: true,
     },
@@ -144,6 +176,8 @@ function createInitialShops(): ShopItem[] {
       latitude: 18.4754,
       longitude: -69.9278,
       geofenceRadiusMeters: 250,
+      chairCount: 1,
+      bankAccounts: [],
       photos: [],
       isOpen: true,
     },
@@ -159,7 +193,7 @@ function createInitialBarbers(): BarberProfile[] {
       planTier: 'shop_pro',
       commissionPct: 60,
       name: 'José Martínez',
-      shopName: 'Barbería El Clásico RD',
+      shopName: 'Barbería El Clásico',
       specialty: 'Skin Fade · Barba a navaja',
       kind: 'barbershop',
       district: 'Piantini',
@@ -493,7 +527,7 @@ function createInitialAppointments(): AppointmentItem[] {
       shopId: 'shop-clasico',
       barberId: 'barber-jose',
       barberName: 'José Martínez',
-      shopName: 'Barbería El Clásico RD',
+      shopName: 'Barbería El Clásico',
       serviceId: 'srv-jose-2',
       serviceName: 'Skin Fade Limpio',
       priceDop: 550,
@@ -519,7 +553,7 @@ function createInitialAppointments(): AppointmentItem[] {
       shopId: 'shop-clasico',
       barberId: 'barber-jose',
       barberName: 'José Martínez',
-      shopName: 'Barbería El Clásico RD',
+      shopName: 'Barbería El Clásico',
       serviceId: 'srv-jose-1',
       serviceName: 'Skin Fade + Barba',
       priceDop: 750,
@@ -579,7 +613,7 @@ function createInitialAppointments(): AppointmentItem[] {
       shopId: 'shop-clasico',
       barberId: 'barber-jose',
       barberName: 'José Martínez',
-      shopName: 'Barbería El Clásico RD',
+      shopName: 'Barbería El Clásico',
       serviceId: 'srv-jose-1',
       serviceName: 'Skin Fade + Barba',
       priceDop: 750,
@@ -626,7 +660,7 @@ function createInitialAppointments(): AppointmentItem[] {
       shopId: 'shop-clasico',
       barberId: 'barber-jose',
       barberName: 'José Martínez',
-      shopName: 'Barbería El Clásico RD',
+      shopName: 'Barbería El Clásico',
       serviceId: 'srv-jose-2',
       serviceName: 'Skin Fade Limpio',
       priceDop: 550,
@@ -669,7 +703,7 @@ function createInitialAppointments(): AppointmentItem[] {
       shopId: 'shop-clasico',
       barberId: 'barber-jose',
       barberName: 'José Martínez',
-      shopName: 'Barbería El Clásico RD',
+      shopName: 'Barbería El Clásico',
       serviceId: 'srv-jose-3',
       serviceName: 'Corte Clásico a Tijera',
       priceDop: 550,
@@ -733,7 +767,26 @@ function createInitialAccounts(): UserAccount[] {
   ];
 }
 
+export function buildEmptyProductionState(): AppState {
+  return {
+    currentUser: null,
+    registeredAccounts: [],
+    shops: [],
+    barbers: [],
+    appointments: [],
+    messages: [],
+    clients: [],
+    productCategories: [],
+    products: [],
+    expenses: [],
+    dailyCashCloses: [],
+  };
+}
+
 function buildInitialState(): AppState {
+  if (environment.production) {
+    return buildEmptyProductionState();
+  }
   return {
     currentUser: null,
     registeredAccounts: createInitialAccounts(),
@@ -745,6 +798,7 @@ function buildInitialState(): AppState {
     productCategories: createInitialProductCategories(),
     products: createInitialProducts(),
     expenses: createInitialExpenses(),
+    dailyCashCloses: [],
   };
 }
 
@@ -753,12 +807,14 @@ export class BarbershopStoreService {
   private network = inject(NetworkService);
   private offlineStorage = inject(OfflineStorageService);
   private supabase = inject(SupabaseService, { optional: true });
+  private cloudSync = inject(CloudSyncService, { optional: true });
 
   daySlots: DaySlot[] = INITIAL_DAY_SLOTS;
 
   private state = signal<AppState>(buildInitialState());
   isReady = signal(false);
   pendingAutoOpenTrustedCatalog = signal(false);
+  pendingDeepLink = signal<{ barberId: string; trusted: boolean; checkin: boolean } | null>(null);
   pendingEmailChange = signal<{
     newEmail: string;
     code: string;
@@ -811,17 +867,32 @@ export class BarbershopStoreService {
 
   shops = computed<ShopItem[]>(() => this.state().shops ?? []);
   messages = computed<ChatMessage[]>(() => this.state().messages ?? []);
-  barbers = computed<BarberProfile[]>(() => this.state().barbers);
+  allBarbers = computed<BarberProfile[]>(() => this.state().barbers);
+  barbers = computed<BarberProfile[]>(() =>
+    this.state().barbers.filter((b) => !b.deletedAt)
+  );
   appointments = computed<AppointmentItem[]>(() => this.state().appointments);
   clients = computed<ShopClientItem[]>(() => this.state().clients ?? []);
   productCategories = computed<ProductCategoryItem[]>(() => this.state().productCategories ?? []);
   products = computed<ProductItem[]>(() => this.state().products ?? []);
   expenses = computed<ShopExpenseItem[]>(() => this.state().expenses ?? []);
+  dailyCashCloses = computed<DailyCashCloseItem[]>(() => this.state().dailyCashCloses ?? []);
 
   currentOwnerShops = computed<ShopItem[]>(() => {
     const user = this.currentUser();
     if (!user) return [];
-    return this.shops().filter((shop) => shop.ownerId === user.id);
+    const seenIds = new Set<string>();
+    const seenNames = new Set<string>();
+    const result: ShopItem[] = [];
+    for (const shop of this.shops()) {
+      if (shop.ownerId !== user.id) continue;
+      const nameKey = normalizeShopNameKey(shop.name);
+      if (seenIds.has(shop.id) || (nameKey && seenNames.has(nameKey))) continue;
+      seenIds.add(shop.id);
+      if (nameKey) seenNames.add(nameKey);
+      result.push(shop);
+    }
+    return result;
   });
 
   currentOwnerBarbers = computed<BarberProfile[]>(() => {
@@ -830,6 +901,46 @@ export class BarbershopStoreService {
     return this.barbers().filter(
       (barber) => barber.ownerId === user.id || barber.id === user.barberId
     );
+  });
+
+  deletedOwnerBarbers = computed<BarberProfile[]>(() => {
+    const user = this.currentUser();
+    if (!user) return [];
+    return this.allBarbers().filter(
+      (barber) => Boolean(barber.deletedAt) && barber.ownerId === user.id
+    );
+  });
+
+  trashedOwnerServices = computed<
+    Array<ServiceItem & { barberName: string; shopName: string; daysLeft: number }>
+  >(() => {
+    const now = Date.now();
+    const retentionMs = CUT_TRASH_RETENTION_DAYS * 86_400_000;
+    const rows: Array<ServiceItem & { barberName: string; shopName: string; daysLeft: number }> = [];
+    for (const barber of this.currentOwnerBarbers()) {
+      for (const srv of barber.services ?? []) {
+        if (!srv.deletedAt) continue;
+        const deletedMs = Date.parse(srv.deletedAt);
+        if (!Number.isFinite(deletedMs)) continue;
+        const remainingMs = deletedMs + retentionMs - now;
+        if (remainingMs <= 0) continue;
+        rows.push({
+          ...srv,
+          barberName: barber.name,
+          shopName: barber.shopName,
+          daysLeft: Math.max(1, Math.ceil(remainingMs / 86_400_000)),
+        });
+      }
+    }
+    return rows.sort((a, b) => Date.parse(b.deletedAt!) - Date.parse(a.deletedAt!));
+  });
+
+  ownerDailyCashCloses = computed<DailyCashCloseItem[]>(() => {
+    const user = this.currentUser();
+    if (!user) return [];
+    return this.dailyCashCloses()
+      .filter((c) => c.ownerId === user.id)
+      .sort((a, b) => b.dateKey.localeCompare(a.dateKey));
   });
 
   ownerClients = computed<ShopClientItem[]>(() => {
@@ -887,6 +998,7 @@ export class BarbershopStoreService {
     const user = this.currentUser();
     const barber = this.trustedBarber();
     if (!user || !barber?.ownerId) return null;
+    if (!this.isLoyaltyEnabledForShop(barber.shopId)) return null;
     return (
       this.clients().find(
         (c) =>
@@ -894,6 +1006,55 @@ export class BarbershopStoreService {
           (c.linkedClientId === user.id || (user.phone && c.phone === user.phone))
       ) ?? null
     );
+  });
+
+  isLoyaltyEnabledForShop(shopId?: string | null): boolean {
+    if (!shopId) return true;
+    const shop = this.shops().find((s) => s.id === shopId);
+    return shop ? shop.loyaltyEnabled !== false : true;
+  }
+
+  isLoyaltyEnabledForOwner = computed<boolean>(() => {
+    const shops = this.currentOwnerShops();
+    if (shops.length === 0) return true;
+    return shops.some((s) => s.loyaltyEnabled !== false);
+  });
+
+  toggleOwnerLoyaltyEnabled(enabled: boolean): void {
+    const ownerShopIds = new Set(this.currentOwnerShops().map((s) => s.id));
+    if (ownerShopIds.size === 0) return;
+    this.updateState((current) => ({
+      ...current,
+      shops: (current.shops ?? []).map((s) =>
+        ownerShopIds.has(s.id)
+          ? { ...s, loyaltyEnabled: enabled, syncStatus: this.network.isOnline() ? 'synced' : 'pending' }
+          : s
+      ),
+    }));
+  }
+
+  ownerTodaySummary = computed<{
+    completedCount: number;
+    totalRevenueDop: number;
+    totalTipsDop: number;
+  }>(() => {
+    const todayKey = toLocalDateKey(new Date());
+    let completedCount = 0;
+    let totalRevenueDop = 0;
+    let totalTipsDop = 0;
+    for (const apt of this.ownerAllAppointments()) {
+      if (apt.status !== 'completed') continue;
+      const refIso = apt.completedAt || apt.createdAt;
+      const parsed = Date.parse(refIso);
+      if (!Number.isFinite(parsed) || toLocalDateKey(new Date(parsed)) !== todayKey) continue;
+      completedCount += 1;
+      const cut = apt.loyaltyRewardApplied ? 0 : Math.max(0, apt.priceDop || 0);
+      const prods = Math.max(0, apt.productsTotalDop || 0);
+      const tip = Math.max(0, apt.tipDop || 0);
+      totalRevenueDop += cut + prods + tip;
+      totalTipsDop += tip;
+    }
+    return { completedCount, totalRevenueDop, totalTipsDop };
   });
 
   clientAppointments = computed<AppointmentItem[]>(() => {
@@ -904,15 +1065,17 @@ export class BarbershopStoreService {
       .sort((a, b) => this.appointmentSortValue(b) - this.appointmentSortValue(a));
   });
 
-  clientActiveAppointment = computed<AppointmentItem | null>(() => {
-    return (
-      this.clientAppointments().find(
-        (apt) =>
-          apt.status !== 'completed' &&
-          apt.status !== 'cancelled' &&
-          apt.status !== 'no_show'
-      ) ?? null
+  clientActiveAppointments = computed<AppointmentItem[]>(() => {
+    return this.clientAppointments().filter(
+      (apt) =>
+        apt.status !== 'completed' &&
+        apt.status !== 'cancelled' &&
+        apt.status !== 'no_show'
     );
+  });
+
+  clientActiveAppointment = computed<AppointmentItem | null>(() => {
+    return this.clientActiveAppointments()[0] ?? null;
   });
 
   clientCalledAppointment = computed<AppointmentItem | null>(() => {
@@ -1321,7 +1484,40 @@ export class BarbershopStoreService {
 
   logout(): void {
     this.pendingAutoOpenTrustedCatalog.set(false);
+    this.cloudSync?.unsubscribeRealtime();
+    void this.supabase?.client?.auth.signOut();
     this.updateState((current) => ({ ...current, currentUser: null }));
+  }
+
+  async syncFromCloud(userId?: string): Promise<boolean> {
+    if (!this.cloudSync) return false;
+    const sessionUser = userId ? { id: userId } : await this.cloudSync.getSessionUser();
+    if (!sessionUser?.id) return false;
+    const snap = await this.cloudSync.fetchSnapshot(sessionUser.id);
+    if (!snap) return false;
+    this.state.update((current) => ({
+      ...current,
+      currentUser: snap.profile ?? current.currentUser,
+      shops: snap.shops.length > 0 || environment.production ? snap.shops : current.shops,
+      barbers: snap.barbers.length > 0 || environment.production ? snap.barbers : current.barbers,
+      appointments:
+        snap.appointments.length > 0 || environment.production ? snap.appointments : current.appointments,
+      clients: snap.clients.length > 0 || environment.production ? snap.clients : current.clients,
+      productCategories:
+        snap.productCategories.length > 0 || environment.production
+          ? snap.productCategories
+          : current.productCategories,
+      products: snap.products.length > 0 || environment.production ? snap.products : current.products,
+      expenses: snap.expenses.length > 0 || environment.production ? snap.expenses : current.expenses,
+      dailyCashCloses:
+        snap.dailyCashCloses.length > 0 || environment.production
+          ? snap.dailyCashCloses
+          : current.dailyCashCloses,
+    }));
+    this.cloudSync.subscribeRealtime(() => {
+      void this.syncFromCloud(sessionUser.id);
+    });
+    return true;
   }
 
   consumeAutoOpenTrustedCatalog(): boolean {
@@ -1330,6 +1526,23 @@ export class BarbershopStoreService {
       this.pendingAutoOpenTrustedCatalog.set(false);
     }
     return shouldOpen;
+  }
+
+  setPendingDeepLink(link: { barberId: string; trusted: boolean; checkin: boolean } | null): void {
+    this.pendingDeepLink.set(link);
+  }
+
+  consumePendingDeepLink(): { barberId: string; trusted: boolean; checkin: boolean } | null {
+    const current = this.pendingDeepLink();
+    if (current) {
+      this.pendingDeepLink.set(null);
+    }
+    return current;
+  }
+
+  setMonthlySavingsTargetPct(pct: number): void {
+    const clamped = Math.min(90, Math.max(0, Math.round(pct)));
+    this.patchCurrentAccount({ monthlySavingsTargetPct: clamped });
   }
 
   // ---------------------------------------------------------------------------
@@ -1519,17 +1732,29 @@ export class BarbershopStoreService {
     latitude?: number;
     longitude?: number;
     geofenceRadiusMeters?: number;
+    chairCount?: number;
   }): { ok: boolean; error?: string; shop?: ShopItem } {
     const user = this.currentUser();
     if (!user || !this.isProUser()) {
       return { ok: false, error: 'No tienes permiso para crear locales.' };
     }
     const plan = this.currentPlanDefinition();
-    const existingCount = this.shops().filter((s) => s.ownerId === user.id).length;
-    if (plan.maxShops !== null && existingCount >= plan.maxShops) {
+    const ownerShops = this.shops().filter((s) => s.ownerId === user.id);
+    if (plan.maxShops !== null && ownerShops.length >= plan.maxShops) {
       return {
         ok: false,
         error: `${plan.name} permite máximo ${plan.maxShops} local(es). Sube tu plan para agregar más sucursales.`,
+      };
+    }
+
+    const normalizedName = normalizeShopNameKey(input.name.trim() || 'Nuevo Local');
+    const duplicate = ownerShops.some(
+      (s) => normalizeShopNameKey(s.name) === normalizedName
+    );
+    if (duplicate) {
+      return {
+        ok: false,
+        error: 'Ya tienes un local registrado con ese nombre.',
       };
     }
 
@@ -1547,6 +1772,11 @@ export class BarbershopStoreService {
         1000,
         Math.max(50, Math.round(input.geofenceRadiusMeters ?? DEFAULT_GEOFENCE_ALERT_METERS))
       ),
+      chairCount: Math.max(
+        1,
+        Math.min(MAX_SHOP_CHAIR_COUNT, Math.round(input.chairCount ?? DEFAULT_SHOP_CHAIR_COUNT))
+      ),
+      bankAccounts: [],
       photos: [],
       isOpen: true,
     };
@@ -1568,14 +1798,46 @@ export class BarbershopStoreService {
         | 'latitude'
         | 'longitude'
         | 'geofenceRadiusMeters'
+        | 'chairCount'
+        | 'bankAccounts'
         | 'photos'
         | 'isOpen'
       >
     >
-  ): void {
+  ): { ok: boolean; error?: string } {
+    const existing = this.getShopById(shopId);
+    if (!existing) {
+      return { ok: false, error: 'Local no encontrado.' };
+    }
+    if (patch.name !== undefined) {
+      const nextKey = normalizeShopNameKey(patch.name);
+      const duplicate = this.shops().some(
+        (s) => s.id !== shopId && s.ownerId === existing.ownerId && normalizeShopNameKey(s.name) === nextKey
+      );
+      if (duplicate) {
+        return { ok: false, error: 'Ya existe otro local con ese nombre.' };
+      }
+    }
+    if (typeof patch.chairCount === 'number') {
+      const activeInShop = this.barbers().filter((b) => b.shopId === shopId).length;
+      if (patch.chairCount < activeInShop) {
+        return {
+          ok: false,
+          error: `Hay ${activeInShop} barbero(s) activos en este local. No puedes bajar las sillas de ${activeInShop}.`,
+        };
+      }
+    }
+
+    const sanitizedPatch = {
+      ...patch,
+      ...(typeof patch.chairCount === 'number'
+        ? { chairCount: Math.max(1, Math.min(MAX_SHOP_CHAIR_COUNT, Math.round(patch.chairCount))) }
+        : {}),
+    };
+
     this.updateState((current) => {
       const nextShops = (current.shops ?? []).map((shop) =>
-        shop.id === shopId ? { ...shop, ...patch } : shop
+        shop.id === shopId ? { ...shop, ...sanitizedPatch } : shop
       );
       const updatedShop = nextShops.find((s) => s.id === shopId);
       const nextBarbers = updatedShop
@@ -1597,6 +1859,50 @@ export class BarbershopStoreService {
 
       return { ...current, shops: nextShops, barbers: nextBarbers };
     });
+    return { ok: true };
+  }
+
+  addShopBankAccount(
+    shopId: string,
+    input: Omit<BankAccountInfo, 'id'>
+  ): { ok: boolean; error?: string; account?: BankAccountInfo } {
+    const shop = this.getShopById(shopId);
+    if (!shop) return { ok: false, error: 'Local no encontrado.' };
+    if (!input.bankName.trim() || !input.accountNumber.trim() || !input.holderName.trim()) {
+      return { ok: false, error: 'Completa banco, número de cuenta y titular.' };
+    }
+    const account: BankAccountInfo = {
+      id: `bank-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      bankName: input.bankName.trim(),
+      accountType: input.accountType === 'Corriente' ? 'Corriente' : 'Ahorro',
+      accountNumber: input.accountNumber.trim(),
+      holderName: input.holderName.trim(),
+      taxId: input.taxId?.trim() || undefined,
+    };
+    this.updateShop(shopId, { bankAccounts: [...(shop.bankAccounts ?? []), account] });
+    return { ok: true, account };
+  }
+
+  removeShopBankAccount(shopId: string, accountId: string): void {
+    const shop = this.getShopById(shopId);
+    if (!shop) return;
+    this.updateShop(shopId, {
+      bankAccounts: (shop.bankAccounts ?? []).filter((a) => a.id !== accountId),
+    });
+  }
+
+  getShopChairSlots(shopId: string, excludeBarberId?: string | null): ChairSlotStatus[] {
+    const shop = this.getShopById(shopId);
+    const activeShopBarbers = this.barbers().filter((b) => b.shopId === shopId);
+    return computeShopChairSlots(
+      shop?.chairCount ?? DEFAULT_SHOP_CHAIR_COUNT,
+      activeShopBarbers,
+      excludeBarberId
+    );
+  }
+
+  getNextAvailableChair(shopId: string, excludeBarberId?: string | null): ChairSlotStatus | null {
+    return this.getShopChairSlots(shopId, excludeBarberId).find((slot) => slot.available) ?? null;
   }
 
   updateShopLocation(
@@ -1692,10 +1998,52 @@ export class BarbershopStoreService {
     scheduleOverrides?: ScheduleOverride[];
     commissionPct?: number;
     isAvailable?: boolean;
-  }): void {
+  }): { ok: boolean; error?: string } {
     const user = this.currentUser();
     const targetId = input.barberId || user?.barberId;
-    if (!targetId) return;
+    if (!targetId) return { ok: false, error: 'Barbero no encontrado.' };
+
+    const currentBarber = this.allBarbers().find((b) => b.id === targetId);
+    const targetShopId = input.shopId ?? currentBarber?.shopId;
+    let resolvedChairLabel = input.chairLabel;
+
+    if (
+      targetShopId &&
+      currentBarber?.kind === 'barbershop' &&
+      (input.chairLabel !== undefined || (input.shopId && input.shopId !== currentBarber.shopId))
+    ) {
+      const requestedNum = parseChairNumber(input.chairLabel ?? currentBarber.chairLabel);
+      const slots = this.getShopChairSlots(targetShopId, targetId);
+      const shop = this.getShopById(targetShopId);
+      const shopChanged = Boolean(input.shopId && input.shopId !== currentBarber.shopId);
+      if (shopChanged && input.chairLabel === undefined) {
+        const preferred = requestedNum !== null ? slots.find((s) => s.number === requestedNum) : undefined;
+        const autoSlot = preferred?.available ? preferred : slots.find((s) => s.available);
+        if (!autoSlot) {
+          return {
+            ok: false,
+            error: `No hay sillas disponibles en ${shop?.name ?? 'el local destino'}.`,
+          };
+        }
+        resolvedChairLabel = autoSlot.label;
+      } else if (requestedNum !== null) {
+        const slot = slots.find((s) => s.number === requestedNum);
+        if (!slot) {
+          const cap = shop?.chairCount ?? DEFAULT_SHOP_CHAIR_COUNT;
+          return {
+            ok: false,
+            error: `Este local solo tiene ${cap === 1 ? '1 silla' : cap + ' sillas'}.`,
+          };
+        }
+        if (!slot.available) {
+          return {
+            ok: false,
+            error: `${slot.label} ya está ocupada por ${slot.occupiedByName}. No se puede asignar.`,
+          };
+        }
+        resolvedChairLabel = formatChairLabel(requestedNum, false);
+      }
+    }
 
     this.updateState((current) => {
       const nextShop = input.shopId
@@ -1725,7 +2073,7 @@ export class BarbershopStoreService {
           ...(input.specialty !== undefined ? { specialty: input.specialty.trim() } : {}),
           ...(!shopChanged && input.district !== undefined ? { district: input.district.trim() } : {}),
           ...(!shopChanged && input.address !== undefined ? { address: input.address.trim() } : {}),
-          ...(input.chairLabel !== undefined ? { chairLabel: input.chairLabel.trim() } : {}),
+          ...(resolvedChairLabel !== undefined ? { chairLabel: resolvedChairLabel.trim() } : {}),
           ...(!shopChanged && input.workingHours !== undefined ? { workingHours: input.workingHours.trim() } : {}),
           ...(input.scheduleOverrides !== undefined ? { scheduleOverrides: input.scheduleOverrides } : {}),
           ...(input.commissionPct !== undefined
@@ -1742,6 +2090,7 @@ export class BarbershopStoreService {
 
       return { ...current, barbers: nextBarbers, currentUser: updatedUser };
     });
+    return { ok: true };
   }
 
   addShopBarber(input: {
@@ -1765,9 +2114,74 @@ export class BarbershopStoreService {
     }
 
     const shop = this.getShopById(input.shopId);
+    const slots = this.getShopChairSlots(input.shopId);
+    const requestedNum = parseChairNumber(input.chairLabel);
+    let resolvedChairLabel: string;
+    if (requestedNum !== null) {
+      const slot = slots.find((s) => s.number === requestedNum);
+      if (!slot) {
+        const cap = shop?.chairCount ?? DEFAULT_SHOP_CHAIR_COUNT;
+        return {
+          ok: false,
+          error: `Este local solo tiene ${cap === 1 ? '1 silla' : cap + ' sillas'}. Aumenta la cantidad en Editar local.`,
+        };
+      }
+      if (!slot.available) {
+        return {
+          ok: false,
+          error: `${slot.label} ya está ocupada por ${slot.occupiedByName}. Elige una silla disponible.`,
+        };
+      }
+      resolvedChairLabel = slot.label;
+    } else {
+      const freeSlot = slots.find((s) => s.available);
+      if (!freeSlot) {
+        return {
+          ok: false,
+          error: `No hay sillas disponibles en ${shop?.name ?? 'este local'}. Aumenta la cantidad de sillas en Editar local.`,
+        };
+      }
+      resolvedChairLabel = freeSlot.label;
+    }
+
     const cleanName = input.name.trim() || 'Nuevo Barbero';
+    const newBarberId = `barber-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const templateOwnerBarber =
+      this.barbers().find(
+        (b) => b.ownerId === user.id && b.shopId === input.shopId && b.services.some((s) => s.active && !s.deletedAt)
+      ) ??
+      this.barbers().find((b) => b.ownerId === user.id && b.services.some((s) => s.active && !s.deletedAt));
+
+    const seededServices: ServiceItem[] = templateOwnerBarber
+      ? templateOwnerBarber.services
+          .filter((s) => s.active && !s.deletedAt)
+          .slice(0, 6)
+          .map((s, idx) => ({
+            ...s,
+            id: `srv-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+            barberId: newBarberId,
+            shopId: input.shopId,
+            deletedAt: null,
+            syncStatus: this.network.isOnline() ? 'synced' : 'pending',
+          }))
+      : [
+          {
+            id: `srv-${Date.now()}-default`,
+            barberId: newBarberId,
+            shopId: input.shopId,
+            name: 'Skin Fade',
+            category: 'Corte',
+            durationMinutes: 35,
+            priceDop: 500,
+            presetKey: 'skin-fade',
+            imageUrl: getPresetImageUrl('skin-fade'),
+            active: true,
+            deletedAt: null,
+          },
+        ];
+
     const barber: BarberProfile = {
-      id: `barber-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: newBarberId,
       ownerId: user.id,
       shopId: input.shopId,
       planTier: this.currentPlanTier(),
@@ -1782,11 +2196,12 @@ export class BarbershopStoreService {
       longitude: shop?.longitude ?? -69.9396,
       rating: 5.0,
       reviewCount: 0,
-      chairLabel: input.chairLabel?.trim() || `Silla #${existingCount + 1}`,
+      chairLabel: resolvedChairLabel,
       initials: computeInitials(cleanName),
       isAvailable: true,
+      deletedAt: null,
       workingHours: shop?.workingHours ?? 'Lun - Sáb · 9:00 AM - 7:30 PM',
-      services: [],
+      services: seededServices,
     };
 
     this.updateState((current) => ({ ...current, barbers: [...current.barbers, barber] }));
@@ -1815,15 +2230,88 @@ export class BarbershopStoreService {
     if (!exists) {
       return { ok: false, error: 'Barbero no encontrado.' };
     }
+    const deletedAt = new Date().toISOString();
     this.updateState((current) => ({
       ...current,
-      barbers: current.barbers.filter((b) => b.id !== barberId),
+      barbers: current.barbers.map((b) =>
+        b.id === barberId ? { ...b, deletedAt, isAvailable: false } : b
+      ),
     }));
     return { ok: true };
   }
 
+  restoreShopBarber(barberId: string): {
+    ok: boolean;
+    error?: string;
+    barber?: BarberProfile;
+    reassignedChairLabel?: string;
+  } {
+    const user = this.currentUser();
+    if (!user || !this.isProUser()) {
+      return { ok: false, error: 'No tienes permiso para recuperar barberos.' };
+    }
+    const target = this.allBarbers().find(
+      (b) => b.id === barberId && b.ownerId === user.id && Boolean(b.deletedAt)
+    );
+    if (!target) {
+      return { ok: false, error: 'Barbero eliminado no encontrado.' };
+    }
+    const plan = this.currentPlanDefinition();
+    const activeCount = this.barbers().filter((b) => b.ownerId === user.id).length;
+    if (plan.maxBarbers !== null && activeCount >= plan.maxBarbers) {
+      return {
+        ok: false,
+        error: `${plan.name} permite máximo ${plan.maxBarbers} barbero(s) activo(s).`,
+      };
+    }
+
+    let nextChairLabel = target.chairLabel;
+    let reassignedChairLabel: string | undefined;
+    if (target.shopId) {
+      const shop = this.getShopById(target.shopId);
+      const slots = this.getShopChairSlots(target.shopId, barberId);
+      const maxChairs = shop?.chairCount ?? DEFAULT_SHOP_CHAIR_COUNT;
+      const prevNum = parseChairNumber(target.chairLabel);
+      const prevSlot = prevNum !== null && prevNum <= maxChairs
+        ? slots.find((s) => s.number === prevNum)
+        : undefined;
+      if (prevSlot?.available) {
+        nextChairLabel = prevSlot.label;
+      } else {
+        const freeSlot = slots.find((s) => s.available && s.number <= maxChairs);
+        if (!freeSlot) {
+          return {
+            ok: false,
+            error: `No hay sillas disponibles en ${shop?.name ?? 'el local'}. Aumenta la cantidad de sillas o libera una primero.`,
+          };
+        }
+        nextChairLabel = freeSlot.label;
+        reassignedChairLabel = freeSlot.label;
+      }
+    }
+
+    const restored: BarberProfile = {
+      ...target,
+      chairLabel: nextChairLabel,
+      deletedAt: null,
+      isAvailable: true,
+    };
+    this.updateState((current) => ({
+      ...current,
+      barbers: current.barbers.map((b) => (b.id === barberId ? restored : b)),
+    }));
+    return { ok: true, barber: restored, reassignedChairLabel };
+  }
+
+  permanentlyDeleteShopBarber(barberId: string): void {
+    this.updateState((current) => ({
+      ...current,
+      barbers: current.barbers.filter((b) => b.id !== barberId),
+    }));
+  }
+
   // ---------------------------------------------------------------------------
-  // Services & Cuts CRUD
+  // Services & Cuts CRUD (with 7-day soft-delete trash)
   // ---------------------------------------------------------------------------
 
   addBarberService(
@@ -1842,7 +2330,7 @@ export class BarbershopStoreService {
     if (!barber) return { ok: false, error: 'Barbero no encontrado.' };
     const wantActive = input.active ?? true;
     const plan = getPlanDefinition(barber.planTier ?? this.currentPlanTier());
-    const activeCount = barber.services.filter((s) => s.active).length;
+    const activeCount = barber.services.filter((s) => s.active && !s.deletedAt).length;
 
     if (wantActive && plan.maxActiveServices !== null && activeCount >= plan.maxActiveServices) {
       return {
@@ -1862,6 +2350,7 @@ export class BarbershopStoreService {
       presetKey: input.presetKey,
       imageUrl: input.imageUrl || getPresetImageUrl(input.presetKey),
       active: wantActive,
+      deletedAt: null,
       syncStatus: this.network.isOnline() ? 'synced' : 'pending',
     };
 
@@ -1880,12 +2369,12 @@ export class BarbershopStoreService {
     patch: Partial<Omit<ServiceItem, 'id' | 'barberId'>>
   ): { ok: boolean; error?: string } {
     const barber = this.getBarberById(barberId);
-    const existing = barber?.services.find((s) => s.id === serviceId);
+    const existing = barber?.services.find((s) => s.id === serviceId && !s.deletedAt);
     if (!barber || !existing) return { ok: false, error: 'Servicio no encontrado.' };
 
     if (patch.active === true && !existing.active) {
       const plan = getPlanDefinition(barber.planTier ?? this.currentPlanTier());
-      const activeCount = barber.services.filter((s) => s.active).length;
+      const activeCount = barber.services.filter((s) => s.active && !s.deletedAt).length;
       if (plan.maxActiveServices !== null && activeCount >= plan.maxActiveServices) {
         return {
           ok: false,
@@ -1914,8 +2403,54 @@ export class BarbershopStoreService {
 
   deleteBarberService(barberId: string, serviceId: string): ServiceItem | null {
     const barber = this.getBarberById(barberId);
-    const removed = barber?.services.find((s) => s.id === serviceId) ?? null;
-    if (!removed) return null;
+    const target = barber?.services.find((s) => s.id === serviceId && !s.deletedAt) ?? null;
+    if (!target) return null;
+    const deletedAt = new Date().toISOString();
+    this.updateState((current) => ({
+      ...current,
+      barbers: current.barbers.map((b) =>
+        b.id === barberId
+          ? {
+              ...b,
+              services: b.services.map((s) =>
+                s.id === serviceId ? { ...s, active: false, deletedAt } : s
+              ),
+            }
+          : b
+      ),
+    }));
+    return { ...target, active: false, deletedAt };
+  }
+
+  restoreBarberService(barberId: string, serviceId: string): { ok: boolean; error?: string } {
+    const barber = this.allBarbers().find((b) => b.id === barberId);
+    const target = barber?.services.find((s) => s.id === serviceId && Boolean(s.deletedAt));
+    if (!barber || !target) return { ok: false, error: 'Corte no encontrado en la papelera.' };
+
+    const plan = getPlanDefinition(barber.planTier ?? this.currentPlanTier());
+    const activeCount = barber.services.filter((s) => s.active && !s.deletedAt).length;
+    const restoreAsActive = plan.maxActiveServices === null || activeCount < plan.maxActiveServices;
+
+    this.updateState((current) => ({
+      ...current,
+      barbers: current.barbers.map((b) =>
+        b.id !== barberId
+          ? b
+          : {
+              ...b,
+              services: b.services.map((s) =>
+                s.id === serviceId ? { ...s, deletedAt: null, active: restoreAsActive } : s
+              ),
+            }
+      ),
+    }));
+    return {
+      ok: true,
+      error: restoreAsActive ? undefined : 'Restaurado como pausado (alcanzaste el límite de cortes activos).',
+    };
+  }
+
+  permanentlyDeleteBarberService(barberId: string, serviceId: string): void {
     this.updateState((current) => ({
       ...current,
       barbers: current.barbers.map((b) =>
@@ -1924,12 +2459,11 @@ export class BarbershopStoreService {
           : b
       ),
     }));
-    return removed;
   }
 
   toggleServiceActive(barberId: string, serviceId: string): { ok: boolean; error?: string } {
     const barber = this.getBarberById(barberId);
-    const service = barber?.services.find((s) => s.id === serviceId);
+    const service = barber?.services.find((s) => s.id === serviceId && !s.deletedAt);
     if (!service) return { ok: false, error: 'Servicio no encontrado.' };
     return this.updateBarberService(barberId, serviceId, { active: !service.active });
   }
@@ -2275,6 +2809,47 @@ export class BarbershopStoreService {
     }));
   }
 
+  recordDailyCashClose(input: {
+    dateKey: string;
+    systemCashDop: number;
+    systemTransferDop: number;
+    systemCardDop: number;
+    systemTipsDop: number;
+    cashExpensesDop: number;
+    expectedCashDop: number;
+    countedCashDop: number;
+    notes?: string;
+  }): { ok: boolean; error?: string; item?: DailyCashCloseItem } {
+    const user = this.currentUser();
+    if (!user || !this.isProUser()) {
+      return { ok: false, error: 'No tienes permiso para guardar cuadres.' };
+    }
+    const counted = Math.max(0, Math.round(input.countedCashDop));
+    const expected = Math.round(input.expectedCashDop);
+    const item: DailyCashCloseItem = {
+      id: `close-${user.id}-${input.dateKey}`,
+      ownerId: user.id,
+      dateKey: input.dateKey,
+      systemCashDop: Math.round(input.systemCashDop),
+      systemTransferDop: Math.round(input.systemTransferDop),
+      systemCardDop: Math.round(input.systemCardDop),
+      systemTipsDop: Math.round(input.systemTipsDop),
+      cashExpensesDop: Math.round(input.cashExpensesDop),
+      expectedCashDop: expected,
+      countedCashDop: counted,
+      differenceDop: counted - expected,
+      notes: input.notes?.trim() || undefined,
+      createdAt: new Date().toISOString(),
+    };
+    this.updateState((current) => {
+      const rest = (current.dailyCashCloses ?? []).filter(
+        (c) => !(c.ownerId === user.id && c.dateKey === input.dateKey)
+      );
+      return { ...current, dailyCashCloses: [item, ...rest] };
+    });
+    return { ok: true, item };
+  }
+
   // ---------------------------------------------------------------------------
   // Appointments & Live Queue
   // ---------------------------------------------------------------------------
@@ -2444,16 +3019,41 @@ export class BarbershopStoreService {
       | {
           applyLoyaltyReward?: boolean;
           paymentMethod?: PaymentMethod;
+          paymentReference?: string;
+          paymentCardLast4?: string;
+          cashReceivedDop?: number;
+          cashChangeDop?: number;
+          paymentReceiptImage?: string;
           tipDop?: number;
         } = false
   ): void {
     const resolved =
       typeof options === 'boolean'
-        ? { applyLoyaltyReward: options, paymentMethod: 'cash' as PaymentMethod, tipDop: 0 }
+        ? {
+            applyLoyaltyReward: options,
+            paymentMethod: 'cash' as PaymentMethod,
+            tipDop: 0,
+            paymentReference: undefined,
+            paymentCardLast4: undefined,
+            cashReceivedDop: undefined,
+            cashChangeDop: undefined,
+            paymentReceiptImage: undefined,
+          }
         : {
             applyLoyaltyReward: Boolean(options.applyLoyaltyReward),
             paymentMethod: (options.paymentMethod ?? 'cash') as PaymentMethod,
             tipDop: Math.max(0, Math.round(options.tipDop ?? 0)),
+            paymentReference: options.paymentReference?.trim() || undefined,
+            paymentCardLast4: options.paymentCardLast4?.replace(/\D/g, '').slice(-4) || undefined,
+            cashReceivedDop:
+              typeof options.cashReceivedDop === 'number' && Number.isFinite(options.cashReceivedDop)
+                ? Math.max(0, Math.round(options.cashReceivedDop))
+                : undefined,
+            cashChangeDop:
+              typeof options.cashChangeDop === 'number' && Number.isFinite(options.cashChangeDop)
+                ? Math.round(options.cashChangeDop)
+                : undefined,
+            paymentReceiptImage: options.paymentReceiptImage || undefined,
           };
 
     const completedAt = new Date().toISOString();
@@ -2463,6 +3063,11 @@ export class BarbershopStoreService {
       loyaltyRewardApplied: resolved.applyLoyaltyReward,
       paymentMethod: resolved.paymentMethod,
       tipDop: resolved.tipDop,
+      ...(resolved.paymentReference ? { paymentReference: resolved.paymentReference } : {}),
+      ...(resolved.paymentCardLast4 ? { paymentCardLast4: resolved.paymentCardLast4 } : {}),
+      ...(resolved.cashReceivedDop !== undefined ? { cashReceivedDop: resolved.cashReceivedDop } : {}),
+      ...(resolved.cashChangeDop !== undefined ? { cashChangeDop: resolved.cashChangeDop } : {}),
+      ...(resolved.paymentReceiptImage ? { paymentReceiptImage: resolved.paymentReceiptImage } : {}),
     });
 
     if (target?.shopClientId) {
@@ -2652,6 +3257,9 @@ export class BarbershopStoreService {
     try {
       const restored = await this.offlineStorage.initialize(this.state());
       this.state.set(this.normalizeState(restored));
+      if (this.cloudSync && this.supabase?.isCloudReady()) {
+        void this.syncFromCloud();
+      }
     } catch {
       // Keep in-memory seed if storage unavailable
     } finally {
@@ -2670,12 +3278,12 @@ export class BarbershopStoreService {
     });
 
     const hasLocalStorage = typeof localStorage !== 'undefined';
-    const shouldMigrateGeo250 = hasLocalStorage && !localStorage.getItem('pj_geo_250_migrated');
+    const shouldMigrateGeo250 = hasLocalStorage && !localStorage.getItem('pj_geo_250_v2');
     const legacySeedShopIds = new Set(['shop-clasico', 'shop-colonial', 'shop-carlos']);
-    const normalizedShops = (hasSeedShops ? raw.shops! : createInitialShops()).map((s) => {
+    const rawShops = (hasSeedShops ? raw.shops! : environment.production ? [] : createInitialShops()).map((s) => {
       const baseRadius = s.geofenceRadiusMeters ?? DEFAULT_GEOFENCE_ALERT_METERS;
       const migratedRadius =
-        shouldMigrateGeo250 && legacySeedShopIds.has(s.id) && baseRadius === 200
+        shouldMigrateGeo250 && legacySeedShopIds.has(s.id) && (baseRadius === 200 || baseRadius === 100)
           ? DEFAULT_GEOFENCE_ALERT_METERS
           : baseRadius;
       return {
@@ -2685,44 +3293,92 @@ export class BarbershopStoreService {
         scheduleOverrides: Array.isArray(s.scheduleOverrides) ? s.scheduleOverrides : [],
       };
     });
+
+    // Deduplicate shops strictly by ownerId + normalized name (QA-20) and remap dangling shopIds
+    const seenShopKey = new Map<string, ShopItem>();
+    const shopIdRemap = new Map<string, string>();
+    const normalizedShops: ShopItem[] = [];
+    for (const shop of rawShops) {
+      const normalizedShop: ShopItem = {
+        ...shop,
+        chairCount: Math.max(1, Math.min(MAX_SHOP_CHAIR_COUNT, Math.round(shop.chairCount ?? DEFAULT_SHOP_CHAIR_COUNT))),
+        bankAccounts: Array.isArray(shop.bankAccounts) ? shop.bankAccounts : [],
+      };
+      const key = `${normalizedShop.ownerId}|${normalizeShopNameKey(normalizedShop.name)}`;
+      const canonical = seenShopKey.get(key);
+      if (canonical) {
+        shopIdRemap.set(normalizedShop.id, canonical.id);
+        if ((canonical.photos?.length ?? 0) === 0 && (normalizedShop.photos?.length ?? 0) > 0) {
+          canonical.photos = normalizedShop.photos;
+        }
+        if ((canonical.bankAccounts?.length ?? 0) === 0 && (normalizedShop.bankAccounts?.length ?? 0) > 0) {
+          canonical.bankAccounts = normalizedShop.bankAccounts;
+        }
+      } else {
+        seenShopKey.set(key, normalizedShop);
+        normalizedShops.push(normalizedShop);
+      }
+    }
+
     if (shouldMigrateGeo250) {
       try {
-        localStorage.setItem('pj_geo_250_migrated', '1');
+        localStorage.setItem('pj_geo_250_v2', '1');
       } catch {
         // Ignore storage quota/access errors
       }
     }
 
+    // Auto-purge soft-deleted cuts older than CUT_TRASH_RETENTION_DAYS (QA-17)
+    const trashCutoffMs = Date.now() - CUT_TRASH_RETENTION_DAYS * 86_400_000;
+    const normalizedBarbers = (hasSeedBarbers ? raw.barbers : environment.production ? [] : createInitialBarbers()).map((b) => ({
+      ...b,
+      shopId: b.shopId ? (shopIdRemap.get(b.shopId) ?? b.shopId) : b.shopId,
+      planTier: normalizePlanTier(b.planTier ?? (b.kind === 'barbershop' ? 'shop_pro' : 'barber_free')),
+      commissionPct: b.commissionPct ?? (b.kind === 'barbershop' ? 60 : 100),
+      scheduleOverrides: Array.isArray(b.scheduleOverrides) ? b.scheduleOverrides : [],
+      services: (b.services ?? []).filter((srv) => {
+        if (!srv.deletedAt) return true;
+        const deletedMs = Date.parse(srv.deletedAt);
+        return Number.isFinite(deletedMs) && deletedMs >= trashCutoffMs;
+      }),
+    }));
+
+    const normalizedAppointments = (Array.isArray(raw.appointments) ? raw.appointments : environment.production ? [] : createInitialAppointments()).map((apt) =>
+      apt.shopId && shopIdRemap.has(apt.shopId)
+        ? { ...apt, shopId: shopIdRemap.get(apt.shopId) }
+        : apt
+    );
+
     return {
       currentUser: raw.currentUser ? normalizeAcc(raw.currentUser) : null,
-      registeredAccounts: (hasSeedAccounts ? raw.registeredAccounts : createInitialAccounts()).map(normalizeAcc),
+      registeredAccounts: (hasSeedAccounts ? raw.registeredAccounts : environment.production ? [] : createInitialAccounts()).map(normalizeAcc),
       shops: normalizedShops,
-      barbers: (hasSeedBarbers ? raw.barbers : createInitialBarbers()).map((b) => ({
-        ...b,
-        planTier: normalizePlanTier(b.planTier ?? (b.kind === 'barbershop' ? 'shop_pro' : 'barber_free')),
-        commissionPct: b.commissionPct ?? (b.kind === 'barbershop' ? 60 : 100),
-        scheduleOverrides: Array.isArray(b.scheduleOverrides) ? b.scheduleOverrides : [],
-      })),
-      appointments: Array.isArray(raw.appointments) ? raw.appointments : createInitialAppointments(),
-      messages: Array.isArray(raw.messages) ? raw.messages : createInitialMessages(),
-      clients: Array.isArray(raw.clients) && raw.clients.length > 0 ? raw.clients : createInitialClients(),
+      barbers: normalizedBarbers,
+      appointments: normalizedAppointments,
+      messages: Array.isArray(raw.messages) ? raw.messages : environment.production ? [] : createInitialMessages(),
+      clients: Array.isArray(raw.clients) && raw.clients.length > 0 ? raw.clients : environment.production ? [] : createInitialClients(),
       productCategories:
         Array.isArray(raw.productCategories) && raw.productCategories.length > 0
           ? raw.productCategories
-          : createInitialProductCategories(),
-      products: Array.isArray(raw.products) && raw.products.length > 0 ? raw.products : createInitialProducts(),
-      expenses: Array.isArray(raw.expenses) ? raw.expenses : createInitialExpenses(),
+          : environment.production ? [] : createInitialProductCategories(),
+      products: Array.isArray(raw.products) && raw.products.length > 0 ? raw.products : environment.production ? [] : createInitialProducts(),
+      expenses: Array.isArray(raw.expenses) ? raw.expenses : environment.production ? [] : createInitialExpenses(),
+      dailyCashCloses: Array.isArray(raw.dailyCashCloses) ? raw.dailyCashCloses : [],
     };
   }
 
   private updateState(updater: (current: AppState) => AppState): void {
-    const next = updater(this.state());
+    const prev = this.state();
+    const next = updater(prev);
     this.state.set(next);
     if (this.isReady()) {
       this.pendingSave = this.offlineStorage
         .saveAppState(next)
         .then(() => true)
         .catch(() => false);
+      if (this.cloudSync && this.supabase?.isCloudReady() && next.currentUser) {
+        void this.cloudSync.pushStateDiff(prev, next);
+      }
     }
   }
 
