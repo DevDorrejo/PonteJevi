@@ -10,6 +10,7 @@ import {
 } from '../src/app/core/models/plan.model.ts';
 import {
   buildWhatsAppRebookingUrl,
+  buildWhatsAppTurnReminderUrl,
   computeBusinessStats,
   exportHistoryToCsv,
   filterAppointmentsByPeriod,
@@ -33,9 +34,13 @@ import {
 import {
   buildBarberShareUrl,
   buildQrSvgDataUrl,
+  buildWalkInCheckInUrl,
   generateQrMatrix,
 } from '../src/app/core/models/qr.model.ts';
-import { BarbershopStoreService } from '../src/app/core/services/barbershop-store.service.ts';
+import {
+  BarbershopStoreService,
+  buildEmptyProductionState,
+} from '../src/app/core/services/barbershop-store.service.ts';
 import { NetworkService } from '../src/app/core/services/network.service.ts';
 import { OfflineStorageService } from '../src/app/core/services/offline-storage.service.ts';
 import { SupabaseService } from '../src/app/core/services/supabase.service.ts';
@@ -251,7 +256,7 @@ test('Cambio de correo sin contraseña verifica OTP y actualiza usuario y regist
   const badFormat = await store.requestEmailChange('correo-invalido');
   assert.equal(badFormat.ok, false);
 
-  const dup = await store.requestEmailChange('carlos@pontejevi.do');
+  const dup = await store.requestEmailChange('carlos@pontejevi.app');
   assert.equal(dup.ok, false);
 
   const req = await store.requestEmailChange('nuevo.cliente@gmail.com');
@@ -572,7 +577,7 @@ test('completeService soporta cierre con método de pago, propina y premio 9/9 e
 
 test('generateQrMatrix y buildQrSvgDataUrl generan QR válido con 3 patrones finder', () => {
   const url = buildBarberShareUrl('barber-jose', true);
-  assert.ok(url.includes('bookBarberId=barber-jose'));
+  assert.ok(url.includes('barberId=barber-jose'));
   assert.ok(url.includes('trusted=1'));
 
   const matrix = generateQrMatrix(url);
@@ -596,4 +601,163 @@ test('generateQrMatrix y buildQrSvgDataUrl generan QR válido con 3 patrones fin
   const dataUrl = buildQrSvgDataUrl(url);
   assert.ok(dataUrl.startsWith('data:image/svg+xml;charset=utf-8,'));
   assert.ok(decodeURIComponent(dataUrl).includes('<svg'));
+});
+
+test('Walk-in check-in QR, recordatorio WhatsApp, toggle de fidelidad, resumen de hoy y geocerca 250 m', async (t) => {
+  const walkInUrl = buildWalkInCheckInUrl('barber-jose');
+  assert.ok(walkInUrl.includes('barberId=barber-jose'));
+  assert.ok(walkInUrl.includes('checkin=1'));
+
+  const waUrl = buildWhatsAppTurnReminderUrl('(809) 555-0142', 'Walddys', 'El Clásico RD', 12);
+  assert.ok(waUrl.startsWith('https://wa.me/18095550142?text='));
+  assert.ok(decodeURIComponent(waUrl).includes('12 min'));
+
+  const store = setup(t);
+  await new Promise((r) => setTimeout(r, 0));
+  const carlosShop = store.shops().find((s) => s.id === 'shop-carlos');
+  assert.equal(carlosShop?.geofenceRadiusMeters, 250);
+
+  store.loginWithDemo('shop_owner');
+  assert.equal(store.isLoyaltyEnabledForOwner(), true);
+  store.toggleOwnerLoyaltyEnabled(false);
+  assert.equal(store.isLoyaltyEnabledForOwner(), false);
+  const firstShopId = store.currentOwnerShops()[0].id;
+  assert.equal(store.isLoyaltyEnabledForShop(firstShopId), false);
+  store.toggleOwnerLoyaltyEnabled(true);
+  assert.equal(store.isLoyaltyEnabledForShop(firstShopId), true);
+
+  const barber = store.currentOwnerBarbers()[0];
+  const before = store.ownerTodaySummary();
+  const appt = store.addManualAppointment({ barberId: barber.id, clientName: 'Hoy Test', priceDop: 600 });
+  store.completeService(appt.id, { paymentMethod: 'cash', tipDop: 100 });
+  const after = store.ownerTodaySummary();
+  assert.equal(after.completedCount, before.completedCount + 1);
+  assert.equal(after.totalRevenueDop, before.totalRevenueDop + 700);
+  assert.equal(after.totalTipsDop, before.totalTipsDop + 100);
+});
+
+test('QA-01/03/17/19: herencia de cortes, bloqueo de local duplicado, papelera 7 días y recuperación de barbero', async (t) => {
+  const store = setup(t);
+  await new Promise((r) => setTimeout(r, 0));
+  store.loginWithDemo('shop_owner');
+
+  const firstShop = store.currentOwnerShops()[0];
+  const dupShop = store.addShop({
+    name: firstShop.name.toLowerCase(),
+    district: firstShop.district,
+    address: firstShop.address,
+  });
+  assert.equal(dupShop.ok, false);
+
+  const addedBarberRes = store.addShopBarber({
+    shopId: firstShop.id,
+    name: 'Luis Recuperable',
+    specialty: 'Fade',
+    chairLabel: 'Silla #3',
+    commissionPct: 50,
+  });
+  assert.equal(addedBarberRes.ok, true);
+  const newBarber = addedBarberRes.barber;
+  assert.ok(newBarber.services.length > 0, 'nuevo barbero debe heredar cortes activos');
+
+  // Soft-delete barber (QA-19) and recover preserving chair
+  const delB = store.deleteShopBarber(newBarber.id);
+  assert.equal(delB.ok, true);
+  assert.ok(!store.currentOwnerBarbers().some((b) => b.id === newBarber.id));
+  assert.ok(store.deletedOwnerBarbers().some((b) => b.id === newBarber.id && b.chairLabel === 'Silla #3'));
+  const recB = store.restoreShopBarber(newBarber.id);
+  assert.equal(recB.ok, true);
+  assert.ok(store.currentOwnerBarbers().some((b) => b.id === newBarber.id && b.chairLabel === 'Silla #3'));
+
+  // Soft-delete service (QA-17) and restore from trash
+  const srv = newBarber.services[0];
+  store.deleteBarberService(newBarber.id, srv.id);
+  assert.ok(store.trashedOwnerServices().some((s) => s.id === srv.id && s.daysLeft === 7));
+  const recS = store.restoreBarberService(newBarber.id, srv.id);
+  assert.equal(recS.ok, true);
+  assert.ok(!store.trashedOwnerServices().some((s) => s.id === srv.id));
+});
+
+test('QA-20/21/23: deduplicación estricta, control de sillas, cuentas bancarias y metadata de pago', async (t) => {
+  const store = setup(t);
+  await new Promise((r) => setTimeout(r, 0));
+  store.loginWithDemo('shop_owner');
+
+  const shop = store.currentOwnerShops()[0];
+  const otherShop = store.currentOwnerShops()[1];
+  // QA-20: rename to duplicate existing name rejected
+  const dupRename = store.updateShop(otherShop.id, { name: shop.name.toUpperCase() });
+  assert.equal(dupRename.ok, false);
+
+  // QA-21: set shop chairCount = 2, occupy chair #2, verify occupied block & recovery reassignment
+  const capRes = store.updateShop(shop.id, { chairCount: 2 });
+  assert.equal(capRes.ok, true);
+
+  const occupiedAdd = store.addShopBarber({
+    shopId: shop.id,
+    name: 'Ocupa Silla 1',
+    specialty: 'Fade',
+    chairLabel: 'Silla #1',
+  });
+  assert.equal(occupiedAdd.ok, false);
+
+  const b2Res = store.addShopBarber({
+    shopId: shop.id,
+    name: 'Barbero Dos',
+    specialty: 'Fade',
+    chairLabel: 'Silla #2',
+  });
+  assert.equal(b2Res.ok, true);
+
+  // Delete Barbero Dos -> frees Silla #2
+  store.deleteShopBarber(b2Res.barber.id);
+  // New barber takes Silla #2
+  const b3Res = store.addShopBarber({
+    shopId: shop.id,
+    name: 'Barbero Tres',
+    specialty: 'Barba',
+  });
+  assert.equal(b3Res.ok, true);
+  assert.equal(b3Res.barber.chairLabel, 'Silla #2');
+
+  // Recover Barbero Dos when all 2 chairs are full -> fails cleanly
+  const fullRestore = store.restoreShopBarber(b2Res.barber.id);
+  assert.equal(fullRestore.ok, false);
+
+  // Expand chairCount to 3 -> recover auto-assigns Silla #3
+  store.updateShop(shop.id, { chairCount: 3 });
+  const recovered = store.restoreShopBarber(b2Res.barber.id);
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.reassignedChairLabel, 'Silla #3');
+
+  // QA-23: bank accounts CRUD + payment metadata on completeService
+  const bankRes = store.addShopBankAccount(shop.id, {
+    bankName: 'Popular',
+    accountType: 'Corriente',
+    accountNumber: '777-888999-0',
+    holderName: 'José Martínez',
+  });
+  assert.equal(bankRes.ok, true);
+  const apt = store.addManualAppointment({ barberId: b3Res.barber.id, clientName: 'Pago Ref', priceDop: 650 });
+  store.completeService(apt.id, {
+    paymentMethod: 'transfer',
+    paymentReference: 'REF-12345',
+    tipDop: 50,
+  });
+  const doneApt = store.appointments().find((a) => a.id === apt.id);
+  assert.equal(doneApt.paymentMethod, 'transfer');
+  assert.equal(doneApt.paymentReference, 'REF-12345');
+  assert.equal(doneApt.tipDop, 50);
+  store.removeShopBankAccount(shop.id, bankRes.account.id);
+});
+
+test('Beta prod state starts empty without demo shops, barbers, or accounts', () => {
+  const empty = buildEmptyProductionState();
+  assert.equal(empty.currentUser, null);
+  assert.equal(empty.registeredAccounts.length, 0);
+  assert.equal(empty.shops.length, 0);
+  assert.equal(empty.barbers.length, 0);
+  assert.equal(empty.appointments.length, 0);
+  assert.equal(empty.clients.length, 0);
+  assert.equal(empty.products.length, 0);
 });
