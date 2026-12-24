@@ -51,7 +51,7 @@
   <rect x="14" y="14" width="772" height="492" rx="16" fill="url(#techGrid)" stroke="#34373c" stroke-width="1.5" />
 
   <!-- Encabezado técnico -->
-  <text x="36" y="48" fill="#dab978" font-family="sans-serif" font-size="12" font-weight="800" letter-spacing="2.4">PONTE JEVI RD · MAPA TÉCNICO DE BARBERÍA</text>
+  <text x="36" y="48" fill="#dab978" font-family="sans-serif" font-size="12" font-weight="800" letter-spacing="2.4">PONTE JEVI · MAPA TÉCNICO DE BARBERÍA</text>
   <text x="36" y="76" fill="#f7f4ec" font-family="sans-serif" font-size="22" font-weight="800">Alturas de Degradado, Peines y Cerquillo</text>
 
   <!-- Insignia derecha de zoom -->

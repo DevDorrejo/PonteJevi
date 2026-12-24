@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.pontejevi.app',
-  appName: 'Ponte Jevi RD',
+  appName: 'Ponte Jevi',
   webDir: 'www/browser',
   backgroundColor: '#101113',
   plugins: {

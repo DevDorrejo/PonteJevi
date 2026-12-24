@@ -76,7 +76,7 @@ public class LocalNotifyPlugin extends Plugin {
 
         ensureChannel();
 
-        String title = call.getString("title", "Ponte Jevi RD");
+        String title = call.getString("title", "Ponte Jevi");
         String body = call.getString("body", "");
         int id = call.getInt("id", (int) (System.currentTimeMillis() & 0x7fffffff));
 
