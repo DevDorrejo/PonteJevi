@@ -41,6 +41,24 @@ export class AuthProviderService {
   readonly showDemoShortcuts = Boolean(environment.showDemoShortcuts);
   readonly hasGoogleOAuthClientId = Boolean(environment.googleWebClientId?.trim());
 
+  async signInWithGoogleOAuth(): Promise<{ ok: boolean; error?: string }> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady()) {
+      return { ok: false, error: 'Sin conexión con el servidor de autenticación.' };
+    }
+    const redirectTo = Capacitor.isNativePlatform()
+      ? 'pontejevi://auth-callback'
+      : `${window.location.origin}/auth`;
+    const { error } = await client.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo },
+    });
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  }
+
   async pickGoogleAccount(): Promise<GoogleAccountPickResult> {
     // Future cloud upgrade path: if Supabase + Google Web Client ID are configured on web,
     // Supabase OAuth redirect can be initiated cleanly here.

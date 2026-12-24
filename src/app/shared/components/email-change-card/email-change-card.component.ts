@@ -1,7 +1,8 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { IonIcon, ToastController } from '@ionic/angular/standalone';
+import { IonIcon } from '@ionic/angular/standalone';
+import { AppToastService } from '../../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../../core/services/barbershop-store.service';
 
 @Component({
@@ -12,7 +13,7 @@ import { BarbershopStoreService } from '../../../core/services/barbershop-store.
   styleUrls: ['./email-change-card.component.scss'],
 })
 export class EmailChangeCardComponent {
-  private toastCtrl = inject(ToastController);
+  private appToast = inject(AppToastService);
   store = inject(BarbershopStoreService);
 
   isEditing = signal(false);
@@ -74,12 +75,6 @@ export class EmailChangeCardComponent {
   }
 
   private async toast(message: string): Promise<void> {
-    const t = await this.toastCtrl.create({
-      message,
-      duration: 2800,
-      position: 'top',
-      color: 'dark',
-    });
-    await t.present();
+    await this.appToast.show(message, { duration: 2600 });
   }
 }

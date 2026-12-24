@@ -6,37 +6,55 @@ import {
   IonContent,
   IonIcon,
   IonModal,
-  ToastController,
 } from '@ionic/angular/standalone';
 import { UserRole } from '../../core/models/barber.model';
+import {
+  COUNTRY_DIAL_OPTIONS,
+  DEFAULT_COUNTRY_CODE,
+  composeInternationalPhone,
+  getCountryOption,
+} from '../../core/models/phone.model';
+import { environment } from '../../../environments/environment';
+import { AppToastService } from '../../core/services/app-toast.service';
 import { AuthProviderService } from '../../core/services/auth-provider.service';
+import { CloudSyncService } from '../../core/services/cloud-sync.service';
+import { SupabaseService } from '../../core/services/supabase.service';
 import {
   BarbershopStoreService,
   GOOGLE_DEMO_ACCOUNTS,
 } from '../../core/services/barbershop-store.service';
+import { PhoneMaskDirective } from '../../shared/directives/phone-mask.directive';
 
 @Component({
   selector: 'app-auth',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonContent, IonIcon, IonModal],
+  imports: [CommonModule, FormsModule, IonContent, IonIcon, IonModal, PhoneMaskDirective],
   templateUrl: './auth.page.html',
   styleUrls: ['./auth.page.scss'],
 })
 export class AuthPage implements OnInit {
   private router = inject(Router);
-  private toastCtrl = inject(ToastController);
+  private appToast = inject(AppToastService);
+  private supabase = inject(SupabaseService);
+  private cloudSync = inject(CloudSyncService);
   store = inject(BarbershopStoreService);
   authProvider = inject(AuthProviderService);
+
+  readonly countries = COUNTRY_DIAL_OPTIONS;
 
   isWebGoogleModalOpen = signal(false);
   showDevDemo = signal(false);
   isBusy = signal(false);
+  isSubmittingOnboarding = signal(false);
   authError = signal<string | null>(null);
 
-  // First-time Google account onboarding state
+  // First-time Google account 2-step onboarding state (QA-04)
   onboardingEmail = signal<string | null>(null);
-  selectedRole = signal<UserRole>('client');
+  onboardingStep = signal<1 | 2>(1);
+  selectedRole = signal<UserRole | null>(null);
   onboardingName = '';
+  onboardingCountryCode = DEFAULT_COUNTRY_CODE;
+  onboardingPhone = '';
   onboardingShopName = '';
   onboardingDistrict = 'Santo Domingo';
 
@@ -44,9 +62,29 @@ export class AuthPage implements OnInit {
   webEmailInput = '';
   googleAccounts = GOOGLE_DEMO_ACCOUNTS;
 
-  ngOnInit(): void {
+  get onboardingDialCode(): string {
+    return getCountryOption(this.onboardingCountryCode).dialCode;
+  }
+
+  get onboardingPhonePlaceholder(): string {
+    return getCountryOption(this.onboardingCountryCode).placeholder;
+  }
+
+  async ngOnInit(): Promise<void> {
     if (this.store.isAuthenticated()) {
       void this.navigateHome();
+      return;
+    }
+    if (this.supabase.isCloudReady()) {
+      const sessionUser = await this.cloudSync.getSessionUser();
+      if (sessionUser) {
+        const synced = await this.store.syncFromCloud(sessionUser.id);
+        if (synced && this.store.isAuthenticated()) {
+          await this.navigateHome();
+          return;
+        }
+        await this.handleGoogleEmailPicked(sessionUser.email, sessionUser.name);
+      }
     }
   }
 
@@ -54,6 +92,15 @@ export class AuthPage implements OnInit {
     this.authError.set(null);
     this.isBusy.set(true);
     try {
+      if (environment.production && this.supabase.isCloudReady()) {
+        const oauthRes = await this.authProvider.signInWithGoogleOAuth();
+        if (oauthRes.ok) {
+          return;
+        }
+        this.authError.set(oauthRes.error ?? 'No se pudo iniciar sesión con Google.');
+        return;
+      }
+
       const res = await this.authProvider.pickGoogleAccount();
       if (res.cancelled) {
         return;
@@ -95,36 +142,88 @@ export class AuthPage implements OnInit {
     await this.navigateHome();
   }
 
+  selectRole(role: UserRole): void {
+    this.selectedRole.set(role);
+    this.authError.set(null);
+  }
+
+  goToOnboardingStep2(): void {
+    if (!this.selectedRole()) {
+      this.authError.set('Selecciona qué tipo de cuenta necesitas para continuar.');
+      return;
+    }
+    this.authError.set(null);
+    this.onboardingStep.set(2);
+  }
+
+  backToRoleStep(): void {
+    this.authError.set(null);
+    this.onboardingStep.set(1);
+  }
+
+  roleBadgeLabel(role: UserRole | null): string {
+    if (role === 'shop_owner') return 'Propietario de Barbería';
+    if (role === 'barber') return 'Barbero Independiente';
+    return 'Cliente';
+  }
+
   async completeOnboarding(): Promise<void> {
+    if (this.isSubmittingOnboarding()) return;
     const email = this.onboardingEmail();
-    if (!email) {
+    const role = this.selectedRole();
+    if (!email || !role) {
+      this.authError.set('Selecciona tu tipo de cuenta.');
       return;
     }
     const cleanName = this.onboardingName.trim();
     if (!cleanName) {
-      this.authError.set('Escribe tu nombre para continuar.');
+      this.authError.set('Escribe tu nombre completo para continuar.');
       return;
     }
+    if (role !== 'client' && !this.onboardingShopName.trim()) {
+      this.authError.set(
+        role === 'shop_owner'
+          ? 'Escribe el nombre de tu barbería.'
+          : 'Escribe el nombre de tu local o estudio.'
+      );
+      return;
+    }
+    if (role !== 'client' && !this.onboardingDistrict.trim()) {
+      this.authError.set('Indica el sector donde se ubica tu negocio.');
+      return;
+    }
+
+    this.isSubmittingOnboarding.set(true);
     this.authError.set(null);
-    this.store.completeGoogleSignIn({
-      email,
-      name: cleanName,
-      role: this.selectedRole(),
-      shopName: this.onboardingShopName,
-      district: this.onboardingDistrict,
-    });
-    this.onboardingEmail.set(null);
-    await this.toast('¡Cuenta lista! Bienvenido a Ponte Jevi RD');
-    await this.navigateHome();
+    try {
+      const phone =
+        role === 'client' && this.onboardingPhone.trim()
+          ? composeInternationalPhone(this.onboardingDialCode, this.onboardingPhone)
+          : undefined;
+      this.store.completeGoogleSignIn({
+        email,
+        name: cleanName,
+        role,
+        shopName: role !== 'client' ? this.onboardingShopName.trim() : undefined,
+        district: role !== 'client' ? this.onboardingDistrict.trim() : undefined,
+      });
+      if (phone) {
+        this.store.updateClientProfile({ phone });
+      }
+      this.onboardingEmail.set(null);
+      this.onboardingStep.set(1);
+      this.selectedRole.set(null);
+      await this.toast('¡Cuenta lista! Bienvenido a Ponte Jevi');
+      await this.navigateHome();
+    } finally {
+      this.isSubmittingOnboarding.set(false);
+    }
   }
 
   cancelOnboarding(): void {
     this.onboardingEmail.set(null);
-    this.authError.set(null);
-  }
-
-  selectRole(role: UserRole): void {
-    this.selectedRole.set(role);
+    this.onboardingStep.set(1);
+    this.selectedRole.set(null);
     this.authError.set(null);
   }
 
@@ -153,24 +252,33 @@ export class AuthPage implements OnInit {
     }
 
     this.onboardingEmail.set(email);
+    this.onboardingStep.set(1);
+    this.selectedRole.set(null);
     this.onboardingName = suggestedName;
+    this.onboardingCountryCode = DEFAULT_COUNTRY_CODE;
+    this.onboardingPhone = '';
     this.onboardingShopName = '';
     this.onboardingDistrict = 'Santo Domingo';
-    this.selectedRole.set('client');
   }
 
   private async navigateHome(): Promise<void> {
+    const pendingLink = this.store.consumePendingDeepLink();
+    if (pendingLink && !this.store.isProUser()) {
+      await this.router.navigate(['/client/home'], {
+        queryParams: {
+          bookBarberId: pendingLink.barberId,
+          trusted: pendingLink.trusted ? '1' : null,
+          checkin: pendingLink.checkin ? '1' : null,
+        },
+        replaceUrl: true,
+      });
+      return;
+    }
     const dest = this.store.isProUser() ? '/pro/queue' : '/client/home';
     await this.router.navigateByUrl(dest, { replaceUrl: true });
   }
 
   private async toast(message: string): Promise<void> {
-    const t = await this.toastCtrl.create({
-      message,
-      duration: 2400,
-      position: 'top',
-      color: 'dark',
-    });
-    await t.present();
+    await this.appToast.show(message, { duration: 2400 });
   }
 }

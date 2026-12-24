@@ -3,10 +3,10 @@
     <div class="pj-brand-hero">
       <img
         src="assets/brand/ponte-jevi-logo.svg"
-        alt="Logo Ponte Jevi RD"
+        alt="Logo Ponte Jevi"
         class="pj-logo-img"
       />
-      <h1>PONTE JEVI RD</h1>
+      <h1>PONTE JEVI</h1>
       <p>Tu corte al punto, sin esperar en fila.</p>
     </div>
 
@@ -76,12 +76,15 @@
           }
         </div>
       }
-    } @else {
-      <form class="pj-auth-card" (ngSubmit)="completeOnboarding()">
+    } @else if (onboardingStep() === 1) {
+      <section class="pj-auth-card">
         <div class="pj-onboard-head">
-          <span class="pj-section-label">COMPLETA TU CUENTA</span>
+          <span class="pj-section-label">PASO 1 DE 2 · COMPLETA TU CUENTA</span>
           <span class="pj-email-chip">{{ onboardingEmail() }}</span>
         </div>
+
+        <h2 class="pj-step-title">¿Cómo usarás Ponte Jevi?</h2>
+        <p class="pj-provider-copy">Elige tu tipo de cuenta para mostrarte las herramientas correctas.</p>
 
         <div class="pj-role-grid">
           <button
@@ -91,10 +94,13 @@
             (click)="selectRole('client')"
           >
             <div class="pj-role-head">
-              <strong>Cliente</strong>
+              <span class="pj-role-title-icon">
+                <ion-icon name="person-outline" aria-hidden="true"></ion-icon>
+                <strong>Cliente</strong>
+              </span>
               <span class="pj-role-pill">GRATIS</span>
             </div>
-            <p>Agenda cortes, sigue tu ruta y chatea con tu barbero de confianza.</p>
+            <p>Agenda turnos, sigue tu ruta y chatea con tu barbero de confianza.</p>
           </button>
 
           <button
@@ -104,10 +110,13 @@
             (click)="selectRole('barber')"
           >
             <div class="pj-role-head">
-              <strong>Barbero Independiente</strong>
+              <span class="pj-role-title-icon">
+                <ion-icon name="cut-outline" aria-hidden="true"></ion-icon>
+                <strong>Barbero Independiente</strong>
+              </span>
               <span class="pj-role-pill pj-pill-gold">PLAN GRATIS</span>
             </div>
-            <p>1 barbero · tu local o estudio (1) · hasta 6 cortes.</p>
+            <p>Tu estudio o local propio (1), agenda personal y hasta 6 cortes.</p>
           </button>
 
           <button
@@ -117,44 +126,15 @@
             (click)="selectRole('shop_owner')"
           >
             <div class="pj-role-head">
-              <strong>Barbería</strong>
-              <span class="pj-role-pill pj-pill-green">NEGOCIO COMPLETO</span>
+              <span class="pj-role-title-icon">
+                <ion-icon name="storefront-outline" aria-hidden="true"></ion-icon>
+                <strong>Propietario de Barbería</strong>
+              </span>
+              <span class="pj-role-pill pj-pill-green">NEGOCIO</span>
             </div>
-            <p>Múltiples locales, barberos, catálogo ilimitado y agenda unificada.</p>
+            <p>Múltiples barberos, sillas, locales, tienda, gastos y cuadre diario.</p>
           </button>
         </div>
-
-        <label class="pj-field">
-          <span>Nombre completo</span>
-          <input
-            type="text"
-            name="onboardingName"
-            [(ngModel)]="onboardingName"
-            placeholder="Ej. Carlos Reyes"
-            required
-          />
-        </label>
-
-        @if (selectedRole() !== 'client') {
-          <label class="pj-field">
-            <span>{{ selectedRole() === 'shop_owner' ? 'Nombre de tu barbería' : 'Nombre de tu local o estudio' }}</span>
-            <input
-              type="text"
-              name="onboardingShopName"
-              [(ngModel)]="onboardingShopName"
-              [placeholder]="selectedRole() === 'shop_owner' ? 'Barbería El Clásico RD' : 'Studio Carlos Fade'"
-            />
-          </label>
-          <label class="pj-field">
-            <span>Sector</span>
-            <input
-              type="text"
-              name="onboardingDistrict"
-              [(ngModel)]="onboardingDistrict"
-              placeholder="Ej. Piantini, Santo Domingo"
-            />
-          </label>
-        }
 
         @if (authError()) {
           <p class="pj-error-text">{{ authError() }}</p>
@@ -164,7 +144,92 @@
           <button type="button" class="pj-cancel-btn" (click)="cancelOnboarding()">
             Cambiar cuenta
           </button>
-          <button type="submit" class="pj-primary-btn">Entrar</button>
+          <button
+            type="button"
+            class="pj-primary-btn"
+            [disabled]="!selectedRole()"
+            (click)="goToOnboardingStep2()"
+          >
+            Continuar
+          </button>
+        </div>
+      </section>
+    } @else {
+      <form class="pj-auth-card" (ngSubmit)="completeOnboarding()">
+        <div class="pj-onboard-head">
+          <span class="pj-section-label">PASO 2 DE 2 · TUS DATOS</span>
+          <span class="pj-role-selected-pill">{{ roleBadgeLabel(selectedRole()) }}</span>
+        </div>
+
+        <label class="pj-field">
+          <span>{{ selectedRole() === 'shop_owner' ? 'Nombre del propietario *' : 'Nombre completo *' }}</span>
+          <input
+            type="text"
+            name="onboardingName"
+            [(ngModel)]="onboardingName"
+            placeholder="Ej. Carlos Reyes"
+            required
+          />
+        </label>
+
+        @if (selectedRole() === 'client') {
+          <label class="pj-field">
+            <span>Teléfono (opcional)</span>
+            <div class="pj-phone-group">
+              <select
+                class="pj-country-select"
+                name="onboardingCountryCode"
+                [(ngModel)]="onboardingCountryCode"
+                aria-label="Código de país"
+              >
+                @for (c of countries; track c.code) {
+                  <option [value]="c.code">{{ c.flag }} {{ c.dialCode }}</option>
+                }
+              </select>
+              <input
+                type="tel"
+                name="onboardingPhone"
+                appPhoneMask
+                [phoneDialCode]="onboardingDialCode"
+                [(ngModel)]="onboardingPhone"
+                [placeholder]="onboardingPhonePlaceholder"
+              />
+            </div>
+          </label>
+        } @else {
+          <label class="pj-field">
+            <span>{{ selectedRole() === 'shop_owner' ? 'Nombre de tu barbería *' : 'Nombre de tu local o estudio *' }}</span>
+            <input
+              type="text"
+              name="onboardingShopName"
+              [(ngModel)]="onboardingShopName"
+              [placeholder]="selectedRole() === 'shop_owner' ? 'Barbería El Clásico' : 'Studio Carlos Fade'"
+              required
+            />
+          </label>
+          <label class="pj-field">
+            <span>Sector *</span>
+            <input
+              type="text"
+              name="onboardingDistrict"
+              [(ngModel)]="onboardingDistrict"
+              placeholder="Ej. Piantini, Santo Domingo"
+              required
+            />
+          </label>
+        }
+
+        @if (authError()) {
+          <p class="pj-error-text">{{ authError() }}</p>
+        }
+
+        <div class="pj-onboard-actions">
+          <button type="button" class="pj-cancel-btn" (click)="backToRoleStep()">
+            ← Tipo de cuenta
+          </button>
+          <button type="submit" class="pj-primary-btn" [disabled]="isSubmittingOnboarding()">
+            {{ isSubmittingOnboarding() ? 'Creando...' : 'Crear cuenta' }}
+          </button>
         </div>
       </form>
     }
@@ -178,8 +243,7 @@
   <ion-modal
     [isOpen]="isWebGoogleModalOpen()"
     (didDismiss)="isWebGoogleModalOpen.set(false)"
-    [initialBreakpoint]="0.64"
-    [breakpoints]="[0, 0.64]"
+    cssClass="pj-dialog-compact"
   >
     <ng-template>
       <div class="pj-modal-sheet">

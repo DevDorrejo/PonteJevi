@@ -225,6 +225,56 @@
   cursor: pointer;
 }
 
+.pj-primary-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pj-step-title {
+  margin: 0;
+  font-size: 1.06rem;
+  font-weight: 800;
+  color: var(--pj-light);
+}
+
+.pj-role-title-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pj-role-title-icon ion-icon {
+  font-size: 1.05rem;
+  color: var(--pj-gold);
+}
+
+.pj-role-selected-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(218, 185, 120, 0.16);
+  border: 1px solid rgba(218, 185, 120, 0.4);
+  color: var(--pj-gold);
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.pj-phone-group {
+  display: grid;
+  grid-template-columns: 98px 1fr;
+  gap: 8px;
+}
+
+.pj-country-select {
+  height: 44px;
+  padding: 0 8px;
+  border-radius: 12px;
+  border: 1px solid var(--pj-line);
+  background: var(--pj-panel-2);
+  color: var(--pj-light);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
 .pj-divider {
   display: flex;
   align-items: center;
