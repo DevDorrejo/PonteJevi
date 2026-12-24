@@ -14,6 +14,7 @@ export interface RouteEstimate {
   durationMinutes: number;
   polyline: GeoPoint[];
   updatedAt: number;
+  routeLabel?: string;
 }
 
 export interface ArrivalSyncEvaluation {
@@ -33,7 +34,22 @@ export interface ArrivalSyncEvaluation {
 const ROAD_FACTOR = 1.28;
 const DRIVING_KMH = 24;
 const WALKING_KMH = 4.8;
+const MAX_REALISTIC_WALKING_KMH = 7.0;
 const DEFAULT_ARRIVAL_RADIUS_METERS = 250;
+
+export function guardWalkingDurationMinutes(
+  distanceMeters: number,
+  reportedDurationSeconds: number
+): number {
+  const safeDist = Math.max(0, distanceMeters);
+  if (safeDist < 30) return 0;
+  const reportedSeconds = Math.max(0, reportedDurationSeconds);
+  const impliedKmh = reportedSeconds > 0 ? (safeDist / 1000) / (reportedSeconds / 3600) : 999;
+  if (impliedKmh > MAX_REALISTIC_WALKING_KMH || reportedSeconds <= 0) {
+    return Math.max(1, Math.round(((safeDist / 1000) / WALKING_KMH) * 60));
+  }
+  return Math.max(1, Math.round(reportedSeconds / 60));
+}
 
 export function estimateFallbackRoute(
   origin: GeoPoint,

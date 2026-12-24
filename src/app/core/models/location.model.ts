@@ -69,7 +69,7 @@ export const EARTH_RADIUS_METERS = 6_371_000;
 export const DEFAULT_GEOFENCE_ZONES: GeofenceZone[] = [
   {
     id: 'barberia-piantini',
-    name: 'Barbería El Clásico RD',
+    name: 'Barbería El Clásico',
     subtitle: 'Piantini, Santo Domingo',
     center: { latitude: 18.4721, longitude: -69.9396 },
     radiusMeters: 250,
@@ -196,7 +196,7 @@ export function classifyLocationError(error: unknown, now = Date.now()): Locatio
       code: 'PERMISSION_DENIED',
       title: 'Permiso de ubicación denegado',
       message: 'La aplicación no tiene autorización para consultar tu posición GPS.',
-      guidance: 'Pulsa "Solicitar permisos" o habilita Ubicación (Precisa) para Ponte Jevi RD en Ajustes > Aplicaciones.',
+      guidance: 'Pulsa "Solicitar permisos" o habilita Ubicación (Precisa) para Ponte Jevi en Ajustes > Aplicaciones.',
       rawMessage: rawMessage || undefined,
       timestamp: now,
     };

@@ -46,7 +46,7 @@ export class LocationPromptService {
     try {
       let retryRequested = false;
       const alert = await this.alertCtrl.create({
-        header: 'Ubicación (GPS) desactivada',
+        header: 'Ubicación desactivada',
         message:
           'Activa la ubicación de tu dispositivo para mostrar tu posición en el mapa y los barberos más cercanos.',
         buttons: [
@@ -86,7 +86,7 @@ export class LocationPromptService {
       const alert = await this.alertCtrl.create({
         header: 'Permiso de ubicación necesario',
         message:
-          'Activa el permiso de ubicación para Ponte Jevi RD en los ajustes de tu dispositivo.',
+          'Activa el permiso de ubicación para Ponte Jevi en los ajustes de tu dispositivo.',
         buttons: [
           {
             text: 'Cancelar',
