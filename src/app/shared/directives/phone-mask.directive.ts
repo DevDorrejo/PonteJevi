@@ -1,6 +1,6 @@
-import { Directive, ElementRef, HostListener, Optional, inject } from '@angular/core';
+import { Directive, ElementRef, HostListener, Input, inject } from '@angular/core';
 import { NgControl } from '@angular/forms';
-import { formatPhoneNumber } from '../../core/models/phone.model';
+import { formatPhoneForCountry } from '../../core/models/phone.model';
 
 @Directive({
   selector: 'input[appPhoneMask]',
@@ -10,10 +10,7 @@ export class PhoneMaskDirective {
   private el = inject(ElementRef<HTMLInputElement>);
   private ngControl = inject(NgControl, { optional: true });
 
-  constructor() {
-    // Also supports explicit optional injection cleanly under Angular DI.
-    void this.ngControl;
-  }
+  @Input() phoneDialCode = '+1';
 
   @HostListener('input')
   onInput(): void {
@@ -27,7 +24,7 @@ export class PhoneMaskDirective {
 
   private applyMask(): void {
     const input = this.el.nativeElement;
-    const formatted = formatPhoneNumber(input.value);
+    const formatted = formatPhoneForCountry(input.value, this.phoneDialCode || '+1');
     if (input.value !== formatted) {
       input.value = formatted;
     }
