@@ -426,16 +426,64 @@ export function buildQrSvgDataUrl(
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+export const BOOKING_DEEP_LINK_SCHEME = 'pontejevi://book';
+export const BOOKING_WEB_LINK_BASE = 'https://pontejevi.app/book';
+
+export interface ParsedBookingDeepLink {
+  barberId: string;
+  trusted: boolean;
+  checkin: boolean;
+}
+
 export function buildBarberShareUrl(barberId: string, trusted = true): string {
   const safeId = encodeURIComponent(barberId.trim());
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : '';
-  const base =
-    origin && !/localhost|127\.0\.0\.1|capacitor:/i.test(origin)
-      ? origin
-      : 'https://pontejevi.rd';
   const trustedParam = trusted ? '&trusted=1' : '';
-  return `${base}/client/home?bookBarberId=${safeId}${trustedParam}`;
+  return `${BOOKING_WEB_LINK_BASE}?barberId=${safeId}${trustedParam}`;
+}
+
+export function buildWalkInCheckInUrl(barberId: string): string {
+  return `${buildBarberShareUrl(barberId, true)}&checkin=1`;
+}
+
+export function parseBookingDeepLink(rawUrl?: string | null): ParsedBookingDeepLink | null {
+  if (!rawUrl || !rawUrl.trim()) {
+    return null;
+  }
+  try {
+    const trimmed = rawUrl.trim();
+    const isCustomScheme = /^pontejevi:\/\//i.test(trimmed);
+    const normalized = isCustomScheme
+      ? trimmed.replace(/^pontejevi:\/\//i, 'https://pontejevi.local/')
+      : trimmed;
+    const url = new URL(normalized);
+    const barberId =
+      url.searchParams.get('barberId')?.trim() ||
+      url.searchParams.get('bookBarberId')?.trim() ||
+      '';
+    if (!barberId) {
+      return null;
+    }
+    const hostOk =
+      isCustomScheme ||
+      /^(www\.)?pontejevi\.(app|com|do)$/i.test(url.hostname) ||
+      /localhost|127\.0\.0\.1/i.test(url.hostname);
+    if (!hostOk) {
+      return null;
+    }
+    const pathOk =
+      url.pathname === '' ||
+      url.pathname === '/' ||
+      /^\/book\/?$/i.test(url.pathname) ||
+      /^\/client\/home\/?$/i.test(url.pathname);
+    if (!pathOk) {
+      return null;
+    }
+    return {
+      barberId,
+      trusted: url.searchParams.get('trusted') !== '0',
+      checkin: url.searchParams.get('checkin') === '1',
+    };
+  } catch {
+    return null;
+  }
 }

@@ -413,7 +413,7 @@ export function buildSmartBookingDays(options: {
     if (override) {
       if (override.isClosed) {
         isClosed = true;
-        closedReason = override.reason?.trim() || 'Feriado / Cerrado';
+        closedReason = override.reason?.trim() || undefined;
         overrideLabel = override.reason?.trim() ? 'Feriado' : 'Cerrado';
       } else {
         openTime24 = override.openTime || DEFAULT_SCHEDULE.openTime;
@@ -422,7 +422,7 @@ export function buildSmartBookingDays(options: {
       }
     } else if (!schedule.days.includes(dayKey)) {
       isClosed = true;
-      closedReason = 'Día libre';
+      closedReason = undefined;
     }
 
     const subLabel = isClosed
@@ -477,4 +477,12 @@ export function buildSmartBookingDays(options: {
   }
 
   return results;
+}
+
+export function formatClosedDayMessage(reason?: string | null): string {
+  const clean = reason?.trim();
+  if (clean && !/^(día libre|dia libre|feriado\s*\/\s*cerrado|cerrado)$/i.test(clean)) {
+    return `No se estará laborando (${clean}), elige otra fecha`;
+  }
+  return 'No se estará laborando, elige otra fecha';
 }
