@@ -6,6 +6,7 @@ import {
   ShopClientItem,
   ShopExpenseItem,
 } from './barber.model';
+import { normalizePhoneForWhatsApp } from './phone.model';
 
 export type HistoryPeriod = 'today' | '7d' | '30d' | 'month';
 
@@ -234,14 +235,143 @@ export function findInactiveClientsForRebooking(
     .sort((a, b) => resolveTimestampMs(a.lastVisitAt) - resolveTimestampMs(b.lastVisitAt));
 }
 
+export interface ExpenseCategorySummary {
+  category: string;
+  count: number;
+  totalDop: number;
+  pct: number;
+}
+
+export interface DailyCashSummary {
+  dateKey: string;
+  systemCashDop: number;
+  systemTransferDop: number;
+  systemCardDop: number;
+  systemTipsDop: number;
+  cashExpensesDop: number;
+  expectedCashDop: number;
+  completedCount: number;
+}
+
+export interface HistoryCsvPreview {
+  headers: string[];
+  rows: string[][];
+  csv: string;
+  totalRevenueDop: number;
+}
+
+export function summarizeExpensesByCategory(
+  expenses: ShopExpenseItem[]
+): ExpenseCategorySummary[] {
+  const map = new Map<string, { count: number; totalDop: number }>();
+  let grandTotal = 0;
+  for (const exp of expenses) {
+    const category = exp.category?.trim() || 'Otro';
+    const amount = Math.max(0, exp.amountDop || 0);
+    grandTotal += amount;
+    const row = map.get(category) ?? { count: 0, totalDop: 0 };
+    row.count += 1;
+    row.totalDop += amount;
+    map.set(category, row);
+  }
+  return [...map.entries()]
+    .map(([category, info]) => ({
+      category,
+      count: info.count,
+      totalDop: info.totalDop,
+      pct: grandTotal > 0 ? Math.round((info.totalDop / grandTotal) * 100) : 0,
+    }))
+    .sort((a, b) => b.totalDop - a.totalDop);
+}
+
+export function computeSavingsAndInvestable(
+  netProfitDop: number,
+  savingsPct = 20
+): { savingsDop: number; investableDop: number } {
+  const clampedPct = Math.min(90, Math.max(0, Number.isFinite(savingsPct) ? savingsPct : 20));
+  if (netProfitDop <= 0) {
+    return { savingsDop: 0, investableDop: 0 };
+  }
+  const savingsDop = Math.round((netProfitDop * clampedPct) / 100);
+  const investableDop = Math.max(0, Math.round(netProfitDop - savingsDop));
+  return { savingsDop, investableDop };
+}
+
+function toLocalDateKey(iso?: string | null): string {
+  if (!iso) return '';
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return '';
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function computeDailyCashSummary(
+  appointments: AppointmentItem[],
+  expenses: ShopExpenseItem[],
+  dateKey: string
+): DailyCashSummary {
+  let systemCashDop = 0;
+  let systemTransferDop = 0;
+  let systemCardDop = 0;
+  let systemTipsDop = 0;
+  let completedCount = 0;
+
+  for (const apt of appointments) {
+    if (apt.status !== 'completed') continue;
+    if (toLocalDateKey(apt.completedAt || apt.scheduledAt || apt.createdAt) !== dateKey) continue;
+    completedCount += 1;
+    const cut = apt.loyaltyRewardApplied ? 0 : Math.max(0, apt.priceDop || 0);
+    const prod = Math.max(0, apt.productsTotalDop || 0);
+    const tip = Math.max(0, apt.tipDop || 0);
+    systemTipsDop += tip;
+    const collected = cut + prod + tip;
+    if (apt.paymentMethod === 'transfer') {
+      systemTransferDop += collected;
+    } else if (apt.paymentMethod === 'card') {
+      systemCardDop += collected;
+    } else {
+      systemCashDop += collected;
+    }
+  }
+
+  let cashExpensesDop = 0;
+  for (const exp of expenses) {
+    if (toLocalDateKey(exp.incurredAt || exp.createdAt) !== dateKey) continue;
+    cashExpensesDop += Math.max(0, exp.amountDop || 0);
+  }
+
+  return {
+    dateKey,
+    systemCashDop,
+    systemTransferDop,
+    systemCardDop,
+    systemTipsDop,
+    cashExpensesDop,
+    expectedCashDop: systemCashDop - cashExpensesDop,
+    completedCount,
+  };
+}
+
 export function buildWhatsAppRebookingUrl(
   phone: string | undefined,
   clientName: string,
   shopName: string
 ): string {
-  const digits = (phone || '').replace(/\D+/g, '');
-  const normalized = digits.length === 10 ? `1${digits}` : digits;
+  const normalized = normalizePhoneForWhatsApp(phone);
   const message = `¡Hola ${clientName}! Hace unos días no te vemos por ${shopName}. ¿Te agendamos tu próximo corte?`;
+  const encoded = encodeURIComponent(message);
+  return normalized ? `https://wa.me/${normalized}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+}
+
+export function buildWhatsAppTurnReminderUrl(
+  phone: string | undefined,
+  clientName: string,
+  shopName: string,
+  waitMinutes?: number
+): string {
+  const normalized = normalizePhoneForWhatsApp(phone);
+  const waitText = waitMinutes && waitMinutes > 0 ? ` (~${Math.round(waitMinutes)} min)` : '';
+  const message = `¡Hola ${clientName}! Eres de los próximos en ${shopName}${waitText}. Te avisamos en cuanto tu silla esté lista.`;
   const encoded = encodeURIComponent(message);
   return normalized ? `https://wa.me/${normalized}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
 }
@@ -254,8 +384,21 @@ function escapeCsvCell(value: unknown): string {
   return text;
 }
 
-export function exportHistoryToCsv(appointments: AppointmentItem[]): string {
-  const header = [
+export function formatCsvDateTime(iso: string | undefined): string {
+  const raw = (iso ?? '').trim();
+  if (!raw) return '';
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  const yyyy = date.getUTCFullYear();
+  const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(date.getUTCDate()).padStart(2, '0');
+  const hh = String(date.getUTCHours()).padStart(2, '0');
+  const min = String(date.getUTCMinutes()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
+}
+
+export function buildHistoryCsvPreview(appointments: AppointmentItem[]): HistoryCsvPreview {
+  const headers = [
     'Fecha',
     'Cliente',
     'Barbero',
@@ -266,24 +409,35 @@ export function exportHistoryToCsv(appointments: AppointmentItem[]): string {
     'Productos RD$',
     'Total RD$',
   ];
+  let totalRevenueDop = 0;
   const rows = appointments.map((apt) => {
     const cut = apt.loyaltyRewardApplied ? 0 : apt.priceDop || 0;
     const prod = apt.productsTotalDop || 0;
+    const total = cut + prod;
+    if (apt.status === 'completed') {
+      totalRevenueDop += total;
+    }
     return [
-      apt.completedAt || apt.scheduledAt || apt.createdAt,
+      formatCsvDateTime(apt.completedAt || apt.scheduledAt || apt.createdAt),
       apt.clientName,
       apt.barberName,
       apt.shopName,
       apt.serviceName,
       apt.status,
-      cut,
-      prod,
-      cut + prod,
-    ]
-      .map(escapeCsvCell)
-      .join(',');
+      String(cut),
+      String(prod),
+      String(total),
+    ];
   });
-  return [header.join(','), ...rows].join('\n');
+  const csv = [
+    headers.join(','),
+    ...rows.map((row) => row.map(escapeCsvCell).join(',')),
+  ].join('\n');
+  return { headers, rows, csv, totalRevenueDop };
+}
+
+export function exportHistoryToCsv(appointments: AppointmentItem[]): string {
+  return buildHistoryCsvPreview(appointments).csv;
 }
 
 export function formatDop(amount: number): string {
