@@ -2,17 +2,24 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { AlertController, IonContent, IonIcon, IonModal, ToastController } from '@ionic/angular/standalone';
+import { AlertController, IonContent, IonIcon, IonModal } from '@ionic/angular/standalone';
 import { formatDop } from '../../core/models/analytics.model';
+import { openExternalNavigationApp } from '../../core/models/osm.model';
 import {
   BarberProfile,
   CUT_PRESETS,
+  ChairSlotStatus,
   DEFAULT_GEOFENCE_ALERT_METERS,
+  DEFAULT_SHOP_CHAIR_COUNT,
+  MAX_SHOP_CHAIR_COUNT,
   ScheduleOverride,
   ServiceItem,
   ShopItem,
+  formatChairLabel,
   getPresetImageUrl,
+  parseChairNumber,
 } from '../../core/models/barber.model';
+import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 import { SupabaseService } from '../../core/services/supabase.service';
 import {
@@ -40,22 +47,28 @@ type ManageTab = 'shops' | 'barbers' | 'cuts';
 })
 export class ProManagePage {
   private router = inject(Router);
-  private toastCtrl = inject(ToastController);
+  private appToast = inject(AppToastService);
   private alertCtrl = inject(AlertController);
   private supabase = inject(SupabaseService);
   store = inject(BarbershopStoreService);
 
   presets = CUT_PRESETS;
   activeTab = signal<ManageTab>('shops');
+  shopModalTab = signal<'location' | 'hours'>('location');
   showTempIcons = signal(false);
 
   isShopModalOpen = signal(false);
   isBarberModalOpen = signal(false);
   isServiceModalOpen = signal(false);
+  isSavingShop = signal(false);
+  showDeletedBarbers = signal(true);
+  showCutTrash = signal(false);
   editingShopId = signal<string | null>(null);
   editingBarberId = signal<string | null>(null);
   editingServiceId = signal<string | null>(null);
   editingServiceBarberId = signal<string | null>(null);
+  private barberSnapshot = '';
+  private allowBarberDismiss = false;
 
   shopName = '';
   shopDistrict = 'Piantini';
@@ -65,12 +78,37 @@ export class ProManagePage {
   shopLat = 18.4721;
   shopLng = -69.9396;
   shopRadius = DEFAULT_GEOFENCE_ALERT_METERS;
+  shopChairCount = DEFAULT_SHOP_CHAIR_COUNT;
+  readonly maxChairCount = MAX_SHOP_CHAIR_COUNT;
+
+  // Shop photo lightbox (QA-22)
+  zoomedShopPhoto = signal<string | null>(null);
+
+  // Bank account draft (QA-23)
+  newBankName = 'Banreservas';
+  newBankType: 'Ahorro' | 'Corriente' = 'Ahorro';
+  newBankNumber = '';
+  newBankHolder = '';
 
   barberName = '';
   barberSpecialty = 'Skin Fade · Barba';
-  barberChair = 'Silla #3';
+  barberChair = 'Silla #1';
   barberCommission = 55;
   barberShopId = '';
+  barberShopIdSignal = signal('');
+  selectedChairNumber = signal<number>(1);
+  chairWarning = signal<string | null>(null);
+
+  barberShopChairSlots = computed<ChairSlotStatus[]>(() => {
+    const sid = this.barberShopIdSignal();
+    if (!sid) return [];
+    return this.store.getShopChairSlots(sid, this.editingBarberId());
+  });
+
+  selectedChairSlot = computed<ChairSlotStatus | null>(() => {
+    const num = this.selectedChairNumber();
+    return this.barberShopChairSlots().find((s) => s.number === num) ?? null;
+  });
 
   srvBarberId = '';
   srvName = '';
@@ -83,9 +121,13 @@ export class ProManagePage {
   plan = computed(() => this.store.currentPlanDefinition());
   shops = computed(() => this.store.currentOwnerShops());
   barbers = computed(() => this.store.currentOwnerBarbers());
+  deletedBarbers = computed(() => this.store.deletedOwnerBarbers());
+  trashedServices = computed(() => this.store.trashedOwnerServices());
   allServices = computed(() =>
     this.barbers().flatMap((b) =>
-      b.services.map((s) => ({ ...s, barberName: b.name, shopName: b.shopName }))
+      b.services
+        .filter((s) => !s.deletedAt)
+        .map((s) => ({ ...s, barberName: b.name, shopName: b.shopName }))
     )
   );
   editingShop = computed(() => this.shops().find((s) => s.id === this.editingShopId()) ?? null);
@@ -94,8 +136,9 @@ export class ProManagePage {
     void this.router.navigateByUrl('/pro/settings');
   }
 
-  openShopModal(shop?: ShopItem): void {
+  openShopModal(shop?: ShopItem, initialTab: 'location' | 'hours' = 'location'): void {
     this.editingShopId.set(shop?.id ?? null);
+    this.shopModalTab.set(initialTab);
     this.shopName = shop?.name ?? '';
     this.shopDistrict = shop?.district ?? 'Santo Domingo';
     this.shopAddress = shop?.address ?? '';
@@ -104,7 +147,59 @@ export class ProManagePage {
     this.shopLat = shop?.latitude ?? 18.4721;
     this.shopLng = shop?.longitude ?? -69.9396;
     this.shopRadius = shop?.geofenceRadiusMeters ?? DEFAULT_GEOFENCE_ALERT_METERS;
+    this.shopChairCount = shop?.chairCount ?? DEFAULT_SHOP_CHAIR_COUNT;
+    this.newBankNumber = '';
+    this.newBankHolder = this.store.currentUser()?.name ?? '';
     this.isShopModalOpen.set(true);
+  }
+
+  stepShopChairCount(delta: number): void {
+    const editId = this.editingShopId();
+    const minCount = editId
+      ? Math.max(1, this.barbers().filter((b) => b.shopId === editId).length)
+      : 1;
+    const next = this.shopChairCount + delta;
+    if (next < minCount) {
+      void this.toast(minCount === 1 ? 'Hay 1 barbero activo en este local.' : `Hay ${minCount} barberos activos en este local.`);
+      return;
+    }
+    this.shopChairCount = Math.min(this.maxChairCount, Math.max(minCount, next));
+  }
+
+  openShopPhotoLightbox(url: string): void {
+    this.zoomedShopPhoto.set(url);
+  }
+
+  openShopNavigation(): void {
+    openExternalNavigationApp(this.shopLat, this.shopLng, this.shopName || 'Barbería');
+  }
+
+  async addBankAccount(): Promise<void> {
+    const shopId = this.editingShopId();
+    if (!shopId) return;
+    const res = this.store.addShopBankAccount(shopId, {
+      bankName: this.newBankName,
+      accountType: this.newBankType,
+      accountNumber: this.newBankNumber,
+      holderName: this.newBankHolder,
+    });
+    if (!res.ok) {
+      await this.toast(res.error ?? 'No se pudo guardar la cuenta');
+      return;
+    }
+    this.newBankNumber = '';
+    await this.toast('Cuenta bancaria agregada');
+  }
+
+  removeBankAccount(accountId: string): void {
+    const shopId = this.editingShopId();
+    if (shopId) this.store.removeShopBankAccount(shopId, accountId);
+  }
+
+  toggleLoyaltyProgram(): void {
+    const next = !this.store.isLoyaltyEnabledForOwner();
+    this.store.toggleOwnerLoyaltyEnabled(next);
+    void this.toast(next ? 'Fidelidad activada (corte gratis cada 9)' : 'Fidelidad desactivada');
   }
 
   onLocationChanged(ev: ShopLocationChange): void {
@@ -139,57 +234,193 @@ export class ProManagePage {
   }
 
   async saveShop(): Promise<void> {
-    if (!this.shopName.trim()) return;
-    const editId = this.editingShopId();
-    if (editId) {
-      this.store.updateShop(editId, {
+    if (this.isSavingShop() || !this.shopName.trim()) return;
+    this.isSavingShop.set(true);
+    try {
+      const editId = this.editingShopId();
+      const resolvedAddress =
+        this.shopAddress.trim() ||
+        this.shopDistrict.trim() ||
+        `${this.shopLat.toFixed(4)}, ${this.shopLng.toFixed(4)}`;
+      if (editId) {
+        const res = this.store.updateShop(editId, {
+          name: this.shopName,
+          district: this.shopDistrict,
+          address: resolvedAddress,
+          workingHours: this.shopHours,
+          scheduleOverrides: this.shopOverrides,
+          latitude: this.shopLat,
+          longitude: this.shopLng,
+          geofenceRadiusMeters: this.shopRadius,
+          chairCount: this.shopChairCount,
+        });
+        if (!res.ok) {
+          await this.toast(res.error ?? 'No se pudo actualizar el local');
+          return;
+        }
+        this.isShopModalOpen.set(false);
+        await this.toast('Local actualizado');
+        return;
+      }
+
+      const res = this.store.addShop({
         name: this.shopName,
         district: this.shopDistrict,
-        address: this.shopAddress || this.shopDistrict,
+        address: resolvedAddress,
         workingHours: this.shopHours,
         scheduleOverrides: this.shopOverrides,
         latitude: this.shopLat,
         longitude: this.shopLng,
         geofenceRadiusMeters: this.shopRadius,
+        chairCount: this.shopChairCount,
       });
+      if (!res.ok) {
+        await this.toast(res.error ?? 'No se pudo agregar el local');
+        return;
+      }
       this.isShopModalOpen.set(false);
-      await this.toast('Local actualizado');
-      return;
+      await this.toast('Local agregado');
+    } finally {
+      this.isSavingShop.set(false);
     }
-
-    const res = this.store.addShop({
-      name: this.shopName,
-      district: this.shopDistrict,
-      address: this.shopAddress || this.shopDistrict,
-      workingHours: this.shopHours,
-      scheduleOverrides: this.shopOverrides,
-      latitude: this.shopLat,
-      longitude: this.shopLng,
-      geofenceRadiusMeters: this.shopRadius,
-    });
-    if (!res.ok) {
-      await this.toast(res.error ?? 'No se pudo agregar el local');
-      return;
-    }
-    this.isShopModalOpen.set(false);
-    await this.toast('Local agregado');
   }
 
   openBarberModal(barber?: BarberProfile): void {
     this.editingBarberId.set(barber?.id ?? null);
     this.barberName = barber?.name ?? '';
     this.barberSpecialty = barber?.specialty ?? 'Skin Fade · Barba';
-    this.barberChair = barber?.chairLabel ?? `Silla #${this.barbers().length + 1}`;
     this.barberCommission = barber?.commissionPct ?? 55;
     this.barberShopId = barber?.shopId ?? this.shops()[0]?.id ?? '';
+    this.barberShopIdSignal.set(this.barberShopId);
+
+    const slots = this.barberShopId
+      ? this.store.getShopChairSlots(this.barberShopId, barber?.id ?? null)
+      : [];
+    const existingNum = parseChairNumber(barber?.chairLabel);
+    const chosenNum =
+      existingNum && slots.some((s) => s.number === existingNum)
+        ? existingNum
+        : (slots.find((s) => s.available)?.number ?? slots[0]?.number ?? 1);
+    this.selectedChairNumber.set(chosenNum);
+    this.barberChair = formatChairLabel(chosenNum, false);
+    this.updateChairWarningFor(chosenNum, false);
+
+    this.allowBarberDismiss = false;
+    this.captureBarberSnapshot();
     this.isBarberModalOpen.set(true);
+  }
+
+  onBarberShopChange(nextShopId: string): void {
+    this.barberShopId = nextShopId;
+    this.barberShopIdSignal.set(nextShopId);
+    const slots = this.store.getShopChairSlots(nextShopId, this.editingBarberId());
+    const firstFree = slots.find((s) => s.available) ?? slots[0];
+    const num = firstFree?.number ?? 1;
+    this.selectedChairNumber.set(num);
+    this.barberChair = formatChairLabel(num, false);
+    this.updateChairWarningFor(num, true);
+  }
+
+  stepBarberChair(delta: number): void {
+    const slots = this.barberShopChairSlots();
+    if (slots.length === 0) return;
+    const next = Math.min(slots.length, Math.max(1, this.selectedChairNumber() + delta));
+    this.selectBarberChair(next);
+  }
+
+  selectBarberChair(chairNum: number): void {
+    this.selectedChairNumber.set(chairNum);
+    this.barberChair = formatChairLabel(chairNum, false);
+    this.updateChairWarningFor(chairNum, true);
+  }
+
+  private updateChairWarningFor(chairNum: number, notify: boolean): void {
+    const slot = this.barberShopChairSlots().find((s) => s.number === chairNum);
+    if (slot && !slot.available) {
+      const msg = `${slot.label} está ocupada por ${slot.occupiedByName}. No se puede asignar.`;
+      this.chairWarning.set(msg);
+      if (notify) void this.appToast.show(msg, { position: 'top', tone: 'danger', duration: 2200 });
+    } else {
+      this.chairWarning.set(null);
+    }
+  }
+
+  private captureBarberSnapshot(): void {
+    this.barberSnapshot = JSON.stringify({
+      name: this.barberName.trim(),
+      shopId: this.barberShopId,
+      chair: this.barberChair.trim(),
+      comm: Number(this.barberCommission),
+      spec: this.barberSpecialty.trim(),
+    });
+  }
+
+  isBarberDirty(): boolean {
+    const current = JSON.stringify({
+      name: this.barberName.trim(),
+      shopId: this.barberShopId,
+      chair: this.barberChair.trim(),
+      comm: Number(this.barberCommission),
+      spec: this.barberSpecialty.trim(),
+    });
+    return current !== this.barberSnapshot;
+  }
+
+  readonly canDismissBarberModal = async (): Promise<boolean> => {
+    if (this.allowBarberDismiss || !this.isBarberDirty()) {
+      this.allowBarberDismiss = false;
+      return true;
+    }
+    return this.confirmDiscardOrSaveBarber();
+  };
+
+  async requestCloseBarberModal(): Promise<void> {
+    const ok = await this.canDismissBarberModal();
+    if (ok) {
+      this.allowBarberDismiss = true;
+      this.isBarberModalOpen.set(false);
+    }
+  }
+
+  private async confirmDiscardOrSaveBarber(): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      void this.alertCtrl
+        .create({
+          header: 'Tienes cambios sin guardar',
+          message: '¿Deseas guardar los datos del barbero o cancelar los cambios?',
+          buttons: [
+            { text: 'Seguir editando', role: 'cancel', handler: () => resolve(false) },
+            {
+              text: 'Cancelar cambios',
+              role: 'destructive',
+              handler: () => {
+                this.allowBarberDismiss = true;
+                resolve(true);
+              },
+            },
+            {
+              text: 'Guardar',
+              handler: () => {
+                this.allowBarberDismiss = true;
+                void this.saveBarber();
+                resolve(true);
+              },
+            },
+          ],
+        })
+        .then((alert) => alert.present());
+    });
   }
 
   async saveBarber(): Promise<void> {
     if (!this.barberName.trim() || !this.barberShopId) return;
+    if (this.chairWarning()) {
+      await this.toast(this.chairWarning()!);
+      return;
+    }
     const editId = this.editingBarberId();
     if (editId) {
-      this.store.updateBarberProfile({
+      const res = this.store.updateBarberProfile({
         barberId: editId,
         shopId: this.barberShopId,
         name: this.barberName,
@@ -197,6 +428,11 @@ export class ProManagePage {
         chairLabel: this.barberChair,
         commissionPct: this.barberCommission,
       });
+      if (!res.ok) {
+        await this.toast(res.error ?? 'No se pudo actualizar el barbero');
+        return;
+      }
+      this.allowBarberDismiss = true;
       this.isBarberModalOpen.set(false);
       await this.toast('Barbero actualizado');
       return;
@@ -213,6 +449,7 @@ export class ProManagePage {
       await this.toast(res.error ?? 'No se pudo agregar el barbero');
       return;
     }
+    this.allowBarberDismiss = true;
     this.isBarberModalOpen.set(false);
     await this.toast('Barbero agregado');
   }
@@ -239,7 +476,7 @@ export class ProManagePage {
   async confirmDeleteBarber(barber: BarberProfile): Promise<void> {
     const alert = await this.alertCtrl.create({
       header: '¿Eliminar barbero?',
-      message: `Se eliminará "${barber.name}" de tu equipo.`,
+      message: `Podrás recuperar a "${barber.name}" junto con su silla (${barber.chairLabel}) si regresa a trabajar.`,
       buttons: [
         { text: 'Cancelar', role: 'cancel' },
         {
@@ -247,12 +484,24 @@ export class ProManagePage {
           role: 'destructive',
           handler: () => {
             const res = this.store.deleteShopBarber(barber.id);
-            void this.toast(res.ok ? 'Barbero eliminado' : (res.error ?? 'No se pudo eliminar'));
+            void this.toast(res.ok ? 'Barbero movido a recuperación' : (res.error ?? 'No se pudo eliminar'));
           },
         },
       ],
     });
     await alert.present();
+  }
+
+  async restoreBarber(barber: BarberProfile): Promise<void> {
+    const res = this.store.restoreShopBarber(barber.id);
+    if (!res.ok) {
+      await this.toast(res.error ?? 'No se pudo recuperar el barbero');
+      return;
+    }
+    const chairNote = res.reassignedChairLabel
+      ? ` (asignado a ${res.reassignedChairLabel} disponible)`
+      : ` en ${res.barber?.chairLabel ?? barber.chairLabel}`;
+    await this.toast(`${barber.name} recuperado${chairNote}`);
   }
 
   isPrimaryBarber(barberId: string): boolean {
@@ -293,16 +542,40 @@ export class ProManagePage {
 
   async confirmDeleteService(srv: ServiceItem & { barberId: string }): Promise<void> {
     const alert = await this.alertCtrl.create({
-      header: '¿Eliminar corte?',
-      message: `Se eliminará "${srv.name}" del catálogo.`,
+      header: '¿Mover corte a papelera?',
+      message: `"${srv.name}" permanecerá 7 días en la papelera antes de eliminarse definitivamente.`,
       buttons: [
         { text: 'Cancelar', role: 'cancel' },
         {
-          text: 'Eliminar',
+          text: 'Mover a papelera',
           role: 'destructive',
           handler: () => {
             this.store.deleteBarberService(srv.barberId, srv.id);
-            void this.toast('Corte eliminado del catálogo');
+            void this.toast('Corte movido a la papelera (7 días)');
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  async restoreService(barberId: string, serviceId: string): Promise<void> {
+    const res = this.store.restoreBarberService(barberId, serviceId);
+    await this.toast(res.error ?? 'Corte restaurado al catálogo');
+  }
+
+  async purgeService(barberId: string, serviceId: string, name: string): Promise<void> {
+    const alert = await this.alertCtrl.create({
+      header: '¿Eliminar definitivamente?',
+      message: `"${name}" se borrará permanentemente y no podrás recuperarlo.`,
+      buttons: [
+        { text: 'Cancelar', role: 'cancel' },
+        {
+          text: 'Eliminar ya',
+          role: 'destructive',
+          handler: () => {
+            this.store.permanentlyDeleteBarberService(barberId, serviceId);
+            void this.toast('Corte eliminado definitivamente');
           },
         },
       ],
@@ -377,7 +650,6 @@ export class ProManagePage {
   serviceImg(srv: ServiceItem): string { return srv.imageUrl || getPresetImageUrl(srv.presetKey); }
 
   private async toast(message: string): Promise<void> {
-    const t = await this.toastCtrl.create({ message, duration: 2200, position: 'top', color: 'dark' });
-    await t.present();
+    await this.appToast.show(message);
   }
 }
