@@ -2,42 +2,38 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router, Routes } from '@angular/router';
 import { BarbershopStoreService } from './core/services/barbershop-store.service';
 
-const requireAuthGuard: CanActivateFn = () => {
-  const store = inject(BarbershopStoreService);
-  if (store.isAuthenticated()) {
-    return true;
-  }
-  return inject(Router).createUrlTree(['/auth']);
-};
-
 const requireClientGuard: CanActivateFn = () => {
   const store = inject(BarbershopStoreService);
-  if (!store.isAuthenticated()) {
-    return inject(Router).createUrlTree(['/auth']);
-  }
-  if (store.currentRole() === 'client') {
-    return true;
-  }
+  if (!store.isAuthenticated()) return inject(Router).createUrlTree(['/auth']);
+  if (store.currentRole() === 'client') return true;
   return inject(Router).createUrlTree(['/pro/queue']);
 };
 
 const requireProGuard: CanActivateFn = () => {
   const store = inject(BarbershopStoreService);
-  if (!store.isAuthenticated()) {
-    return inject(Router).createUrlTree(['/auth']);
-  }
-  if (store.isProUser()) {
-    return true;
-  }
+  if (!store.isAuthenticated()) return inject(Router).createUrlTree(['/auth']);
+  if (store.isProUser()) return true;
+  return inject(Router).createUrlTree(['/client/home']);
+};
+
+const requireShopOwnerGuard: CanActivateFn = () => {
+  const store = inject(BarbershopStoreService);
+  if (!store.isAuthenticated()) return inject(Router).createUrlTree(['/auth']);
+  if (store.currentRole() === 'shop_owner') return true;
+  if (store.currentRole() === 'barber') return inject(Router).createUrlTree(['/pro/services']);
+  return inject(Router).createUrlTree(['/client/home']);
+};
+
+const requireIndependentBarberGuard: CanActivateFn = () => {
+  const store = inject(BarbershopStoreService);
+  if (!store.isAuthenticated()) return inject(Router).createUrlTree(['/auth']);
+  if (store.currentRole() === 'barber') return true;
+  if (store.currentRole() === 'shop_owner') return inject(Router).createUrlTree(['/pro/manage']);
   return inject(Router).createUrlTree(['/client/home']);
 };
 
 export const routes: Routes = [
-  {
-    path: '',
-    pathMatch: 'full',
-    redirectTo: 'auth',
-  },
+  { path: '', pathMatch: 'full', redirectTo: 'auth' },
   {
     path: 'auth',
     loadComponent: () => import('./features/auth/auth.page').then((m) => m.AuthPage),
@@ -47,6 +43,12 @@ export const routes: Routes = [
     canActivate: [requireClientGuard],
     loadComponent: () =>
       import('./features/client-home/client-home.page').then((m) => m.ClientHomePage),
+  },
+  {
+    path: 'client/explore',
+    canActivate: [requireClientGuard],
+    loadComponent: () =>
+      import('./features/client-explore/client-explore.page').then((m) => m.ClientExplorePage),
   },
   {
     path: 'client/arrival',
@@ -62,11 +64,7 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/client-profile/client-profile.page').then((m) => m.ClientProfilePage),
   },
-  {
-    path: 'client/book',
-    redirectTo: 'client/home',
-    pathMatch: 'full',
-  },
+  { path: 'client/book', redirectTo: 'client/home', pathMatch: 'full' },
   {
     path: 'pro/queue',
     canActivate: [requireProGuard],
@@ -75,24 +73,39 @@ export const routes: Routes = [
   },
   {
     path: 'pro/services',
-    canActivate: [requireProGuard],
+    canActivate: [requireIndependentBarberGuard],
     loadComponent: () =>
       import('./features/pro-services/pro-services.page').then((m) => m.ProServicesPage),
   },
   {
     path: 'pro/manage',
-    canActivate: [requireProGuard],
+    canActivate: [requireShopOwnerGuard],
     loadComponent: () =>
       import('./features/pro-manage/pro-manage.page').then((m) => m.ProManagePage),
   },
   {
+    path: 'pro/store',
+    canActivate: [requireProGuard],
+    loadComponent: () =>
+      import('./features/pro-store/pro-store.page').then((m) => m.ProStorePage),
+  },
+  {
+    path: 'pro/clients',
+    canActivate: [requireProGuard],
+    loadComponent: () =>
+      import('./features/pro-clients/pro-clients.page').then((m) => m.ProClientsPage),
+  },
+  {
+    path: 'pro/history',
+    canActivate: [requireProGuard],
+    loadComponent: () =>
+      import('./features/pro-history/pro-history.page').then((m) => m.ProHistoryPage),
+  },
+  {
     path: 'pro/settings',
-    canActivate: [requireAuthGuard],
+    canActivate: [requireProGuard],
     loadComponent: () =>
       import('./features/pro-settings/pro-settings.page').then((m) => m.ProSettingsPage),
   },
-  {
-    path: '**',
-    redirectTo: 'auth',
-  },
+  { path: '**', redirectTo: 'auth' },
 ];

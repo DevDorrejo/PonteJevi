@@ -1,4 +1,4 @@
-import { Component, NgZone, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, NgZone, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { App } from '@capacitor/app';
 import { Capacitor, PluginListenerHandle } from '@capacitor/core';
@@ -20,105 +20,113 @@ import {
   alertCircleOutline,
   arrowBackOutline,
   arrowForwardOutline,
+  bagHandleOutline,
+  barChartOutline,
   businessOutline,
   calendarOutline,
   callOutline,
   cameraOutline,
   carOutline,
+  cardOutline,
+  cashOutline,
   chatbubbleOutline,
   checkmarkCircleOutline,
+  checkmarkDoneOutline,
   checkmarkOutline,
+  chevronBackOutline,
+  chevronDownOutline,
   chevronForwardOutline,
   closeOutline,
   cloudDoneOutline,
   cloudOfflineOutline,
+  compassOutline,
+  copyOutline,
   createOutline,
+  cubeOutline,
   cutOutline,
+  downloadOutline,
   ellipsisHorizontalOutline,
   flashOutline,
+  homeOutline,
   imageOutline,
+  imagesOutline,
+  layersOutline,
   locateOutline,
   locationOutline,
   lockClosedOutline,
   logOutOutline,
+  logoApple,
+  logoGoogle,
+  logoWhatsapp,
   mailOutline,
   mapOutline,
   navigateOutline,
   notificationsOutline,
+  pauseCircleOutline,
   peopleOutline,
   personAddOutline,
   personOutline,
   playOutline,
+  pricetagOutline,
+  qrCodeOutline,
   radioButtonOnOutline,
+  receiptOutline,
   refreshOutline,
   ribbonOutline,
   searchOutline,
   sendOutline,
   settingsOutline,
+  shareSocialOutline,
   shieldCheckmarkOutline,
   sparklesOutline,
   star,
   starOutline,
   storefrontOutline,
+  swapHorizontalOutline,
   syncOutline,
   timeOutline,
   trashOutline,
+  trophyOutline,
+  tvOutline,
   walkOutline,
+  walletOutline,
   warningOutline,
 } from 'ionicons/icons';
 import { Subscription, filter } from 'rxjs';
 import { BarbershopStoreService } from './core/services/barbershop-store.service';
 import { ChatService } from './core/services/chat.service';
+import { NativeNotificationService } from './core/services/native-notification.service';
 import { NetworkService } from './core/services/network.service';
-import { NetworkBannerComponent } from './shared/components/network-banner/network-banner.component';
 
-interface NavTabItem {
+interface NavItem {
   label: string;
   url: string;
   icon: string;
   showAlertDot?: boolean;
+  tabletOnly?: boolean;
 }
 
-const CLIENT_TABS: NavTabItem[] = [
-  {
-    label: 'Mi Turno',
-    url: '/client/home',
-    icon: 'calendar-outline',
-    showAlertDot: true,
-  },
-  {
-    label: 'Llegada',
-    url: '/client/arrival',
-    icon: 'map-outline',
-  },
+const CLIENT_TABS: NavItem[] = [
+  { label: 'Mi Turno', url: '/client/home', icon: 'calendar-outline', showAlertDot: true },
+  { label: 'Perfil', url: '/client/profile', icon: 'person-outline' },
 ];
 
-const BARBER_FREE_TABS: NavTabItem[] = [
-  {
-    label: 'Agenda',
-    url: '/pro/queue',
-    icon: 'calendar-outline',
-    showAlertDot: true,
-  },
-  {
-    label: 'Mis Cortes',
-    url: '/pro/services',
-    icon: 'cut-outline',
-  },
+const BARBER_TABS: NavItem[] = [
+  { label: 'Agenda', url: '/pro/queue', icon: 'calendar-outline', showAlertDot: true },
+  { label: 'Mis Cortes', url: '/pro/services', icon: 'cut-outline' },
+  { label: 'Tienda', url: '/pro/store', icon: 'bag-handle-outline' },
+  { label: 'Clientes', url: '/pro/clients', icon: 'people-outline' },
+  { label: 'Historial', url: '/pro/history', icon: 'bar-chart-outline' },
+  { label: 'Perfil', url: '/pro/settings', icon: 'person-outline', tabletOnly: true },
 ];
 
-const SHOP_OWNER_TABS: NavTabItem[] = [
-  {
-    label: 'Agenda',
-    url: '/pro/queue',
-    icon: 'calendar-outline',
-    showAlertDot: true,
-  },
-  {
-    label: 'Negocio',
-    url: '/pro/manage',
-    icon: 'storefront-outline',
-  },
+const SHOP_TABS: NavItem[] = [
+  { label: 'Agenda', url: '/pro/queue', icon: 'calendar-outline', showAlertDot: true },
+  { label: 'Negocio', url: '/pro/manage', icon: 'storefront-outline' },
+  { label: 'Tienda', url: '/pro/store', icon: 'bag-handle-outline' },
+  { label: 'Clientes', url: '/pro/clients', icon: 'people-outline' },
+  { label: 'Historial', url: '/pro/history', icon: 'bar-chart-outline' },
+  { label: 'Perfil', url: '/pro/settings', icon: 'person-outline', tabletOnly: true },
 ];
 
 @Component({
@@ -130,7 +138,6 @@ const SHOP_OWNER_TABS: NavTabItem[] = [
     IonApp,
     IonRouterOutlet,
     IonIcon,
-    NetworkBannerComponent,
   ],
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.scss'],
@@ -145,38 +152,38 @@ export class AppComponent implements OnInit, OnDestroy {
   private alertCtrl = inject(AlertController);
   private network = inject(NetworkService);
   private chat = inject(ChatService);
+  private nativeNotify = inject(NativeNotificationService);
   store = inject(BarbershopStoreService);
 
   currentUrl = signal<string>('/auth');
-  showNavigation = computed(() => {
+
+  showShellNav = computed(() => {
     const url = this.currentUrl();
-    if (!this.store.isReady() || !this.store.isAuthenticated() || url.startsWith('/auth')) {
-      return false;
-    }
-    return url !== '/client/profile' && url !== '/pro/settings';
+    return this.store.isReady() && this.store.isAuthenticated() && !url.startsWith('/auth');
   });
 
-  navTabs = computed<NavTabItem[]>(() => {
+  bottomTabs = computed<NavItem[]>(() => {
     const role = this.store.currentRole();
-    if (role === 'shop_owner') {
-      return SHOP_OWNER_TABS;
-    }
-    if (role === 'barber') {
-      return BARBER_FREE_TABS;
-    }
+    if (role === 'shop_owner') return SHOP_TABS;
+    if (role === 'barber') return BARBER_TABS;
     return CLIENT_TABS;
   });
 
-  hasLiveCallAlert = computed(() => {
+  unreadNotificationCount = computed<number>(() => {
     const role = this.store.currentRole();
     if (role === 'client') {
       const active = this.store.clientActiveAppointment();
-      const unread = active ? this.chat.unreadCount(active.id, 'client') : 0;
-      return this.store.clientCalledAppointment() !== null || unread > 0;
+      return active ? this.chat.unreadCount(active.id, 'client') : 0;
     }
     const queueIds = this.store.barberWaitingQueue().map((a) => a.id);
-    const unread = this.chat.totalUnreadForRole(queueIds, role);
-    return queueIds.length > 0 || unread > 0;
+    return this.chat.totalUnreadForRole(queueIds, role);
+  });
+
+  hasLiveCallAlert = computed(() => {
+    if (this.store.currentRole() === 'client') {
+      return this.store.clientCalledAppointment() !== null || this.unreadNotificationCount() > 0;
+    }
+    return this.store.barberWaitingQueue().length > 0 || this.unreadNotificationCount() > 0;
   });
 
   private routerSub?: Subscription;
@@ -184,7 +191,41 @@ export class AppComponent implements OnInit, OnDestroy {
   private capBackHandle?: PluginListenerHandle;
   private lastBackPressAt = 0;
   private lastHandledBackAt = 0;
+  private lastHandledTurnSeq = 0;
+  private lastNotifiedMsgId: string | null = null;
+  private initializedMsgWatch = false;
   private exitToast?: HTMLIonToastElement;
+  private focusScrollTimers: Array<ReturnType<typeof setTimeout>> = [];
+  private readonly nonTextInputTypes = new Set([
+    'button',
+    'submit',
+    'reset',
+    'checkbox',
+    'radio',
+    'file',
+    'range',
+    'color',
+    'hidden',
+  ]);
+
+  private readonly onFocusIn = (ev: FocusEvent): void => {
+    if (this.isTextEntryElement(ev.target)) {
+      this.scrollFocusedFieldIntoView(ev.target);
+    }
+  };
+
+  private readonly onKeyboardChange = (ev: Event): void => {
+    const detail = (ev as CustomEvent<{ visible?: boolean }>).detail;
+    if (detail?.visible && this.isTextEntryElement(document.activeElement)) {
+      this.scrollFocusedFieldIntoView(document.activeElement);
+    }
+  };
+
+  private readonly onViewportResize = (): void => {
+    if (this.isTextEntryElement(document.activeElement)) {
+      this.scrollFocusedFieldIntoView(document.activeElement);
+    }
+  };
 
   constructor() {
     addIcons({
@@ -193,51 +234,152 @@ export class AppComponent implements OnInit, OnDestroy {
       alertCircleOutline,
       arrowBackOutline,
       arrowForwardOutline,
+      bagHandleOutline,
+      barChartOutline,
       businessOutline,
       calendarOutline,
       callOutline,
       cameraOutline,
       carOutline,
+      cardOutline,
+      cashOutline,
       chatbubbleOutline,
       checkmarkCircleOutline,
+      checkmarkDoneOutline,
       checkmarkOutline,
+      chevronBackOutline,
+      chevronDownOutline,
       chevronForwardOutline,
       closeOutline,
       cloudDoneOutline,
       cloudOfflineOutline,
+      compassOutline,
+      copyOutline,
       createOutline,
+      cubeOutline,
       cutOutline,
+      downloadOutline,
       ellipsisHorizontalOutline,
       flashOutline,
+      homeOutline,
       imageOutline,
+      imagesOutline,
+      layersOutline,
       locateOutline,
       locationOutline,
       lockClosedOutline,
       logOutOutline,
+      logoApple,
+      logoGoogle,
+      logoWhatsapp,
       mailOutline,
       mapOutline,
       navigateOutline,
       notificationsOutline,
+      pauseCircleOutline,
       peopleOutline,
       personAddOutline,
       personOutline,
       playOutline,
+      pricetagOutline,
+      qrCodeOutline,
       radioButtonOnOutline,
+      receiptOutline,
       refreshOutline,
       ribbonOutline,
       searchOutline,
       sendOutline,
       settingsOutline,
+      shareSocialOutline,
       shieldCheckmarkOutline,
       sparklesOutline,
       star,
       starOutline,
       storefrontOutline,
+      swapHorizontalOutline,
       syncOutline,
       timeOutline,
       trashOutline,
+      trophyOutline,
+      tvOutline,
       walkOutline,
+      walletOutline,
       warningOutline,
+    });
+
+    // Ask native notification permission once authenticated
+    effect(() => {
+      if (this.store.isReady() && this.store.isAuthenticated()) {
+        void this.nativeNotify.ensurePermission();
+      }
+    });
+
+    // Live turn call / in-service notification for clients
+    effect(() => {
+      const tr = this.store.lastTurnTransition();
+      if (!tr || tr.seq <= this.lastHandledTurnSeq) {
+        return;
+      }
+      this.lastHandledTurnSeq = tr.seq;
+      if (this.store.currentRole() !== 'client') {
+        return;
+      }
+      if (tr.status === 'called') {
+        void this.showLiveNotice(
+          `¡Te llamaron! ${tr.barberName} te espera en ${tr.chairCode}.`,
+          'Ver',
+          '/client/home',
+          4500,
+          '¡Es tu turno!'
+        );
+      } else if (tr.status === 'in_service') {
+        void this.showLiveNotice(
+          `Tu turno comenzó en ${tr.chairCode}.`,
+          'Ver',
+          '/client/home',
+          2800,
+          'En silla'
+        );
+      }
+    });
+
+    // Live incoming chat notification when user is on another tab
+    effect(() => {
+      if (!this.store.isReady()) {
+        return;
+      }
+      const msgs = this.store.messages();
+      const latest = msgs[msgs.length - 1] ?? null;
+      if (!this.initializedMsgWatch) {
+        this.initializedMsgWatch = true;
+        this.lastNotifiedMsgId = latest?.id ?? null;
+        return;
+      }
+      if (!latest || latest.id === this.lastNotifiedMsgId) {
+        return;
+      }
+      this.lastNotifiedMsgId = latest.id;
+
+      const user = this.store.currentUser();
+      if (!user || latest.senderId === user.id) {
+        return;
+      }
+
+      const role = this.store.currentRole();
+      const targetRoute = role === 'client' ? '/client/home' : '/pro/queue';
+      const url = this.currentUrl();
+      if (url === targetRoute) {
+        return;
+      }
+
+      const preview = latest.body.length > 70 ? `${latest.body.slice(0, 70)}…` : latest.body;
+      void this.showLiveNotice(
+        `${latest.senderName}: ${preview}`,
+        'Abrir',
+        targetRoute,
+        3800,
+        'Nuevo mensaje'
+      );
     });
   }
 
@@ -270,43 +412,92 @@ export class AppComponent implements OnInit, OnDestroy {
     this.platformBackSub = this.platform.backButton.subscribeWithPriority(20, () => {
       void this.handleBackNavigation();
     });
+
+    document.addEventListener('focusin', this.onFocusIn, true);
+    window.addEventListener('pj-keyboard-change', this.onKeyboardChange);
+    window.visualViewport?.addEventListener('resize', this.onViewportResize);
+  }
+
+  private async showLiveNotice(
+    message: string,
+    actionLabel: string,
+    targetRoute: string,
+    duration = 3800,
+    title = 'Ponte Jevi RD'
+  ): Promise<void> {
+    void this.nativeNotify.notify(title, message);
+    const toast = await this.toastCtrl.create({
+      message,
+      duration,
+      position: 'top',
+      color: 'dark',
+      buttons: [
+        {
+          text: actionLabel,
+          handler: () => {
+            void this.router.navigateByUrl(targetRoute);
+          },
+        },
+      ],
+    });
+    await toast.present();
   }
 
   ngOnDestroy(): void {
     this.routerSub?.unsubscribe();
     this.platformBackSub?.unsubscribe();
     void this.capBackHandle?.remove();
+    document.removeEventListener('focusin', this.onFocusIn, true);
+    window.removeEventListener('pj-keyboard-change', this.onKeyboardChange);
+    window.visualViewport?.removeEventListener('resize', this.onViewportResize);
+    this.clearFocusScrollTimers();
+  }
+
+  private isTextEntryElement(target: EventTarget | null): target is HTMLElement {
+    if (!(target instanceof HTMLElement)) return false;
+    if (target.tagName === 'TEXTAREA') return true;
+    if (target.getAttribute('contenteditable') === 'true') return true;
+    if (target.tagName === 'INPUT') {
+      const type = ((target as HTMLInputElement).type || 'text').toLowerCase();
+      return !this.nonTextInputTypes.has(type);
+    }
+    return false;
+  }
+
+  private scrollFocusedFieldIntoView(el: HTMLElement): void {
+    this.clearFocusScrollTimers();
+    const block: ScrollLogicalPosition = el.closest('.pj-chat-composer') ? 'nearest' : 'center';
+    const run = () => {
+      if (document.activeElement === el && el.isConnected) {
+        el.scrollIntoView({ behavior: 'smooth', block, inline: 'nearest' });
+      }
+    };
+    this.focusScrollTimers.push(setTimeout(run, 60), setTimeout(run, 240));
+  }
+
+  private clearFocusScrollTimers(): void {
+    for (const timer of this.focusScrollTimers) {
+      clearTimeout(timer);
+    }
+    this.focusScrollTimers = [];
   }
 
   private homeRouteForRole(): string {
-    if (!this.store.isAuthenticated()) {
-      return '/auth';
-    }
+    if (!this.store.isAuthenticated()) return '/auth';
     return this.store.isProUser() ? '/pro/queue' : '/client/home';
   }
 
   private async handleBackNavigation(): Promise<void> {
     const now = Date.now();
-    if (now - this.lastHandledBackAt < 220) {
-      return;
-    }
+    if (now - this.lastHandledBackAt < 220) return;
     this.lastHandledBackAt = now;
 
     const activeSheet = await this.actionSheetCtrl.getTop();
-    if (activeSheet) {
-      await activeSheet.dismiss();
-      return;
-    }
+    if (activeSheet) { await activeSheet.dismiss(); return; }
     const activeModal = await this.modalCtrl.getTop();
-    if (activeModal) {
-      await activeModal.dismiss();
-      return;
-    }
+    if (activeModal) { await activeModal.dismiss(); return; }
     const activeAlert = await this.alertCtrl.getTop();
-    if (activeAlert) {
-      await activeAlert.dismiss();
-      return;
-    }
+    if (activeAlert) { await activeAlert.dismiss(); return; }
 
     const path = this.router.url.split('?')[0] || '/auth';
     const isRootScreen = path === '/auth' || path === '/client/home' || path === '/pro/queue';

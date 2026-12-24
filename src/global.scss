@@ -198,3 +198,320 @@ ion-fab[vertical='bottom'] {
   color: var(--pj-gold);
   border: 1px solid rgba(218, 185, 120, 0.45);
 }
+
+/* OpenStreetMap dark-theme tile filter and compact attribution */
+.pj-osm-dark .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(88%) contrast(92%) grayscale(18%);
+}
+
+.pj-osm-dark .leaflet-control-attribution {
+  background: rgba(16, 17, 19, 0.78);
+  color: rgba(247, 244, 236, 0.7);
+  font-size: 9px;
+  line-height: 1.3;
+  padding: 1px 6px;
+  border-radius: 6px 0 0 0;
+}
+
+.pj-osm-dark .leaflet-control-attribution a {
+  color: #dab978;
+  text-decoration: none;
+}
+
+/* High-contrast dark select dropdowns across the app */
+select {
+  color-scheme: dark;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 38px 0 12px !important;
+  border-radius: 12px !important;
+  background-color: #0b0d10 !important;
+  color: var(--pj-light) !important;
+  border: 1px solid rgba(218, 185, 120, 0.36) !important;
+  font-size: 0.88rem;
+  font-weight: 500;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23dab978' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 12px center !important;
+  background-size: 14px 14px !important;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+select:focus {
+  border-color: var(--pj-gold) !important;
+  box-shadow: 0 0 0 2px rgba(218, 185, 120, 0.16);
+}
+
+select option {
+  background-color: #121417;
+  color: #f7f4ec;
+}
+
+.pj-tv-modal {
+  --width: 100%;
+  --height: 100%;
+  --border-radius: 0;
+  --background: #0b0d10;
+}
+
+.pj-tv-screen {
+  height: 100%;
+  background: radial-gradient(circle at top right, rgba(218, 185, 120, 0.12), transparent 45%), #0b0d10;
+  color: var(--pj-light);
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  overflow-y: auto;
+}
+
+.pj-tv-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(218, 185, 120, 0.25);
+}
+
+.pj-tv-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.pj-tv-logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+}
+
+.pj-tv-header h1 {
+  margin: 2px 0 0;
+  font-size: 1.9rem;
+  font-weight: 800;
+}
+
+.pj-tv-head-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.pj-tv-clock {
+  font-size: 1.7rem;
+  font-weight: 800;
+  color: var(--pj-gold);
+  letter-spacing: 0.02em;
+}
+
+.pj-tv-close-btn {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--pj-line);
+  background: var(--pj-panel);
+  color: var(--pj-light);
+  font-size: 0.82rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.pj-tv-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pj-tv-section-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--pj-gold);
+}
+
+.pj-tv-chairs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 14px;
+}
+
+.pj-tv-chair-card {
+  background: var(--pj-panel);
+  border: 1.5px solid var(--pj-line);
+  border-radius: 20px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pj-tv-chair-card.is-active {
+  border-color: rgba(142, 210, 174, 0.55);
+}
+
+.pj-tv-chair-card.is-called {
+  border-color: var(--pj-gold);
+  box-shadow: 0 0 0 2px rgba(218, 185, 120, 0.3);
+}
+
+.pj-tv-chair-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pj-tv-chair-label {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--pj-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.pj-tv-state-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--pj-panel-2);
+  color: var(--pj-muted);
+}
+
+.pj-tv-state-pill.active {
+  background: rgba(142, 210, 174, 0.18);
+  color: var(--pj-green);
+}
+
+.pj-tv-state-pill.called {
+  background: var(--pj-gold);
+  color: #101113;
+}
+
+.pj-tv-client-name {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--pj-light);
+}
+
+.pj-tv-barber-name {
+  font-size: 0.9rem;
+  color: var(--pj-muted);
+}
+
+.pj-tv-next-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 10px;
+}
+
+.pj-tv-next-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: var(--pj-panel);
+  border: 1px solid var(--pj-line);
+}
+
+.pj-tv-pos {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--pj-gold);
+  min-width: 42px;
+}
+
+.pj-tv-next-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pj-tv-next-info strong {
+  font-size: 1.08rem;
+  color: var(--pj-light);
+}
+
+.pj-tv-next-info span {
+  font-size: 0.82rem;
+  color: var(--pj-muted);
+}
+
+.pj-tv-next-time {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--pj-gold);
+  white-space: nowrap;
+}
+
+.pj-tv-empty {
+  padding: 28px;
+  border-radius: 16px;
+  border: 1px dashed var(--pj-line);
+  text-align: center;
+  color: var(--pj-muted);
+  font-size: 1rem;
+}
+
+.pj-tv-qr-card {
+  position: fixed;
+  right: 26px;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 10px 10px;
+  border-radius: 16px;
+  background: rgba(20, 23, 28, 0.94);
+  border: 1px solid rgba(218, 185, 120, 0.5);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  z-index: 20;
+}
+
+.pj-tv-qr-card img {
+  width: 78px;
+  height: 78px;
+  border-radius: 8px;
+  background: #fff;
+  display: block;
+}
+
+.pj-tv-qr-card div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pj-tv-qr-card strong {
+  font-size: 0.92rem;
+  color: var(--pj-gold);
+}
+
+.pj-tv-qr-card span {
+  font-size: 0.74rem;
+  color: var(--pj-muted);
+}
+
+/* Keep focused inputs visible above soft keyboard */
+input,
+textarea,
+select {
+  scroll-margin-block: 96px;
+}
+
+html.pj-keyboard-open .pj-bottom-bar {
+  display: none !important;
+}
+
+html.pj-keyboard-open .pj-content-pad {
+  --padding-bottom: 24px;
+}

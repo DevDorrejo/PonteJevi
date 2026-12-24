@@ -1,6 +1,5 @@
 <ion-app>
   <div class="ion-page pj-app-shell" id="main-content">
-    <app-network-banner></app-network-banner>
     <div class="pj-outlet-host">
       @if (store.isReady()) {
         <ion-router-outlet [animated]="false"></ion-router-outlet>
@@ -9,24 +8,31 @@
       }
     </div>
 
-    @if (showNavigation()) {
+    @if (showShellNav()) {
       <nav class="pj-bottom-bar" aria-label="Navegación principal">
-        @for (tab of navTabs(); track tab.url) {
-          <a
-            class="pj-bottom-tab"
-            [routerLink]="tab.url"
-            routerLinkActive="pj-bottom-active"
-            ariaCurrentWhenActive="page"
-          >
-            <span class="pj-tab-icon-wrap">
-              <ion-icon [name]="tab.icon" aria-hidden="true"></ion-icon>
-              @if (tab.showAlertDot && hasLiveCallAlert()) {
-                <span class="pj-tab-dot" aria-hidden="true"></span>
-              }
-            </span>
-            <span>{{ tab.label }}</span>
-          </a>
-        }
+        <div class="pj-bottom-inner">
+          @for (tab of bottomTabs(); track tab.url) {
+            <a
+              class="pj-bottom-tab"
+              [class.pj-tab-tablet-only]="tab.tabletOnly"
+              [routerLink]="tab.url"
+              routerLinkActive="pj-bottom-active"
+              ariaCurrentWhenActive="page"
+            >
+              <span class="pj-tab-icon-wrap">
+                <ion-icon [name]="tab.icon" aria-hidden="true"></ion-icon>
+                @if (tab.showAlertDot && unreadNotificationCount() > 0) {
+                  <span class="pj-tab-count" aria-hidden="true">
+                    {{ unreadNotificationCount() > 9 ? '9+' : unreadNotificationCount() }}
+                  </span>
+                } @else if (tab.showAlertDot && hasLiveCallAlert()) {
+                  <span class="pj-tab-dot" aria-hidden="true"></span>
+                }
+              </span>
+              <span>{{ tab.label }}</span>
+            </a>
+          }
+        </div>
       </nav>
     }
   </div>
