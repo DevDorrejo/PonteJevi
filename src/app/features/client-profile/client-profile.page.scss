@@ -3,38 +3,42 @@
 }
 
 .pj-profile-wrap {
-  max-width: 520px;
+  max-width: 960px;
   margin: 0 auto;
-  padding: 16px 16px 40px;
+  padding: 16px 16px 32px;
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
-.pj-back-header {
+.pj-profile-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+.pj-profile-col {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.pj-back-btn {
-  width: 40px;
-  height: 40px;
-  border-radius: 999px;
-  background: var(--pj-panel);
-  border: 1px solid var(--pj-line);
-  color: var(--pj-light);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
-  font-size: 1.2rem;
+.pj-helper-text {
+  margin: -4px 0 0;
+  font-size: 0.77rem;
+  color: var(--pj-muted);
+  line-height: 1.4;
 }
 
-.pj-back-header h1 {
-  margin: 0;
-  font-size: 1.4rem;
-  font-weight: 800;
+@media (min-width: 768px) {
+  .pj-profile-wrap {
+    padding: 22px 24px 36px;
+  }
+
+  .pj-profile-grid {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
 }
 
 .pj-user-card {
@@ -107,7 +111,7 @@
   padding: 0 12px;
   border-radius: 12px;
   border: 1px solid var(--pj-line);
-  background: var(--pj-panel-2);
+  background-color: #0b0d10;
   color: var(--pj-light);
   font-size: 0.9rem;
 }
@@ -157,6 +161,110 @@
   font-size: 0.92rem;
   font-weight: 800;
   cursor: pointer;
+}
+
+.pj-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pj-history-count {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgba(218, 185, 120, 0.14);
+  color: var(--pj-gold);
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pj-passport-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 768px) {
+  .pj-passport-list {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.pj-passport-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--pj-line);
+  background: var(--pj-panel-2);
+}
+
+.pj-passport-thumb,
+.pj-passport-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.pj-passport-thumb {
+  object-fit: cover;
+  border: 1px solid rgba(218, 185, 120, 0.45);
+}
+
+.pj-passport-icon {
+  background: rgba(218, 185, 120, 0.12);
+  color: var(--pj-gold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+}
+
+.pj-passport-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pj-passport-meta strong {
+  font-size: 0.84rem;
+  color: var(--pj-light);
+}
+
+.pj-passport-meta span,
+.pj-passport-meta small {
+  font-size: 0.72rem;
+  color: var(--pj-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pj-passport-stars {
+  color: var(--pj-gold) !important;
+  font-weight: 700;
+}
+
+.pj-repeat-mini-btn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--pj-gold);
+  background: rgba(218, 185, 120, 0.12);
+  color: var(--pj-gold);
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
 .pj-logout-btn {

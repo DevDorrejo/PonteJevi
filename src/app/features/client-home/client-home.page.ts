@@ -1,17 +1,25 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
+  AlertController,
   IonContent,
   IonIcon,
   IonModal,
   ToastController,
 } from '@ionic/angular/standalone';
 import { BarberProfile, ServiceItem, getPresetImageUrl } from '../../core/models/barber.model';
-import { estimateTurnReadyMinutes } from '../../core/models/routing.model';
+import { GeoPoint } from '../../core/models/location.model';
+import { estimateFallbackRoute, estimateTurnReadyMinutes } from '../../core/models/routing.model';
+import { SmartDaySlot, SmartTimeSlot, buildSmartBookingDays } from '../../core/models/working-hours.model';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
+import { GeolocationService } from '../../core/services/geolocation.service';
+import { RouteSyncService } from '../../core/services/route-sync.service';
+import { SupabaseService } from '../../core/services/supabase.service';
 import { ScheduleChatPanelComponent } from '../../shared/components/schedule-chat-panel/schedule-chat-panel.component';
+
+const DEFAULT_CLIENT_ORIGIN: GeoPoint = { latitude: 18.4628, longitude: -69.9182 };
 
 @Component({
   selector: 'app-client-home',
@@ -30,22 +38,39 @@ import { ScheduleChatPanelComponent } from '../../shared/components/schedule-cha
 })
 export class ClientHomePage implements OnInit {
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
   private toastCtrl = inject(ToastController);
+  private alertCtrl = inject(AlertController);
+  private geo = inject(GeolocationService);
+  private routeSync = inject(RouteSyncService);
+  private supabase = inject(SupabaseService);
   store = inject(BarbershopStoreService);
 
   isBookModalOpen = signal(false);
-  isTrustedPickerOpen = signal(false);
-  showAllBarbersInModal = signal(false);
 
   selectedBarberId = signal<string | null>(null);
   selectedServiceId = signal<string | null>(null);
-  selectedDayId = signal<string>('today');
-  selectedTimeSlot = signal<string>('12:15 PM');
+  selectedDayId = signal<string>('');
+  selectedTimeSlot = signal<string>('');
+  selectedSlotIso = signal<string | undefined>(undefined);
+  referenceImage = signal<string | null>(null);
+  isUploadingRef = signal(false);
   bookingNotes = '';
-  searchTerm = '';
+
+  draftRating = signal(5);
+  reviewNote = '';
+  readonly ratingStars = [1, 2, 3, 4, 5];
 
   activeAppointment = computed(() => this.store.clientActiveAppointment());
+  lastCompleted = computed(() => this.store.clientLastCompletedAppointment());
+  pendingRating = computed(() => this.store.clientPendingRatingAppointment());
+  daysSinceLastCut = computed(() => this.store.daysSinceLastClientCut());
+  showRebookReminder = computed(
+    () => !this.activeAppointment() && (this.daysSinceLastCut() ?? 0) >= 12
+  );
   trustedBarber = computed(() => this.store.trustedBarber());
+  trustedLoyalty = computed(() => this.store.trustedBarberLoyalty());
+  loyaltySlots = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
   turnReadyMinutes = computed(() => {
     const appt = this.activeAppointment();
@@ -55,7 +80,31 @@ export class ClientHomePage implements OnInit {
     return estimateTurnReadyMinutes(appt, this.store.getQueueForBarber(appt.barberId));
   });
 
-  routeMinutes = computed(() => this.activeAppointment()?.clientEtaMinutes ?? 14);
+  routeMinutes = computed(() => {
+    const live = this.routeSync.routeEstimate();
+    if (live) {
+      return live.durationMinutes;
+    }
+    const appt = this.activeAppointment();
+    if (appt?.clientEtaMinutes !== null && appt?.clientEtaMinutes !== undefined) {
+      return appt.clientEtaMinutes;
+    }
+    if (!appt) {
+      return 0;
+    }
+    const shop = this.store.getShopForBarber(appt.barberId);
+    const dest: GeoPoint = shop
+      ? { latitude: shop.latitude, longitude: shop.longitude }
+      : { latitude: 18.4721, longitude: -69.9396 };
+    const sim = this.geo.simulatedGeofencePoint();
+    const pos = this.geo.currentPosition();
+    const origin: GeoPoint = sim
+      ? sim
+      : pos
+        ? { latitude: pos.latitude, longitude: pos.longitude }
+        : DEFAULT_CLIENT_ORIGIN;
+    return estimateFallbackRoute(origin, dest, this.routeSync.travelMode()).durationMinutes;
+  });
 
   leaveInMinutes = computed(() => Math.max(0, this.turnReadyMinutes() - this.routeMinutes()));
 
@@ -72,17 +121,43 @@ export class ClientHomePage implements OnInit {
     return barber.services.filter((srv) => srv.active);
   });
 
-  filteredBarbers = computed<BarberProfile[]>(() =>
-    this.store.filterBarbers('all', this.searchTerm)
-  );
+  smartDays = computed<SmartDaySlot[]>(() => {
+    const barber = this.selectedBarber();
+    const shop = barber ? this.store.getShopForBarber(barber.id) : null;
+    return buildSmartBookingDays({
+      workingHours: barber?.workingHours,
+      overrides: barber?.scheduleOverrides ?? shop?.scheduleOverrides,
+      appointments: this.store.appointments(),
+      barberId: barber?.id,
+      daysCount: 7,
+      stepMinutes: 30,
+    });
+  });
 
-  selectedDaySlots = computed(() => {
-    return (
-      this.store.daySlots.find((d) => d.id === this.selectedDayId()) ?? this.store.daySlots[0]
-    );
+  selectedDaySlots = computed<SmartDaySlot | null>(() => {
+    const days = this.smartDays();
+    if (!days.length) return null;
+    return days.find((d) => d.id === this.selectedDayId()) ?? days[0];
   });
 
   ngOnInit(): void {
+    this.route.queryParamMap.subscribe((params) => {
+      const bookBarberId = params.get('bookBarberId');
+      const setTrusted = params.get('trusted') === '1';
+      if (bookBarberId) {
+        if (setTrusted) {
+          this.store.setTrustedBarber(bookBarberId);
+        }
+        this.openBookingModal(bookBarberId);
+        void this.router.navigate([], {
+          relativeTo: this.route,
+          queryParams: { bookBarberId: null, trusted: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        });
+      }
+    });
+
     const autoOpen = this.store.consumeAutoOpenTrustedCatalog();
     if (autoOpen && !this.activeAppointment() && this.trustedBarber()) {
       this.openBookingModal(this.trustedBarber()!.id);
@@ -100,7 +175,7 @@ export class ClientHomePage implements OnInit {
       this.store.barbers()[0] ??
       null;
 
-    this.showAllBarbersInModal.set(false);
+    this.referenceImage.set(null);
     if (targetBarber) {
       this.selectBarberForBooking(targetBarber);
     }
@@ -112,55 +187,184 @@ export class ClientHomePage implements OnInit {
     this.selectedBarberId.set(barber.id);
     const firstService = barber.services.find((s) => s.active);
     this.selectedServiceId.set(firstService?.id ?? null);
-    this.showAllBarbersInModal.set(false);
+
+    const shop = this.store.getShopForBarber(barber.id);
+    const days = buildSmartBookingDays({
+      workingHours: barber.workingHours,
+      overrides: barber.scheduleOverrides ?? shop?.scheduleOverrides,
+      appointments: this.store.appointments(),
+      barberId: barber.id,
+      daysCount: 7,
+      stepMinutes: 30,
+    });
+    const firstOpenDay =
+      days.find((d) => !d.isClosed && d.timeSlots.some((s) => !s.booked && !s.isPast)) ??
+      days.find((d) => !d.isClosed) ??
+      days[0];
+    if (firstOpenDay) {
+      this.selectedDayId.set(firstOpenDay.id);
+      const firstSlot = firstOpenDay.timeSlots.find((s) => !s.booked && !s.isPast);
+      this.selectedTimeSlot.set(firstSlot?.timeLabel ?? '');
+      this.selectedSlotIso.set(firstSlot?.isoAt);
+    }
   }
 
-  toggleExploreOthers(): void {
-    this.showAllBarbersInModal.update((v) => !v);
+  goToExplore(): void {
+    this.isBookModalOpen.set(false);
+    void this.router.navigateByUrl('/client/explore');
   }
 
   selectDay(dayId: string): void {
     this.selectedDayId.set(dayId);
-    const day = this.store.daySlots.find((d) => d.id === dayId);
-    if (day?.timeSlots.length) {
-      this.selectedTimeSlot.set(day.timeSlots[0]);
+    const day = this.smartDays().find((d) => d.id === dayId);
+    const firstOpen = day?.timeSlots.find((s) => !s.booked && !s.isPast);
+    this.selectedTimeSlot.set(firstOpen?.timeLabel ?? '');
+    this.selectedSlotIso.set(firstOpen?.isoAt);
+  }
+
+  selectTimeSlot(slot: SmartTimeSlot): void {
+    if (slot.booked || slot.isPast) return;
+    this.selectedTimeSlot.set(slot.timeLabel);
+    this.selectedSlotIso.set(slot.isoAt);
+  }
+
+  async onReferencePhotoSelected(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    this.isUploadingRef.set(true);
+    try {
+      const clientId = this.store.currentUser()?.id || 'guest';
+      const url = await this.supabase.uploadReferenceImage(clientId, file);
+      this.referenceImage.set(url);
+    } catch {
+      await this.toast('No se pudo cargar la foto de referencia.');
+    } finally {
+      this.isUploadingRef.set(false);
+      input.value = '';
     }
+  }
+
+  clearReferencePhoto(): void {
+    this.referenceImage.set(null);
   }
 
   async confirmBooking(): Promise<void> {
     const barber = this.selectedBarber();
     const serviceId = this.selectedServiceId();
-    if (!barber || !serviceId) {
+    const day = this.selectedDaySlots();
+    const timeLabel = this.selectedTimeSlot();
+    if (!barber || !serviceId || !day || !timeLabel) {
       return;
     }
-    const day = this.selectedDaySlots();
     const appt = this.store.createAppointment({
       barberId: barber.id,
       serviceId,
       dateLabel: day.label,
-      timeLabel: this.selectedTimeSlot(),
+      timeLabel,
+      scheduledAt: this.selectedSlotIso(),
       notes: this.bookingNotes,
+      referenceImage: this.referenceImage() ?? undefined,
     });
     if (appt) {
+      this.referenceImage.set(null);
       this.isBookModalOpen.set(false);
-      await this.toast(`Turno confirmado con ${barber.name} · ${day.label} ${this.selectedTimeSlot()}`);
+      await this.toast(`Turno confirmado con ${barber.name} · ${day.label} ${timeLabel}`);
     }
-  }
-
-  async setTrustedBarber(barberId: string): Promise<void> {
-    this.store.setTrustedBarber(barberId);
-    this.isTrustedPickerOpen.set(false);
-    const b = this.store.getBarberById(barberId);
-    await this.toast(`${b?.name ?? 'Barbero'} guardado como tu barbero de confianza`);
   }
 
   async cancelActiveTurn(): Promise<void> {
     const appt = this.activeAppointment();
-    if (!appt) {
+    if (!appt || appt.status === 'in_service') {
       return;
     }
-    this.store.cancelAppointment(appt.id);
-    await this.toast('Turno cancelado.');
+    const alert = await this.alertCtrl.create({
+      header: '¿Cancelar turno?',
+      message: `Se cancelará tu turno con ${appt.barberName} (${appt.serviceName}).`,
+      buttons: [
+        { text: 'Mantener', role: 'cancel' },
+        {
+          text: 'Cancelar turno',
+          role: 'destructive',
+          handler: () => {
+            this.store.cancelAppointment(appt.id);
+            void this.toast('Turno cancelado.');
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  async repeatLastCut(): Promise<void> {
+    const last = this.lastCompleted();
+    if (!last) {
+      this.openBookingModal();
+      return;
+    }
+    const barber = this.store.getBarberById(last.barberId);
+    const service = barber?.services.find((s) => s.id === last.serviceId && s.active);
+    if (!barber || !service) {
+      this.openBookingModal(last.barberId);
+      return;
+    }
+    const shop = this.store.getShopForBarber(barber.id);
+    const days = buildSmartBookingDays({
+      workingHours: barber.workingHours,
+      overrides: barber.scheduleOverrides ?? shop?.scheduleOverrides,
+      appointments: this.store.appointments(),
+      barberId: barber.id,
+      daysCount: 7,
+      stepMinutes: 30,
+    });
+    const openDay = days.find((d) => !d.isClosed && d.timeSlots.some((s) => !s.booked && !s.isPast));
+    const slot = openDay?.timeSlots.find((s) => !s.booked && !s.isPast);
+    if (!openDay || !slot) {
+      this.openBookingModal(barber.id);
+      return;
+    }
+    const appt = this.store.createAppointment({
+      barberId: barber.id,
+      serviceId: service.id,
+      dateLabel: openDay.label,
+      timeLabel: slot.timeLabel,
+      scheduledAt: slot.isoAt,
+      notes: last.notes || this.store.currentUser()?.preferredCutNote || '',
+      referenceImage: last.referenceImage,
+    });
+    if (appt) {
+      await this.toast(`Turno repetido: ${service.name} · ${openDay.label} ${slot.timeLabel}`);
+    }
+  }
+
+  async bookFastestAvailable(): Promise<void> {
+    const pick = this.store.findFastestAvailableBarber();
+    if (!pick) {
+      this.openBookingModal();
+      return;
+    }
+    this.openBookingModal(pick.barber.id);
+    const waitText = pick.queueCount === 0 ? 'disponible ahora' : `~${pick.waitMinutes} min de espera`;
+    await this.toast(`${pick.barber.name} · ${waitText}`);
+  }
+
+  async submitRating(): Promise<void> {
+    const appt = this.pendingRating();
+    if (!appt) return;
+    const ok = this.store.rateCompletedAppointment(appt.id, this.draftRating(), this.reviewNote);
+    if (ok) {
+      this.reviewNote = '';
+      this.draftRating.set(5);
+      await this.toast(`¡Gracias por calificar a ${appt.barberName}!`);
+    }
+  }
+
+  skipRating(): void {
+    const appt = this.pendingRating();
+    if (!appt) return;
+    this.store.dismissRatingPrompt(appt.id);
+    this.reviewNote = '';
+    this.draftRating.set(5);
   }
 
   serviceImage(service: ServiceItem): string {

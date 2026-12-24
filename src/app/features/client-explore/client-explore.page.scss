@@ -1,0 +1,460 @@
+.pj-exp-content {
+  --background: var(--pj-bg);
+}
+
+.pj-exp-wrap {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 16px 16px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.pj-exp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pj-exp-head-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pj-back-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--pj-panel);
+  border: 1px solid var(--pj-line);
+  color: var(--pj-light);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  font-size: 1.2rem;
+  flex-shrink: 0;
+}
+
+.pj-exp-kicker {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--pj-gold);
+}
+
+.pj-exp-head h1 {
+  margin: 2px 0 2px;
+  font-size: 1.55rem;
+  font-weight: 800;
+}
+
+.pj-exp-head p {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--pj-muted);
+}
+
+.pj-loc-chip {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(218, 185, 120, 0.45);
+  background: rgba(218, 185, 120, 0.14);
+  color: var(--pj-gold);
+  font-size: 0.76rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pj-home-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(218, 185, 120, 0.1);
+  border: 1px solid rgba(218, 185, 120, 0.38);
+  text-decoration: none;
+  color: var(--pj-light);
+}
+
+.pj-home-banner > ion-icon:first-child {
+  font-size: 1.25rem;
+  color: var(--pj-gold);
+  flex-shrink: 0;
+}
+
+.pj-home-banner div {
+  flex: 1;
+  min-width: 0;
+}
+
+.pj-home-banner strong {
+  display: block;
+  font-size: 0.84rem;
+}
+
+.pj-home-banner span {
+  display: block;
+  font-size: 0.73rem;
+  color: var(--pj-muted);
+}
+
+.pj-exp-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--pj-panel);
+  border: 1px solid var(--pj-line);
+}
+
+.pj-exp-tabs button {
+  height: 38px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--pj-muted);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pj-exp-tabs button.active {
+  background: var(--pj-gold);
+  color: #101113;
+}
+
+.pj-exp-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 13px;
+  border-radius: 12px;
+  background: #0b0d10;
+  border: 1px solid var(--pj-line);
+}
+
+.pj-exp-search ion-icon {
+  color: var(--pj-muted);
+  font-size: 1.1rem;
+}
+
+.pj-exp-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--pj-light);
+  font-size: 0.88rem;
+  outline: none;
+}
+
+.pj-exp-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .pj-exp-wrap {
+    padding: 20px 24px 32px;
+  }
+
+  .pj-exp-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.pj-exp-card {
+  background: var(--pj-panel);
+  border: 1px solid var(--pj-line);
+  border-radius: 16px;
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.pj-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.pj-shop-badge {
+  width: 52px;
+  height: 52px;
+  border-radius: 13px;
+  background: var(--pj-panel-2);
+  border: 1px solid var(--pj-line);
+  color: var(--pj-gold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  font-size: 1.4rem;
+}
+
+.pj-shop-badge img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pj-barber-av {
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  border: 1.5px solid var(--pj-gold);
+  background: rgba(218, 185, 120, 0.14);
+  color: var(--pj-gold);
+  font-weight: 800;
+  font-size: 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pj-card-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pj-card-info strong {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--pj-light);
+}
+
+.pj-card-info span {
+  font-size: 0.76rem;
+  color: var(--pj-muted);
+}
+
+.pj-card-info small {
+  font-size: 0.71rem;
+  color: var(--pj-gold);
+}
+
+.pj-dist-pill {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid rgba(59, 130, 246, 0.45);
+  color: #7eb0ff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.pj-shop-barbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pj-mini-barber-btn {
+  height: 32px;
+  padding: 0 9px 0 5px;
+  border-radius: 999px;
+  border: 1px solid var(--pj-line);
+  background: var(--pj-panel-2);
+  color: var(--pj-light);
+  font-size: 0.74rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.pj-mini-av {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(218, 185, 120, 0.2);
+  color: var(--pj-gold);
+  font-size: 0.62rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pj-barber-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 8px;
+}
+
+.pj-fav-btn {
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--pj-line);
+  background: var(--pj-panel-2);
+  color: var(--pj-light);
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.pj-fav-btn.active {
+  border-color: rgba(218, 185, 120, 0.65);
+  background: rgba(218, 185, 120, 0.16);
+  color: var(--pj-gold);
+}
+
+.pj-book-btn {
+  height: 36px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--pj-gold);
+  color: #101113;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pj-exp-empty {
+  color: var(--pj-muted);
+  font-size: 0.85rem;
+  text-align: center;
+  padding: 20px;
+}
+
+.pj-exp-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pj-sort-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pj-sort-toggle {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--pj-panel);
+  border: 1px solid var(--pj-line);
+  gap: 3px;
+}
+
+.pj-sort-toggle button {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--pj-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pj-sort-toggle button.active {
+  background: rgba(218, 185, 120, 0.2);
+  color: var(--pj-gold);
+}
+
+.pj-fastest-btn {
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(218, 185, 120, 0.55);
+  background: rgba(218, 185, 120, 0.14);
+  color: var(--pj-gold);
+  font-size: 0.75rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.pj-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pj-open-pill,
+.pj-wait-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.pj-open-pill {
+  background: rgba(142, 210, 174, 0.15);
+  border: 1px solid rgba(142, 210, 174, 0.4);
+  color: var(--pj-green);
+}
+
+.pj-open-pill.closed {
+  background: rgba(226, 109, 109, 0.12);
+  border: 1px solid rgba(226, 109, 109, 0.35);
+  color: var(--pj-danger);
+}
+
+.pj-wait-pill {
+  background: rgba(218, 185, 120, 0.12);
+  border: 1px solid rgba(218, 185, 120, 0.38);
+  color: var(--pj-gold);
+}
+
+.pj-wait-pill.free {
+  background: rgba(142, 210, 174, 0.12);
+  border-color: rgba(142, 210, 174, 0.38);
+  color: var(--pj-green);
+}
+
+.pj-mini-wait {
+  font-style: normal;
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: var(--pj-gold);
+}
+
+.pj-mini-fastest-btn {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(218, 185, 120, 0.45);
+  background: rgba(218, 185, 120, 0.12);
+  color: var(--pj-gold);
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}

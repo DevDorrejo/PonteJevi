@@ -1,12 +1,5 @@
 <ion-content class="pj-profile-content">
   <div class="pj-profile-wrap">
-    <header class="pj-back-header">
-      <a routerLink="/client/home" class="pj-back-btn" aria-label="Volver a Mi Turno">
-        <ion-icon name="arrow-back-outline"></ion-icon>
-      </a>
-      <h1>Mi Perfil</h1>
-    </header>
-
     <section class="pj-user-card">
       <div class="pj-avatar-lg">{{ store.currentUser()?.avatarInitials || 'WD' }}</div>
       <div>
@@ -15,49 +8,116 @@
       </div>
     </section>
 
+    <div class="pj-profile-grid">
+      <div class="pj-profile-col">
+        <section class="pj-card-box">
+          <span class="pj-kicker">MI BARBERO DE CONFIANZA</span>
+          <label class="pj-field">
+            <span>Barbero favorito (ordenado por cercanía)</span>
+            <select [(ngModel)]="trustedBarberId">
+              <option [ngValue]="null">Sin barbero fijado</option>
+              @for (item of sortedBarbers(); track item.barber.id) {
+                <option [ngValue]="item.barber.id">
+                  {{ item.barber.name }} · {{ item.barber.shopName }}{{ distanceSuffix(item.distanceMeters) }}
+                </option>
+              }
+            </select>
+          </label>
+
+          <label class="pj-toggle-row">
+            <span>Abrir su catálogo al iniciar la app</span>
+            <button
+              type="button"
+              class="pj-switch"
+              [class.on]="openTrustedCatalogFirst"
+              (click)="toggleOpenFirst()"
+              role="switch"
+              [attr.aria-checked]="openTrustedCatalogFirst"
+            >
+              <span class="pj-knob"></span>
+            </button>
+          </label>
+        </section>
+
+        <section class="pj-card-box">
+          <span class="pj-kicker">DATOS PERSONALES</span>
+          <label class="pj-field">
+            <span>Nombre</span>
+            <input type="text" [(ngModel)]="name" />
+          </label>
+          <label class="pj-field">
+            <span>Teléfono</span>
+            <input
+              type="tel"
+              appPhoneMask
+              [(ngModel)]="phone"
+              placeholder="(809) 555-0000"
+              maxlength="14"
+            />
+          </label>
+          <label class="pj-field">
+            <span>Preferencia de corte</span>
+            <input type="text" [(ngModel)]="preferredCutNote" placeholder="Ej. Skin fade bajo" />
+          </label>
+
+          <button type="button" class="pj-primary-btn" (click)="saveProfile()">Guardar cambios</button>
+        </section>
+      </div>
+
+      <div class="pj-profile-col">
+        <section class="pj-card-box">
+          <span class="pj-kicker">MI UBICACIÓN DE CASA</span>
+          <p class="pj-helper-text">
+            Usamos esta ubicación para ordenar tus barberos favoritos y Explorar por cercanía.
+          </p>
+          <app-shop-location-picker
+            [latitude]="homeLat"
+            [longitude]="homeLng"
+            [showGeofence]="false"
+            [title]="''"
+            (locationChange)="onHomeLocationChanged($event)"
+          ></app-shop-location-picker>
+        </section>
+
+        <app-email-change-card></app-email-change-card>
+      </div>
+    </div>
+
     <section class="pj-card-box">
-      <span class="pj-kicker">MI BARBERO DE CONFIANZA</span>
-      <label class="pj-field">
-        <span>Barbero favorito</span>
-        <select [(ngModel)]="trustedBarberId">
-          <option [ngValue]="null">Sin barbero fijado</option>
-          @for (b of store.barbers(); track b.id) {
-            <option [ngValue]="b.id">{{ b.name }} · {{ b.shopName }}</option>
+      <div class="pj-history-head">
+        <span class="pj-kicker">MI HISTORIAL DE CORTES</span>
+        <span class="pj-history-count">{{ cutHistory().length }}</span>
+      </div>
+      @if (cutHistory().length === 0) {
+        <p class="pj-helper-text">Aquí aparecerán tus cortes completados, notas y fotos de referencia.</p>
+      } @else {
+        <div class="pj-passport-list">
+          @for (item of cutHistory(); track item.id) {
+            <article class="pj-passport-item">
+              @if (item.referenceImage) {
+                <img [src]="item.referenceImage" alt="Referencia" class="pj-passport-thumb" />
+              } @else {
+                <div class="pj-passport-icon">
+                  <ion-icon name="cut-outline" aria-hidden="true"></ion-icon>
+                </div>
+              }
+              <div class="pj-passport-meta">
+                <strong>{{ item.serviceName }}</strong>
+                <span>{{ item.barberName }} · {{ historyDateText(item) }}</span>
+                @if (item.notes) {
+                  <small>{{ item.notes }}</small>
+                }
+                @if (item.clientRating) {
+                  <small class="pj-passport-stars">★ {{ item.clientRating }}/5</small>
+                }
+              </div>
+              <button type="button" class="pj-repeat-mini-btn" (click)="repeatCutFromHistory(item)">
+                Repetir
+              </button>
+            </article>
           }
-        </select>
-      </label>
-
-      <label class="pj-toggle-row">
-        <span>Abrir su catálogo al iniciar la app</span>
-        <button
-          type="button"
-          class="pj-switch"
-          [class.on]="openTrustedCatalogFirst"
-          (click)="toggleOpenFirst()"
-          role="switch"
-          [attr.aria-checked]="openTrustedCatalogFirst"
-        >
-          <span class="pj-knob"></span>
-        </button>
-      </label>
-    </section>
-
-    <section class="pj-card-box">
-      <span class="pj-kicker">DATOS PERSONALES</span>
-      <label class="pj-field">
-        <span>Nombre</span>
-        <input type="text" [(ngModel)]="name" />
-      </label>
-      <label class="pj-field">
-        <span>Teléfono</span>
-        <input type="tel" [(ngModel)]="phone" placeholder="809-555-0000" />
-      </label>
-      <label class="pj-field">
-        <span>Preferencia de corte</span>
-        <input type="text" [(ngModel)]="preferredCutNote" placeholder="Ej. Skin fade bajo" />
-      </label>
-
-      <button type="button" class="pj-primary-btn" (click)="saveProfile()">Guardar cambios</button>
+        </div>
+      }
     </section>
 
     <button type="button" class="pj-logout-btn" (click)="logout()">

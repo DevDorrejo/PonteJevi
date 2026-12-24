@@ -13,11 +13,18 @@ import { Router, RouterLink } from '@angular/router';
 import { IonContent, IonIcon, ToastController } from '@ionic/angular/standalone';
 import * as L from 'leaflet';
 import { GeoPoint, formatDistance } from '../../core/models/location.model';
+import {
+  OSM_MAX_ZOOM,
+  OSM_TILE_ATTRIBUTION,
+  OSM_TILE_URL,
+} from '../../core/models/osm.model';
 import { ArrivalSyncEvaluation, TravelMode } from '../../core/models/routing.model';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 import { ChatService } from '../../core/services/chat.service';
 import { GeolocationService } from '../../core/services/geolocation.service';
+import { LocationPromptService } from '../../core/services/location-prompt.service';
 import { RouteSyncService } from '../../core/services/route-sync.service';
+import { environment } from '../../../environments/environment';
 
 const DEFAULT_CLIENT_ORIGIN: GeoPoint = { latitude: 18.4628, longitude: -69.9182 };
 
@@ -34,6 +41,7 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
   private router = inject(Router);
   private toastCtrl = inject(ToastController);
   private chat = inject(ChatService);
+  private locationPrompt = inject(LocationPromptService);
   store = inject(BarbershopStoreService);
   geo = inject(GeolocationService);
   routeSync = inject(RouteSyncService);
@@ -42,9 +50,12 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
   private routeLine?: L.Polyline;
   private originMarker?: L.CircleMarker;
   private shopMarker?: L.CircleMarker;
+  private shopHalo?: L.CircleMarker;
   private simTimer?: ReturnType<typeof setInterval>;
+  private hasAutoPromptedLocation = false;
 
   simulating = signal(false);
+  readonly showDemoShortcuts = environment.showDemoShortcuts;
 
   activeAppointment = computed(() => this.store.clientActiveAppointment());
 
@@ -89,9 +100,27 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
     return this.routeSync.evaluateForAppointment(
       appt,
       this.store.getQueueForBarber(appt.barberId),
-      route
+      route,
+      this.targetShop()?.geofenceRadiusMeters ?? 250
     );
   });
+
+  stateChipLabel(state: ArrivalSyncEvaluation['state']): string {
+    switch (state) {
+      case 'arrived':
+        return 'EN EL LOCAL';
+      case 'wait':
+        return 'A TIEMPO';
+      case 'leave_now':
+        return 'SAL AHORA';
+      case 'late':
+        return 'CON RETRASO';
+    }
+  }
+
+  formatRadius(meters: number): string {
+    return meters >= 1000 ? '1 km' : `${meters} m`;
+  }
 
   ngAfterViewInit(): void {
     this.initMap();
@@ -100,6 +129,10 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
 
   ionViewDidEnter(): void {
     setTimeout(() => this.map?.invalidateSize(), 120);
+    if (!this.hasAutoPromptedLocation) {
+      this.hasAutoPromptedLocation = true;
+      void this.locateUser(true);
+    }
   }
 
   ngOnDestroy(): void {
@@ -113,11 +146,41 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
     await this.refreshRoute();
   }
 
-  async locateUser(): Promise<void> {
+  async locateUser(silentIfDenied = false): Promise<void> {
     this.stopSimulation();
     this.geo.clearSimulatedGeofencePoint();
-    await this.geo.getCurrentLocation();
+    await this.locationPrompt.requestCurrentLocationWithPrompt({ silentIfDenied });
     await this.refreshRoute();
+  }
+
+  recenterRoute(): void {
+    if (!this.map || !this.routeLine) {
+      return;
+    }
+    this.map.invalidateSize();
+    const bounds = this.routeLine.getBounds();
+    if (bounds.isValid()) {
+      this.map.fitBounds(bounds.pad(0.24), { animate: true });
+    }
+  }
+
+  openExternalNavigation(): void {
+    const dest = this.destinationPoint();
+    const orig = this.originPoint();
+    const label = encodeURIComponent(this.targetShop()?.name || 'Barbería');
+    const isAndroid = /android/i.test(navigator.userAgent);
+    if (isAndroid) {
+      const geoUrl = `geo:${dest.latitude},${dest.longitude}?q=${dest.latitude},${dest.longitude}(${label})`;
+      const win = window.open(geoUrl, '_system');
+      if (!win) {
+        window.location.href = geoUrl;
+      }
+      return;
+    }
+    const osmUrl =
+      `https://www.openstreetmap.org/directions?route=` +
+      `${orig.latitude}%2C${orig.longitude}%3B${dest.latitude}%2C${dest.longitude}`;
+    window.open(osmUrl, '_blank', 'noopener');
   }
 
   toggleSimulation(): void {
@@ -212,11 +275,13 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
       center: [dest.latitude, dest.longitude],
       zoom: 14,
       zoomControl: false,
-      attributionControl: false,
+      attributionControl: true,
     });
+    this.map.attributionControl.setPrefix(false);
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      maxZoom: 19,
+    L.tileLayer(OSM_TILE_URL, {
+      maxZoom: OSM_MAX_ZOOM,
+      attribution: OSM_TILE_ATTRIBUTION,
     }).addTo(this.map);
   }
 
@@ -240,6 +305,7 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
     this.routeLine?.remove();
     this.originMarker?.remove();
     this.shopMarker?.remove();
+    this.shopHalo?.remove();
 
     const latLngs: L.LatLngExpression[] = polyline.map((pt) => [pt.latitude, pt.longitude]);
     this.routeLine = L.polyline(latLngs, {
@@ -250,23 +316,36 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
 
     this.originMarker = L.circleMarker([origin.latitude, origin.longitude], {
       radius: 8,
-      color: '#f7f4ec',
-      weight: 2,
+      color: '#ffffff',
+      weight: 2.5,
       fillColor: '#3b82f6',
       fillOpacity: 1,
     }).addTo(this.map);
 
+    this.shopHalo = L.circleMarker([dest.latitude, dest.longitude], {
+      radius: 15,
+      color: '#ff3b5c',
+      weight: 1.5,
+      fillColor: '#ff3b5c',
+      fillOpacity: 0.25,
+    }).addTo(this.map);
+
     this.shopMarker = L.circleMarker([dest.latitude, dest.longitude], {
-      radius: 9,
-      color: '#101113',
-      weight: 2,
-      fillColor: '#dab978',
+      radius: 8.5,
+      color: '#ffffff',
+      weight: 3,
+      fillColor: '#ff2d55',
       fillOpacity: 1,
     }).addTo(this.map);
 
-    const bounds = this.routeLine.getBounds();
+    const allPts: L.LatLngExpression[] = [
+      [origin.latitude, origin.longitude],
+      [dest.latitude, dest.longitude],
+      ...latLngs,
+    ];
+    const bounds = L.latLngBounds(allPts);
     if (bounds.isValid()) {
-      this.map.fitBounds(bounds, { padding: [46, 46] });
+      this.map.fitBounds(bounds.pad(0.22));
     }
   }
 }
