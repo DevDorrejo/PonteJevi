@@ -25,7 +25,9 @@
 .pj-shop-hours { display: block; margin-top: 3px; font-size: 0.72rem; color: var(--pj-gold); }
 .pj-open-badge { border: 0; border-radius: 999px; padding: 4px 10px; font-size: 0.65rem; font-weight: 800; background: rgba(142, 210, 174, 0.16); color: var(--pj-green); cursor: pointer; }
 .pj-open-badge.closed { background: rgba(226, 109, 109, 0.16); color: var(--pj-danger); }
-.pj-edit-shop-btn { margin-top: 10px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--pj-line); background: var(--pj-panel-2); color: var(--pj-light); font-size: 0.78rem; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.pj-shop-actions { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
+.pj-edit-shop-btn { height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--pj-line); background: var(--pj-panel-2); color: var(--pj-light); font-size: 0.78rem; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.pj-edit-shop-btn.gold { border-color: rgba(218, 185, 120, 0.45); background: rgba(218, 185, 120, 0.12); color: var(--pj-gold); }
 
 .pj-add-btn { height: 46px; border: 0; border-radius: 14px; background: var(--pj-gold); color: #101113; font-size: 0.9rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
 
@@ -37,17 +39,20 @@
 }
 
 .pj-cut-card { background: var(--pj-panel); border: 1px solid var(--pj-line); border-radius: 14px; overflow: hidden; }
-.pj-cut-card.inactive { opacity: 0.55; }
+.pj-cut-card.inactive { opacity: 0.65; }
 .pj-cut-img { width: 100%; height: 102px; object-fit: cover; display: block; }
 .pj-cut-body { padding: 9px 10px; display: flex; flex-direction: column; gap: 4px; }
+.pj-cut-title-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.pj-cut-state { font-size: 0.6rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: rgba(142, 210, 174, 0.16); color: var(--pj-green); }
+.pj-cut-state.off { background: rgba(245, 190, 96, 0.16); color: #f5be60; }
 .pj-cut-body strong { font-size: 0.84rem; }
 .pj-cut-body span { font-size: 0.74rem; color: var(--pj-gold); font-weight: 700; }
 .pj-cut-actions { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 .pj-chip-toggle { flex: 1; height: 28px; border-radius: 8px; border: 1px solid var(--pj-line); background: var(--pj-panel-2); color: var(--pj-light); font-size: 0.7rem; font-weight: 700; cursor: pointer; }
 .pj-icon-mini { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--pj-line); background: var(--pj-panel-2); color: var(--pj-light); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.pj-icon-mini.danger { color: var(--pj-danger); }
+.pj-icon-mini.danger { color: var(--pj-danger); border-color: rgba(226, 109, 109, 0.4); background: rgba(226, 109, 109, 0.1); }
 
-.pj-modal-sheet { background: var(--pj-bg); height: 100%; padding: 18px 16px 32px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.pj-modal-sheet { background: var(--pj-bg); height: 100%; padding: 18px 16px 48px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
 .pj-modal-head { display: flex; align-items: center; justify-content: space-between; }
 .pj-modal-head h2 { margin: 0; font-size: 1.15rem; font-weight: 800; }
 .pj-close-btn { width: 36px; height: 36px; border-radius: 999px; border: 1px solid var(--pj-line); background: var(--pj-panel); color: var(--pj-light); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }

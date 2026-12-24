@@ -2,8 +2,9 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { AlertController, IonContent, IonIcon, IonModal, ToastController } from '@ionic/angular/standalone';
+import { AlertController, IonContent, IonIcon, IonModal } from '@ionic/angular/standalone';
 import { formatDop } from '../../core/models/analytics.model';
+import { openExternalNavigationApp } from '../../core/models/osm.model';
 import {
   CUT_PRESETS,
   DEFAULT_GEOFENCE_ALERT_METERS,
@@ -11,6 +12,7 @@ import {
   ServiceItem,
   getPresetImageUrl,
 } from '../../core/models/barber.model';
+import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 import { SupabaseService } from '../../core/services/supabase.service';
 import {
@@ -37,7 +39,7 @@ import { WorkingHoursPickerComponent } from '../../shared/components/working-hou
 })
 export class ProServicesPage {
   private router = inject(Router);
-  private toastCtrl = inject(ToastController);
+  private appToast = inject(AppToastService);
   private alertCtrl = inject(AlertController);
   private supabase = inject(SupabaseService);
   store = inject(BarbershopStoreService);
@@ -45,8 +47,15 @@ export class ProServicesPage {
   presets = CUT_PRESETS;
   isCutModalOpen = signal(false);
   isShopModalOpen = signal(false);
+  shopModalTab = signal<'location' | 'hours'>('location');
   showTempIcons = signal(false);
+  showCutTrash = signal(false);
   editingServiceId = signal<string | null>(null);
+  zoomedShopPhoto = signal<string | null>(null);
+  newBankName = 'Banreservas';
+  newBankType: 'Ahorro' | 'Corriente' = 'Ahorro';
+  newBankNumber = '';
+  newBankHolder = '';
 
   cutName = '';
   cutCategory = 'Corte';
@@ -70,7 +79,8 @@ export class ProServicesPage {
     const b = this.barber();
     return b ? this.store.getShopForBarber(b.id) : null;
   });
-  services = computed(() => this.barber()?.services ?? []);
+  services = computed(() => (this.barber()?.services ?? []).filter((s) => !s.deletedAt));
+  trashedServices = computed(() => this.store.trashedOwnerServices());
   activeCount = computed(() => this.services().filter((s) => s.active).length);
   progressPercent = computed(() => {
     const max = this.plan().maxActiveServices;
@@ -149,6 +159,36 @@ export class ProServicesPage {
     if (s) this.store.removeShopPhoto(s.id, url);
   }
 
+  openShopPhotoLightbox(url: string): void {
+    this.zoomedShopPhoto.set(url);
+  }
+
+  openShopNavigation(): void {
+    openExternalNavigationApp(this.shopLat, this.shopLng, this.shopName || 'Barbería');
+  }
+
+  async addBankAccount(): Promise<void> {
+    const s = this.shop();
+    if (!s) return;
+    const res = this.store.addShopBankAccount(s.id, {
+      bankName: this.newBankName,
+      accountType: this.newBankType,
+      accountNumber: this.newBankNumber,
+      holderName: this.newBankHolder || this.store.currentUser()?.name || '',
+    });
+    if (!res.ok) {
+      await this.toast(res.error ?? 'No se pudo agregar la cuenta');
+      return;
+    }
+    this.newBankNumber = '';
+    await this.toast('Cuenta bancaria agregada');
+  }
+
+  removeBankAccount(accountId: string): void {
+    const s = this.shop();
+    if (s) this.store.removeShopBankAccount(s.id, accountId);
+  }
+
   onLocationChanged(ev: ShopLocationChange): void {
     this.shopLat = ev.latitude;
     this.shopLng = ev.longitude;
@@ -203,16 +243,40 @@ export class ProServicesPage {
     const b = this.barber();
     if (!b) return;
     const alert = await this.alertCtrl.create({
-      header: '¿Eliminar corte?',
-      message: `Se eliminará "${srv.name}" de tu catálogo.`,
+      header: '¿Mover corte a papelera?',
+      message: `"${srv.name}" permanecerá 7 días en la papelera antes de eliminarse definitivamente.`,
       buttons: [
         { text: 'Cancelar', role: 'cancel' },
         {
-          text: 'Eliminar',
+          text: 'Mover a papelera',
           role: 'destructive',
           handler: () => {
             this.store.deleteBarberService(b.id, srv.id);
-            void this.toast('Corte eliminado');
+            void this.toast('Corte movido a la papelera (7 días)');
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  async restoreCut(barberId: string, serviceId: string): Promise<void> {
+    const res = this.store.restoreBarberService(barberId, serviceId);
+    await this.toast(res.error ?? 'Corte restaurado');
+  }
+
+  async purgeCut(barberId: string, serviceId: string, name: string): Promise<void> {
+    const alert = await this.alertCtrl.create({
+      header: '¿Eliminar definitivamente?',
+      message: `"${name}" se borrará permanentemente y no podrás recuperarlo.`,
+      buttons: [
+        { text: 'Cancelar', role: 'cancel' },
+        {
+          text: 'Eliminar ya',
+          role: 'destructive',
+          handler: () => {
+            this.store.permanentlyDeleteBarberService(barberId, serviceId);
+            void this.toast('Corte eliminado definitivamente');
           },
         },
       ],
@@ -224,8 +288,9 @@ export class ProServicesPage {
     return formatDop(amount);
   }
 
-  openShopModal(): void {
+  openShopModal(initialTab: 'location' | 'hours' = 'location'): void {
     const s = this.shop();
+    this.shopModalTab.set(initialTab);
     this.shopName = s?.name ?? this.barber()?.shopName ?? '';
     this.shopDistrict = s?.district ?? this.barber()?.district ?? '';
     this.shopAddress = s?.address ?? this.barber()?.address ?? '';
@@ -252,7 +317,7 @@ export class ProServicesPage {
       });
     }
     this.isShopModalOpen.set(false);
-    await this.toast('Local, GPS y geocerca guardados');
+    await this.toast('Ubicación y datos del local guardados');
   }
 
   toggleShopOpen(): void {
@@ -265,7 +330,6 @@ export class ProServicesPage {
   }
 
   private async toast(message: string): Promise<void> {
-    const t = await this.toastCtrl.create({ message, duration: 2400, position: 'top', color: 'dark' });
-    await t.present();
+    await this.appToast.show(message);
   }
 }

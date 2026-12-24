@@ -42,10 +42,16 @@
             {{ s.isOpen ? 'ABIERTO' : 'CERRADO' }}
           </button>
         </div>
-        <button type="button" class="pj-edit-shop-btn" (click)="openShopModal()">
-          <ion-icon name="location-outline"></ion-icon>
-          <span>Editar local, horario y GPS</span>
-        </button>
+        <div class="pj-shop-actions">
+          <button type="button" class="pj-edit-shop-btn" (click)="openShopModal('location')">
+            <ion-icon name="location-outline"></ion-icon>
+            <span>Editar local y ubicación</span>
+          </button>
+          <button type="button" class="pj-edit-shop-btn gold" (click)="openShopModal('hours')">
+            <ion-icon name="calendar-outline"></ion-icon>
+            <span>Horario y feriados</span>
+          </button>
+        </div>
       </section>
     }
 
@@ -59,16 +65,19 @@
         <article class="pj-cut-card" [class.inactive]="!srv.active">
           <img [src]="cutImage(srv)" [alt]="srv.name" class="pj-cut-img" />
           <div class="pj-cut-body">
-            <strong>{{ srv.name }}</strong>
+            <div class="pj-cut-title-row">
+              <strong>{{ srv.name }}</strong>
+              <span class="pj-cut-state" [class.off]="!srv.active">{{ srv.active ? 'Activo' : 'Pausado' }}</span>
+            </div>
             <span>{{ srv.durationMinutes }} min · {{ money(srv.priceDop) }}</span>
             <div class="pj-cut-actions">
               <button type="button" class="pj-chip-toggle" (click)="toggleActive(srv)">
-                {{ srv.active ? 'Activo' : 'Pausado' }}
+                {{ srv.active ? 'Pausar' : 'Activar' }}
               </button>
-              <button type="button" class="pj-icon-mini" (click)="openEditCutModal(srv)">
-                <ion-icon name="create-outline"></ion-icon>
+              <button type="button" class="pj-chip-toggle" (click)="openEditCutModal(srv)">
+                Editar
               </button>
-              <button type="button" class="pj-icon-mini danger" (click)="deleteCut(srv)">
+              <button type="button" class="pj-icon-mini danger" (click)="deleteCut(srv)" aria-label="Eliminar corte">
                 <ion-icon name="trash-outline"></ion-icon>
               </button>
             </div>
@@ -76,99 +85,210 @@
         </article>
       }
     </div>
+
+    @if (trashedServices().length > 0) {
+      <section class="pj-trash-section">
+        <button type="button" class="pj-trash-toggle" (click)="showCutTrash.set(!showCutTrash())">
+          <span>PAPELERA DE CORTES · 7 DÍAS ({{ trashedServices().length }})</span>
+          <ion-icon [name]="showCutTrash() ? 'chevron-down-outline' : 'chevron-forward-outline'"></ion-icon>
+        </button>
+        @if (showCutTrash()) {
+          @for (tr of trashedServices(); track tr.id) {
+            <div class="pj-trash-row">
+              <div class="pj-trash-meta">
+                <strong>{{ tr.name }}</strong>
+                <small>{{ tr.daysLeft === 1 ? 'Queda 1 día' : 'Quedan ' + tr.daysLeft + ' días' }}</small>
+              </div>
+              <div class="pj-trash-actions">
+                <button type="button" class="pj-restore-btn" (click)="restoreCut(tr.barberId, tr.id)">Restaurar</button>
+                <button type="button" class="pj-icon-mini danger" (click)="purgeCut(tr.barberId, tr.id, tr.name)" aria-label="Eliminar definitivamente">
+                  <ion-icon name="trash-outline"></ion-icon>
+                </button>
+              </div>
+            </div>
+          }
+        }
+      </section>
+    }
   </div>
 
   <!-- Photo-First Cut Modal -->
-  <ion-modal [isOpen]="isCutModalOpen()" (didDismiss)="isCutModalOpen.set(false)" [initialBreakpoint]="0.88" [breakpoints]="[0, 0.88]">
+  <ion-modal [isOpen]="isCutModalOpen()" (didDismiss)="isCutModalOpen.set(false)" cssClass="pj-dialog-modal">
     <ng-template>
-      <div class="pj-modal-sheet">
-        <div class="pj-modal-head">
-          <h2>{{ editingServiceId() ? 'Editar corte' : 'Nuevo corte' }}</h2>
-          <button type="button" class="pj-close-btn" (click)="isCutModalOpen.set(false)">
-            <ion-icon name="close-outline"></ion-icon>
-          </button>
-        </div>
-
-        <label class="pj-photo-drop">
-          @if (cutImageUrl) {
-            <img [src]="cutImageUrl" alt="Vista previa del corte" class="pj-preview-img" />
-          } @else {
-            <ion-icon name="camera-outline"></ion-icon>
-            <strong>Sube una foto real de tu corte</strong>
-            <span>Cámara o galería · JPG, PNG o WEBP</span>
-          }
-          <input type="file" accept="image/*" hidden (change)="onCutPhotoPicked($event)" />
-        </label>
-
-        <button type="button" class="pj-collapse-toggle" (click)="showTempIcons.set(!showTempIcons())">
-          {{ showTempIcons() ? '▾' : '▸' }} ¿Sin foto por ahora? Usar ícono temporal
-        </button>
-
-        @if (showTempIcons()) {
-          <div class="pj-preset-row">
-            @for (p of presets; track p.key) {
-              <button type="button" class="pj-preset-btn" [class.selected]="cutPresetKey === p.key" (click)="selectPreset(p.key)">
-                <img [src]="p.imageUrl" [alt]="p.label" />
-                <span>{{ p.label }}</span>
-              </button>
-            }
+      <div class="pj-tabbed-modal">
+        <div class="pj-tabbed-head">
+          <div class="pj-modal-head">
+            <h2>{{ editingServiceId() ? 'Editar corte' : 'Nuevo corte' }}</h2>
+            <button type="button" class="pj-close-btn" (click)="isCutModalOpen.set(false)">
+              <ion-icon name="close-outline"></ion-icon>
+            </button>
           </div>
-        }
-
-        <label class="pj-field"><span>Nombre del corte</span><input type="text" [(ngModel)]="cutName" placeholder="Ej. Skin Fade + Barba" /></label>
-        <div class="pj-two-col">
-          <label class="pj-field"><span>Precio (RD$)</span><input type="number" [(ngModel)]="cutPrice" min="0" /></label>
-          <label class="pj-field"><span>Duración (min)</span><input type="number" [(ngModel)]="cutDuration" min="5" /></label>
         </div>
-        <button type="button" class="pj-primary-btn" (click)="saveCut()">Guardar corte</button>
+
+        <div class="pj-tabbed-body">
+          <label class="pj-photo-drop">
+            @if (cutImageUrl) {
+              <img [src]="cutImageUrl" alt="Vista previa del corte" class="pj-preview-img" />
+            } @else {
+              <ion-icon name="camera-outline"></ion-icon>
+              <strong>Sube una foto real de tu corte</strong>
+              <span>Cámara o galería · JPG, PNG o WEBP</span>
+            }
+            <input type="file" accept="image/*" hidden (change)="onCutPhotoPicked($event)" />
+          </label>
+
+          <button type="button" class="pj-collapse-toggle" (click)="showTempIcons.set(!showTempIcons())">
+            {{ showTempIcons() ? '▾' : '▸' }} ¿Sin foto por ahora? Usar ícono temporal
+          </button>
+
+          @if (showTempIcons()) {
+            <div class="pj-preset-row">
+              @for (p of presets; track p.key) {
+                <button type="button" class="pj-preset-btn" [class.selected]="cutPresetKey === p.key" (click)="selectPreset(p.key)">
+                  <img [src]="p.imageUrl" [alt]="p.label" />
+                  <span>{{ p.label }}</span>
+                </button>
+              }
+            </div>
+          }
+
+          <label class="pj-field"><span>Nombre del corte</span><input type="text" [(ngModel)]="cutName" placeholder="Ej. Skin Fade + Barba" /></label>
+          <div class="pj-two-col">
+            <label class="pj-field"><span>Precio (RD$)</span><input type="number" [(ngModel)]="cutPrice" min="0" /></label>
+            <label class="pj-field"><span>Duración (min)</span><input type="number" [(ngModel)]="cutDuration" min="5" /></label>
+          </div>
+        </div>
+
+        <div class="pj-tabbed-footer">
+          <button type="button" class="pj-primary-btn" (click)="saveCut()">Guardar corte</button>
+        </div>
       </div>
     </ng-template>
   </ion-modal>
 
-  <!-- Edit Local Modal (GPS + Geofence + Photos) -->
-  <ion-modal [isOpen]="isShopModalOpen()" (didDismiss)="isShopModalOpen.set(false)" [initialBreakpoint]="0.92" [breakpoints]="[0, 0.92]">
+  <!-- Edit Local Modal (2-tab sticky header + scrollable body + sticky footer) -->
+  <ion-modal [isOpen]="isShopModalOpen()" (didDismiss)="isShopModalOpen.set(false)" cssClass="pj-dialog-modal">
     <ng-template>
-      <div class="pj-modal-sheet">
-        <div class="pj-modal-head">
-          <h2>Editar local</h2>
-          <button type="button" class="pj-close-btn" (click)="isShopModalOpen.set(false)">
+      <div class="pj-tabbed-modal">
+        <div class="pj-tabbed-head">
+          <div class="pj-modal-head">
+            <h2>Editar local</h2>
+            <button type="button" class="pj-close-btn" (click)="isShopModalOpen.set(false)">
+              <ion-icon name="close-outline"></ion-icon>
+            </button>
+          </div>
+          <div class="pj-tabbed-tabs" role="tablist">
+            <button type="button" [class.active]="shopModalTab() === 'location'" (click)="shopModalTab.set('location')">
+              Ubicación y fotos
+            </button>
+            <button type="button" [class.active]="shopModalTab() === 'hours'" (click)="shopModalTab.set('hours')">
+              Horario y feriados
+            </button>
+          </div>
+        </div>
+
+        <div class="pj-tabbed-body">
+          @if (shopModalTab() === 'location') {
+            <app-shop-location-picker
+              [latitude]="shopLat"
+              [longitude]="shopLng"
+              [geofenceRadiusMeters]="shopRadius"
+              (locationChange)="onLocationChanged($event)"
+            ></app-shop-location-picker>
+
+            <div class="pj-gal-block">
+              <div class="pj-gal-head">
+                <span class="pj-kicker">FOTOS DEL LOCAL ({{ shop()?.photos?.length || 0 }}/{{ plan().maxShopPhotos }})</span>
+                <label class="pj-gal-add">
+                  + Foto
+                  <input type="file" accept="image/*" hidden (change)="onShopPhotoPicked($event)" />
+                </label>
+              </div>
+              <div class="pj-gal-grid">
+                @for (url of (shop()?.photos || []); track url) {
+                  <div class="pj-gal-tile">
+                    <button type="button" class="pj-shop-photo-btn" (click)="openShopPhotoLightbox(url)" aria-label="Ver foto ampliada">
+                      <img [src]="url" alt="Foto del local" />
+                    </button>
+                    <button type="button" class="pj-gal-del" (click)="removeShopPhoto(url)">×</button>
+                  </div>
+                }
+              </div>
+              <small style="color:var(--pj-muted);font-size:0.68rem">Toca cualquier foto para ampliarla.</small>
+            </div>
+
+            <label class="pj-field"><span>Nombre</span><input type="text" [(ngModel)]="shopName" /></label>
+            <label class="pj-field"><span>Sector</span><input type="text" [(ngModel)]="shopDistrict" /></label>
+            <label class="pj-field"><span>Dirección</span><input type="text" [(ngModel)]="shopAddress" /></label>
+
+            @if (shop(); as sh) {
+              <div class="pj-bank-block">
+                <span class="pj-kicker">CUENTAS PARA TRANSFERENCIAS ({{ sh.bankAccounts?.length || 0 }})</span>
+                @for (acc of (sh.bankAccounts || []); track acc.id) {
+                  <div class="pj-bank-card">
+                    <div class="pj-bank-head">
+                      <strong>{{ acc.bankName }} · {{ acc.accountType }}</strong>
+                      <button type="button" class="pj-del-mini" (click)="removeBankAccount(acc.id)" aria-label="Eliminar cuenta">
+                        <ion-icon name="trash-outline"></ion-icon>
+                      </button>
+                    </div>
+                    <span>{{ acc.accountNumber }}</span>
+                    <small>{{ acc.holderName }}</small>
+                  </div>
+                }
+                <div class="pj-two-col">
+                  <label class="pj-field"><span>Banco</span><input type="text" [(ngModel)]="newBankName" placeholder="Banreservas" /></label>
+                  <label class="pj-field"><span>Tipo</span>
+                    <select [(ngModel)]="newBankType">
+                      <option value="Ahorro">Ahorro</option>
+                      <option value="Corriente">Corriente</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="pj-two-col">
+                  <label class="pj-field"><span>Número</span><input type="text" [(ngModel)]="newBankNumber" placeholder="960-000000-0" /></label>
+                  <label class="pj-field"><span>Titular</span><input type="text" [(ngModel)]="newBankHolder" placeholder="Nombre titular" /></label>
+                </div>
+                <button type="button" class="pj-edit-mini gold" (click)="addBankAccount()">+ Agregar cuenta bancaria</button>
+              </div>
+            }
+          } @else {
+            <app-working-hours-picker
+              [(value)]="shopHours"
+              [(overrides)]="shopOverrides"
+            ></app-working-hours-picker>
+          }
+        </div>
+
+        <div class="pj-tabbed-footer">
+          <button type="button" class="pj-primary-btn" (click)="saveShop()">Guardar cambios</button>
+        </div>
+      </div>
+    </ng-template>
+  </ion-modal>
+
+  <!-- Shop Photo Lightbox Modal (QA-22) -->
+  <ion-modal [isOpen]="!!zoomedShopPhoto()" (didDismiss)="zoomedShopPhoto.set(null)" cssClass="pj-dialog-modal">
+    <ng-template>
+      <div class="pj-lightbox-wrap">
+        <div class="pj-modal-top">
+          <h2>Foto del local</h2>
+          <button type="button" class="pj-circle-close" (click)="zoomedShopPhoto.set(null)" aria-label="Cerrar foto">
             <ion-icon name="close-outline"></ion-icon>
           </button>
         </div>
-
-        <app-shop-location-picker
-          [latitude]="shopLat"
-          [longitude]="shopLng"
-          [geofenceRadiusMeters]="shopRadius"
-          (locationChange)="onLocationChanged($event)"
-        ></app-shop-location-picker>
-
-        <div class="pj-gal-block">
-          <div class="pj-gal-head">
-            <span class="pj-kicker">FOTOS DEL LOCAL ({{ shop()?.photos?.length || 0 }}/{{ plan().maxShopPhotos }})</span>
-            <label class="pj-gal-add">
-              + Foto
-              <input type="file" accept="image/*" hidden (change)="onShopPhotoPicked($event)" />
-            </label>
+        @if (zoomedShopPhoto(); as photoUrl) {
+          <div class="pj-lightbox-stage">
+            <img [src]="photoUrl" alt="Foto ampliada del local" />
           </div>
-          <div class="pj-gal-grid">
-            @for (url of (shop()?.photos || []); track url) {
-              <div class="pj-gal-tile">
-                <img [src]="url" alt="Foto del local" />
-                <button type="button" class="pj-gal-del" (click)="removeShopPhoto(url)">×</button>
-              </div>
-            }
-          </div>
+        }
+        <div class="pj-dual-footer">
+          <button type="button" class="pj-btn-outline-lg" (click)="openShopNavigation()">
+            <ion-icon name="navigate-outline" aria-hidden="true"></ion-icon>
+            <span>Cómo llegar</span>
+          </button>
+          <button type="button" class="pj-primary-btn" (click)="zoomedShopPhoto.set(null)">Listo</button>
         </div>
-
-        <label class="pj-field"><span>Nombre</span><input type="text" [(ngModel)]="shopName" /></label>
-        <label class="pj-field"><span>Sector</span><input type="text" [(ngModel)]="shopDistrict" /></label>
-        <label class="pj-field"><span>Dirección</span><input type="text" [(ngModel)]="shopAddress" /></label>
-        <app-working-hours-picker
-          [(value)]="shopHours"
-          [(overrides)]="shopOverrides"
-        ></app-working-hours-picker>
-        <button type="button" class="pj-primary-btn" (click)="saveShop()">Guardar cambios</button>
       </div>
     </ng-template>
   </ion-modal>
