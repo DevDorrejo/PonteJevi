@@ -174,7 +174,7 @@ export const PLAN_CATALOG: PlanDefinition[] = [
     hasCsvExport: true,
     highlights: [
       'Locales, barberos, cortes y clientes ilimitados',
-      'Todo desbloqueado + exportación CSV consolidada',
+      'Todo desbloqueado + exportación de datos consolidada',
     ],
   },
 ];

@@ -38,6 +38,26 @@ export const FREE_PLAN_MAX_SHOPS = 1;
 export const FREE_PLAN_MAX_BARBERS = 1;
 export const DEFAULT_GEOFENCE_ALERT_METERS = 250;
 export const LOYALTY_STAMPS_FOR_REWARD = 9;
+export const CUT_TRASH_RETENTION_DAYS = 7;
+export const DEFAULT_SHOP_CHAIR_COUNT = 4;
+export const MAX_SHOP_CHAIR_COUNT = 30;
+
+export interface BankAccountInfo {
+  id: string;
+  bankName: string;
+  accountType: 'Ahorro' | 'Corriente';
+  accountNumber: string;
+  holderName: string;
+  taxId?: string;
+}
+
+export interface ChairSlotStatus {
+  number: number;
+  label: string;
+  occupiedByBarberId: string | null;
+  occupiedByName: string | null;
+  available: boolean;
+}
 
 export interface CutPreset {
   key: string;
@@ -120,6 +140,9 @@ export interface ShopItem {
   latitude: number;
   longitude: number;
   geofenceRadiusMeters?: number;
+  chairCount?: number;
+  bankAccounts?: BankAccountInfo[];
+  loyaltyEnabled?: boolean;
   photos?: string[];
   isOpen: boolean;
 }
@@ -181,6 +204,22 @@ export interface ShopExpenseItem {
   createdAt: string;
 }
 
+export interface DailyCashCloseItem {
+  id: string;
+  ownerId: string;
+  dateKey: string;
+  systemCashDop: number;
+  systemTransferDop: number;
+  systemCardDop: number;
+  systemTipsDop: number;
+  cashExpensesDop: number;
+  expectedCashDop: number;
+  countedCashDop: number;
+  differenceDop: number;
+  notes?: string;
+  createdAt: string;
+}
+
 export interface ChatMessage {
   id: string;
   appointmentId: string;
@@ -204,6 +243,7 @@ export interface AppState {
   productCategories?: ProductCategoryItem[];
   products?: ProductItem[];
   expenses?: ShopExpenseItem[];
+  dailyCashCloses?: DailyCashCloseItem[];
 }
 
 export interface DemoData {
@@ -226,6 +266,7 @@ export interface UserAccount {
   avatarInitials: string;
   phone?: string;
   preferredCutNote?: string;
+  monthlySavingsTargetPct?: number;
   password?: string;
 }
 
@@ -240,6 +281,7 @@ export interface ServiceItem {
   presetKey?: string;
   imageUrl?: string;
   active: boolean;
+  deletedAt?: string | null;
   syncStatus?: SyncState;
 }
 
@@ -262,6 +304,7 @@ export interface BarberProfile {
   chairLabel: string;
   initials: string;
   isAvailable: boolean;
+  deletedAt?: string | null;
   workingHours: string;
   scheduleOverrides?: ScheduleOverride[];
   services: ServiceItem[];
@@ -294,6 +337,11 @@ export interface AppointmentItem {
   productsTotalDop?: number;
   loyaltyRewardApplied?: boolean;
   paymentMethod?: PaymentMethod;
+  paymentReference?: string;
+  paymentCardLast4?: string;
+  cashReceivedDop?: number;
+  cashChangeDop?: number;
+  paymentReceiptImage?: string;
   tipDop?: number;
   createdAt: string;
   calledAt?: string;
@@ -318,4 +366,48 @@ export interface DaySlot {
 export function getPresetImageUrl(presetKey?: string): string {
   const match = CUT_PRESETS.find((preset) => preset.key === presetKey);
   return match?.imageUrl ?? CUT_PRESETS[0].imageUrl;
+}
+
+export function parseChairNumber(label?: string | null): number | null {
+  if (!label) return null;
+  const match = String(label).match(/(\d+)/);
+  if (!match) return null;
+  const num = Number(match[1]);
+  return Number.isInteger(num) && num >= 1 ? num : null;
+}
+
+export function formatChairLabel(chairNumber: number, isIndependent = false): string {
+  const safe = Math.max(1, Math.round(chairNumber || 1));
+  return isIndependent ? `Estudio #${safe}` : `Silla #${safe}`;
+}
+
+export function computeShopChairSlots(
+  chairCount: number,
+  activeShopBarbers: BarberProfile[],
+  excludeBarberId?: string | null
+): ChairSlotStatus[] {
+  const occupants = new Map<number, BarberProfile>();
+  let maxAssigned = 0;
+  for (const barber of activeShopBarbers) {
+    if (barber.deletedAt) continue;
+    if (excludeBarberId && barber.id === excludeBarberId) continue;
+    const num = parseChairNumber(barber.chairLabel);
+    if (num !== null) {
+      occupants.set(num, barber);
+      if (num > maxAssigned) maxAssigned = num;
+    }
+  }
+  const total = Math.max(1, Math.min(MAX_SHOP_CHAIR_COUNT, Math.max(chairCount || DEFAULT_SHOP_CHAIR_COUNT, maxAssigned)));
+  const slots: ChairSlotStatus[] = [];
+  for (let n = 1; n <= total; n += 1) {
+    const occ = occupants.get(n) ?? null;
+    slots.push({
+      number: n,
+      label: formatChairLabel(n),
+      occupiedByBarberId: occ?.id ?? null,
+      occupiedByName: occ?.name ?? null,
+      available: occ === null,
+    });
+  }
+  return slots;
 }
