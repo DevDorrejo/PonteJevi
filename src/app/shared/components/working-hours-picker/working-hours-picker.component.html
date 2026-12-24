@@ -1,0 +1,176 @@
+<div class="pj-wh-picker">
+  <div class="pj-wh-head">
+    <span class="pj-wh-label">Horario</span>
+    <span class="pj-wh-summary">{{ summary }}</span>
+  </div>
+
+  <div class="pj-wh-days" role="group" aria-label="Días laborales">
+    @for (d of weekDays; track d.key) {
+      <button
+        type="button"
+        class="pj-wh-day"
+        [class.active]="isDayActive(d.key)"
+        (click)="toggleDay(d.key)"
+      >
+        {{ d.label }}
+      </button>
+    }
+  </div>
+
+  <div class="pj-wh-presets">
+    <button type="button" class="pj-wh-preset" (click)="applyPreset('mon-sat')">Lun - Sáb</button>
+    <button type="button" class="pj-wh-preset" (click)="applyPreset('mon-fri')">Lun - Vie</button>
+    <button type="button" class="pj-wh-preset" (click)="applyPreset('all')">Todos los días</button>
+  </div>
+
+  <div class="pj-wh-times">
+    <label class="pj-wh-time-field">
+      <span>Abre</span>
+      <input
+        type="time"
+        [(ngModel)]="openTime"
+        (ngModelChange)="onTimeChanged()"
+      />
+    </label>
+    <label class="pj-wh-time-field">
+      <span>Cierra</span>
+      <input
+        type="time"
+        [(ngModel)]="closeTime"
+        (ngModelChange)="onTimeChanged()"
+      />
+    </label>
+  </div>
+
+  <!-- Schedule Overrides: Single-Day or Multi-Day (Holidays / Emergencies) -->
+  <div class="pj-ov-section">
+    <div class="pj-ov-head">
+      <span class="pj-ov-kicker">EXCEPCIONES (FERIADOS / EMERGENCIAS)</span>
+      <button type="button" class="pj-ov-toggle-btn" (click)="toggleOverrideForm()">
+        {{ isAddingOverride ? 'Cancelar' : '+ Día especial / feriado' }}
+      </button>
+    </div>
+
+    @if (isAddingOverride) {
+      <div class="pj-ov-form">
+        <div class="pj-ov-seg">
+          <button
+            type="button"
+            [class.active]="overrideRangeMode === 'single'"
+            (click)="setRangeMode('single')"
+          >
+            Un día
+          </button>
+          <button
+            type="button"
+            [class.active]="overrideRangeMode === 'multi'"
+            (click)="setRangeMode('multi')"
+          >
+            Varios días
+          </button>
+        </div>
+
+        <div class="pj-ov-times" [class.single-col]="overrideRangeMode === 'single'">
+          <label class="pj-wh-time-field">
+            <span>{{ overrideRangeMode === 'single' ? 'Fecha' : 'Desde' }}</span>
+            <input
+              type="date"
+              [(ngModel)]="overrideStartDate"
+              (ngModelChange)="onStartDateChanged()"
+            />
+          </label>
+          @if (overrideRangeMode === 'multi') {
+            <label class="pj-wh-time-field">
+              <span>Hasta</span>
+              <input
+                type="date"
+                [(ngModel)]="overrideEndDate"
+                [min]="overrideStartDate"
+              />
+            </label>
+          }
+        </div>
+
+        <div class="pj-ov-seg">
+          <button
+            type="button"
+            class="danger-tab"
+            [class.active]="overrideIsClosed"
+            (click)="overrideIsClosed = true"
+          >
+            Cerrado
+          </button>
+          <button
+            type="button"
+            [class.active]="!overrideIsClosed"
+            (click)="overrideIsClosed = false"
+          >
+            Horario especial
+          </button>
+        </div>
+
+        @if (!overrideIsClosed) {
+          <div class="pj-wh-times">
+            <label class="pj-wh-time-field">
+              <span>Abre</span>
+              <input type="time" [(ngModel)]="overrideOpenTime" />
+            </label>
+            <label class="pj-wh-time-field">
+              <span>Cierra</span>
+              <input type="time" [(ngModel)]="overrideCloseTime" />
+            </label>
+          </div>
+        }
+
+        <div class="pj-wh-presets">
+          @for (r of reasonPresets; track r) {
+            <button
+              type="button"
+              class="pj-wh-preset"
+              [class.selected]="overrideReason === r"
+              (click)="selectReasonPreset(r)"
+            >
+              {{ r }}
+            </button>
+          }
+        </div>
+
+        <label class="pj-wh-time-field">
+          <span>Motivo (opcional)</span>
+          <input
+            type="text"
+            [(ngModel)]="overrideReason"
+            placeholder="Ej. Año Nuevo, cita médica, mantenimiento..."
+          />
+        </label>
+
+        <button type="button" class="pj-ov-save-btn" (click)="saveOverride()">
+          Guardar excepción
+        </button>
+      </div>
+    }
+
+    @if (sortedOverrides.length > 0) {
+      <div class="pj-ov-list">
+        @for (ov of sortedOverrides; track ov.id) {
+          <div class="pj-ov-item">
+            <span class="pj-ov-badge" [class.closed]="ov.isClosed">
+              {{ ov.isClosed ? 'CERRADO' : 'ESPECIAL' }}
+            </span>
+            <span class="pj-ov-text">{{ formatOverride(ov) }}</span>
+            <button
+              type="button"
+              class="pj-ov-del"
+              (click)="removeOverride(ov.id)"
+              aria-label="Eliminar excepción"
+            >
+              ×
+            </button>
+          </div>
+        }
+      </div>
+    } @else if (!isAddingOverride) {
+      <span class="pj-ov-empty">Sin excepciones programadas.</span>
+    }
+  </div>
+</div>

@@ -1,4 +1,4 @@
-<div class="pj-chat-shell">
+<div class="pj-chat-shell" [class.pj-chat-full]="fullHeight">
   <button
     type="button"
     class="pj-chat-header"
@@ -18,7 +18,7 @@
   </button>
 
   @if (isExpanded()) {
-    <div class="pj-chat-thread">
+    <div #chatThread class="pj-chat-thread">
       @if (messages().length === 0) {
         <p class="pj-chat-empty">Coordina tu llegada o avisa cualquier cambio aquí.</p>
       } @else {
@@ -56,6 +56,7 @@
         [(ngModel)]="draft"
         [placeholder]="viewerRole === 'client' ? 'Escribe a tu barbero...' : 'Escribe al cliente...'"
         autocomplete="off"
+        (focus)="onComposerFocus()"
       />
       <button type="submit" class="pj-send-btn" aria-label="Enviar mensaje">
         <ion-icon name="send-outline" aria-hidden="true"></ion-icon>

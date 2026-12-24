@@ -1,5 +1,19 @@
 import { CommonModule } from '@angular/common';
-import { Component, Input, OnChanges, OnInit, SimpleChanges, computed, inject, signal } from '@angular/core';
+import {
+  AfterViewInit,
+  Component,
+  ElementRef,
+  Input,
+  OnChanges,
+  OnDestroy,
+  OnInit,
+  SimpleChanges,
+  ViewChild,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonIcon } from '@ionic/angular/standalone';
 import { UserRole } from '../../../core/models/barber.model';
@@ -12,8 +26,16 @@ import { ChatService } from '../../../core/services/chat.service';
   templateUrl: './schedule-chat-panel.component.html',
   styleUrls: ['./schedule-chat-panel.component.scss'],
 })
-export class ScheduleChatPanelComponent implements OnInit, OnChanges {
+export class ScheduleChatPanelComponent implements OnInit, AfterViewInit, OnChanges, OnDestroy {
+  @ViewChild('chatThread') chatThread?: ElementRef<HTMLDivElement>;
   private chat = inject(ChatService);
+  private focusScrollTimer?: ReturnType<typeof setTimeout>;
+  private readonly onKeyboardChange = (ev: Event): void => {
+    const detail = (ev as CustomEvent<{ visible?: boolean }>).detail;
+    if (detail?.visible && this.isExpanded()) {
+      this.scrollToBottom();
+    }
+  };
 
   @Input({ required: true }) appointmentId!: string;
   @Input({ required: true }) peerName!: string;
@@ -23,6 +45,7 @@ export class ScheduleChatPanelComponent implements OnInit, OnChanges {
   @Input() etaMinutes: number | null | undefined = null;
   @Input() collapsible = false;
   @Input() expandedByDefault = true;
+  @Input() fullHeight = false;
 
   private apptIdSig = signal<string>('');
   private roleSig = signal<UserRole>('client');
@@ -43,6 +66,16 @@ export class ScheduleChatPanelComponent implements OnInit, OnChanges {
 
   quickReplies = computed(() => this.chat.quickReplies(this.roleSig(), this.etaSig()));
 
+  constructor() {
+    effect(() => {
+      const count = this.messages().length;
+      const expanded = this.isExpanded();
+      if (expanded && count >= 0) {
+        this.scrollToBottom();
+      }
+    });
+  }
+
   ngOnInit(): void {
     this.isExpanded.set(this.collapsible ? this.expandedByDefault : true);
     this.syncSignals();
@@ -52,10 +85,35 @@ export class ScheduleChatPanelComponent implements OnInit, OnChanges {
         this.chat.markRead(this.appointmentId, this.viewerRole);
       }
     }
+    window.addEventListener('pj-keyboard-change', this.onKeyboardChange);
+  }
+
+  ngOnDestroy(): void {
+    window.removeEventListener('pj-keyboard-change', this.onKeyboardChange);
+    if (this.focusScrollTimer) {
+      clearTimeout(this.focusScrollTimer);
+      this.focusScrollTimer = undefined;
+    }
+  }
+
+  onComposerFocus(): void {
+    this.scrollToBottom();
+    if (this.focusScrollTimer) {
+      clearTimeout(this.focusScrollTimer);
+    }
+    this.focusScrollTimer = setTimeout(() => {
+      this.scrollToBottom();
+      this.focusScrollTimer = undefined;
+    }, 260);
+  }
+
+  ngAfterViewInit(): void {
+    this.scrollToBottom();
   }
 
   ngOnChanges(_changes: SimpleChanges): void {
     this.syncSignals();
+    this.scrollToBottom();
   }
 
   toggleExpanded(): void {
@@ -66,6 +124,7 @@ export class ScheduleChatPanelComponent implements OnInit, OnChanges {
     this.isExpanded.set(next);
     if (next && this.appointmentId) {
       this.chat.markRead(this.appointmentId, this.viewerRole);
+      this.scrollToBottom();
     }
   }
 
@@ -108,6 +167,20 @@ export class ScheduleChatPanelComponent implements OnInit, OnChanges {
       body,
     });
     this.chat.markRead(this.appointmentId, this.viewerRole);
+    this.scrollToBottom();
+  }
+
+  private scrollToBottom(): void {
+    const run = () => {
+      const el = this.chatThread?.nativeElement;
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+      }
+    };
+    requestAnimationFrame(() => {
+      run();
+      setTimeout(run, 40);
+    });
   }
 
   private syncSignals(): void {

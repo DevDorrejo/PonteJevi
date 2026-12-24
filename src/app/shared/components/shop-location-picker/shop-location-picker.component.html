@@ -1,0 +1,88 @@
+<div class="pj-loc-picker">
+  <div class="pj-loc-head">
+    @if (title) {
+      <span class="pj-loc-kicker">{{ title }}</span>
+    }
+    <span class="pj-loc-coords">{{ latitude.toFixed(4) }}, {{ longitude.toFixed(4) }}</span>
+  </div>
+
+  <div class="pj-osm-search-row">
+    <input
+      type="search"
+      class="pj-osm-search-input"
+      [(ngModel)]="searchQuery"
+      (keydown.enter)="searchPlaces()"
+      placeholder="Buscar dirección o sector en OpenStreetMap..."
+      aria-label="Buscar dirección o sector en OpenStreetMap"
+    />
+    <button
+      type="button"
+      class="pj-osm-search-btn"
+      (click)="searchPlaces()"
+      [disabled]="isSearching()"
+    >
+      <ion-icon name="search-outline" aria-hidden="true"></ion-icon>
+      <span>{{ isSearching() ? '...' : 'Buscar' }}</span>
+    </button>
+  </div>
+
+  @if (searchResults().length > 0) {
+    <div class="pj-osm-results" role="listbox" aria-label="Resultados de OpenStreetMap">
+      @for (place of searchResults(); track place.displayName + place.latitude + place.longitude) {
+        <button
+          type="button"
+          class="pj-osm-result-item"
+          (click)="selectSearchResult(place)"
+        >
+          <strong>{{ place.shortAddress || place.displayName }}</strong>
+          @if (place.district) {
+            <span>{{ place.district }}</span>
+          }
+        </button>
+      }
+    </div>
+  } @else if (searchMessage()) {
+    <span class="pj-osm-hint">{{ searchMessage() }}</span>
+  }
+
+  <div #pickerMap class="pj-picker-map pj-osm-dark"></div>
+
+  @if (resolvedAddress()) {
+    <div class="pj-osm-resolved">
+      <ion-icon name="location-outline" aria-hidden="true"></ion-icon>
+      <span>{{ resolvedAddress() }}</span>
+    </div>
+  }
+
+  <button type="button" class="pj-gps-btn" (click)="useCurrentGps()" [disabled]="isLocating()">
+    <ion-icon name="locate-outline" aria-hidden="true"></ion-icon>
+    <span>{{ isLocating() ? 'Obteniendo ubicación...' : 'Mi Ubicación' }}</span>
+  </button>
+
+  @if (gpsError()) {
+    <span class="pj-gps-feedback error">{{ gpsError() }}</span>
+  } @else if (gpsSuccess()) {
+    <span class="pj-gps-feedback success">{{ gpsSuccess() }}</span>
+  }
+
+  @if (showGeofence) {
+    <div class="pj-geo-block">
+      <div class="pj-geo-top">
+        <span class="pj-loc-kicker">DISTANCIA DE ALERTA (GEOCERCA)</span>
+        <strong class="pj-geo-val">{{ formatRadius(geofenceRadiusMeters) }}</strong>
+      </div>
+      <div class="pj-radius-row">
+        @for (opt of radiusOptions; track opt) {
+          <button
+            type="button"
+            class="pj-radius-chip"
+            [class.active]="geofenceRadiusMeters === opt"
+            (click)="selectRadius(opt)"
+          >
+            {{ formatRadius(opt) }}
+          </button>
+        }
+      </div>
+    </div>
+  }
+</div>

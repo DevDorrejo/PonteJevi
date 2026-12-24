@@ -1,0 +1,80 @@
+<section class="pj-email-card">
+  <div class="pj-email-head">
+    <div>
+      <span class="pj-email-kicker">CORREO Y VERIFICACIÓN</span>
+      <strong class="pj-email-current">{{ store.currentUser()?.email || 'Sin correo' }}</strong>
+    </div>
+    @if (!isEditing() && !store.pendingEmailChange()) {
+      <button type="button" class="pj-email-link-btn" (click)="openForm()">
+        <ion-icon name="mail-outline" aria-hidden="true"></ion-icon>
+        <span>Cambiar</span>
+      </button>
+    }
+  </div>
+
+  @if (store.pendingEmailChange(); as pending) {
+    <div class="pj-email-step">
+      @if (pending.mode === 'supabase') {
+        <p class="pj-email-info">
+          Enviamos un enlace de confirmación a <strong>{{ pending.newEmail }}</strong>.
+          Tu correo cambiará cuando abras el enlace.
+        </p>
+        <button type="button" class="pj-email-cancel" (click)="cancel()">Cerrar</button>
+      } @else {
+        <p class="pj-email-info">
+          Ingresa el código de 6 dígitos enviado a <strong>{{ pending.newEmail }}</strong>.
+        </p>
+        @if (demoCodeNotice() || pending.code) {
+          <div class="pj-demo-otp">
+            <span>Código demo local:</span>
+            <strong>{{ demoCodeNotice() || pending.code }}</strong>
+          </div>
+        }
+        <input
+          type="text"
+          inputmode="numeric"
+          maxlength="6"
+          class="pj-email-input otp"
+          [(ngModel)]="otpCode"
+          placeholder="000000"
+          aria-label="Código de verificación de 6 dígitos"
+        />
+        @if (errorMessage()) {
+          <p class="pj-email-err">{{ errorMessage() }}</p>
+        }
+        <div class="pj-email-actions">
+          <button type="button" class="pj-email-cancel" (click)="cancel()">Cancelar</button>
+          <button type="button" class="pj-email-primary" (click)="verifyCode()">
+            Verificar y guardar
+          </button>
+        </div>
+      }
+    </div>
+  } @else if (isEditing()) {
+    <div class="pj-email-step">
+      <label class="pj-email-label">
+        <span>Nuevo correo electrónico</span>
+        <input
+          type="email"
+          class="pj-email-input"
+          [(ngModel)]="newEmail"
+          placeholder="nuevo@gmail.com"
+        />
+      </label>
+      @if (errorMessage()) {
+        <p class="pj-email-err">{{ errorMessage() }}</p>
+      }
+      <div class="pj-email-actions">
+        <button type="button" class="pj-email-cancel" (click)="cancel()">Cancelar</button>
+        <button
+          type="button"
+          class="pj-email-primary"
+          [disabled]="isSubmitting()"
+          (click)="sendVerification()"
+        >
+          {{ isSubmitting() ? 'Enviando...' : 'Enviar código' }}
+        </button>
+      </div>
+    </div>
+  }
+</section>
