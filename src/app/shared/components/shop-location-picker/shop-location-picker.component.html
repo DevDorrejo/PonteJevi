@@ -6,14 +6,27 @@
     <span class="pj-loc-coords">{{ latitude.toFixed(4) }}, {{ longitude.toFixed(4) }}</span>
   </div>
 
+  <!-- Promoted primary GPS button at the top (QA-11) -->
+  <button type="button" class="pj-gps-hero-btn" (click)="useCurrentGps()" [disabled]="isLocating()">
+    <ion-icon name="locate-outline" aria-hidden="true"></ion-icon>
+    <span>{{ isLocating() ? 'Buscando tu ubicación...' : 'Usar mi ubicación actual' }}</span>
+  </button>
+  <p class="pj-gps-hero-hint">¿No sabes la dirección exacta? Usa tu ubicación y marcamos el punto automáticamente.</p>
+
+  @if (gpsError()) {
+    <span class="pj-gps-feedback error">{{ gpsError() }}</span>
+  } @else if (gpsSuccess()) {
+    <span class="pj-gps-feedback success">{{ gpsSuccess() }}</span>
+  }
+
   <div class="pj-osm-search-row">
     <input
       type="search"
       class="pj-osm-search-input"
       [(ngModel)]="searchQuery"
       (keydown.enter)="searchPlaces()"
-      placeholder="Buscar dirección o sector en OpenStreetMap..."
-      aria-label="Buscar dirección o sector en OpenStreetMap"
+      placeholder="O busca una calle o sector..."
+      aria-label="Buscar dirección o sector"
     />
     <button
       type="button"
@@ -27,7 +40,7 @@
   </div>
 
   @if (searchResults().length > 0) {
-    <div class="pj-osm-results" role="listbox" aria-label="Resultados de OpenStreetMap">
+    <div class="pj-osm-results" role="listbox" aria-label="Resultados de búsqueda">
       @for (place of searchResults(); track place.displayName + place.latitude + place.longitude) {
         <button
           type="button"
@@ -45,7 +58,28 @@
     <span class="pj-osm-hint">{{ searchMessage() }}</span>
   }
 
-  <div #pickerMap class="pj-picker-map pj-osm-dark"></div>
+  <!-- Layer toggle + Expand Map + External navigation shortcut -->
+  <div class="pj-map-layer-bar">
+    <div class="pj-layer-toggle" role="group" aria-label="Estilo del mapa">
+      <button type="button" [class.active]="mapStyle() === 'street'" (click)="setMapStyle('street')">
+        Mapa
+      </button>
+      <button type="button" [class.active]="mapStyle() === 'satellite'" (click)="setMapStyle('satellite')">
+        Satélite
+      </button>
+    </div>
+    <button type="button" class="pj-map-action-pill" (click)="openExpandedMap()">
+      <ion-icon name="map-outline" aria-hidden="true"></ion-icon>
+      <span>Ampliar</span>
+    </button>
+    <button type="button" class="pj-map-action-pill gold" (click)="openExternalNavigation()">
+      <ion-icon name="navigate-outline" aria-hidden="true"></ion-icon>
+      <span>Cómo llegar</span>
+    </button>
+  </div>
+
+  <div #pickerMap class="pj-picker-map" [class.pj-osm-dark]="mapStyle() === 'street'"></div>
+  <small class="pj-osm-hint">Toca el mapa para mover el punto · Usa «Ampliar» para explorar mejor.</small>
 
   @if (resolvedAddress()) {
     <div class="pj-osm-resolved">
@@ -54,21 +88,29 @@
     </div>
   }
 
-  <button type="button" class="pj-gps-btn" (click)="useCurrentGps()" [disabled]="isLocating()">
-    <ion-icon name="locate-outline" aria-hidden="true"></ion-icon>
-    <span>{{ isLocating() ? 'Obteniendo ubicación...' : 'Mi Ubicación' }}</span>
-  </button>
-
-  @if (gpsError()) {
-    <span class="pj-gps-feedback error">{{ gpsError() }}</span>
-  } @else if (gpsSuccess()) {
-    <span class="pj-gps-feedback success">{{ gpsSuccess() }}</span>
-  }
+  <!-- Nearby Landmarks / Buildings / Houses strip (QA-22) -->
+  <div class="pj-landmarks-block">
+    <span class="pj-loc-kicker">
+      REFERENCIAS CERCANAS {{ isLoadingLandmarks() ? '(buscando...)' : '(' + nearbyLandmarks().length + ')' }}
+    </span>
+    @if (nearbyLandmarks().length > 0) {
+      <div class="pj-landmarks-strip">
+        @for (lm of nearbyLandmarks(); track lm.name + lm.distanceMeters) {
+          <button type="button" class="pj-landmark-chip" (click)="focusLandmark(lm)">
+            <strong>{{ lm.name }}</strong>
+            <small>{{ lm.kind }} · {{ lm.distanceMeters }} m</small>
+          </button>
+        }
+      </div>
+    } @else if (!isLoadingLandmarks()) {
+      <span class="pj-osm-hint">Toca «Satélite» o «Ampliar» para ver casas y referencias alrededor del local.</span>
+    }
+  </div>
 
   @if (showGeofence) {
     <div class="pj-geo-block">
       <div class="pj-geo-top">
-        <span class="pj-loc-kicker">DISTANCIA DE ALERTA (GEOCERCA)</span>
+        <span class="pj-loc-kicker">DISTANCIA PARA AVISO DE LLEGADA</span>
         <strong class="pj-geo-val">{{ formatRadius(geofenceRadiusMeters) }}</strong>
       </div>
       <div class="pj-radius-row">
@@ -85,4 +127,39 @@
       </div>
     </div>
   }
+
+  <!-- Expanded Full-Screen Map Dialog (QA-22) -->
+  <ion-modal [isOpen]="isExpandedMapOpen()" (didDismiss)="closeExpandedMap()" cssClass="pj-dialog-modal">
+    <ng-template>
+      <div class="pj-tabbed-modal">
+        <div class="pj-tabbed-head">
+          <div class="pj-modal-head">
+            <div>
+              <h2 style="margin:0;font-size:1rem;font-weight:800">Mapa y referencias cercanas</h2>
+              <small style="color:var(--pj-muted);font-size:0.72rem">Toca el mapa para marcar dónde está el local</small>
+            </div>
+            <button type="button" class="pj-close-btn" (click)="closeExpandedMap()" aria-label="Cerrar mapa">
+              <ion-icon name="close-outline"></ion-icon>
+            </button>
+          </div>
+          <div class="pj-map-layer-bar">
+            <div class="pj-layer-toggle">
+              <button type="button" [class.active]="mapStyle() === 'street'" (click)="setMapStyle('street')">Mapa</button>
+              <button type="button" [class.active]="mapStyle() === 'satellite'" (click)="setMapStyle('satellite')">Satélite</button>
+            </div>
+            <button type="button" class="pj-map-action-pill gold" (click)="openExternalNavigation()">
+              <ion-icon name="navigate-outline" aria-hidden="true"></ion-icon>
+              <span>Cómo llegar</span>
+            </button>
+          </div>
+        </div>
+        <div class="pj-tabbed-body" style="padding:0;overflow:hidden">
+          <div #expandedMap class="pj-expanded-map-host" [class.pj-osm-dark]="mapStyle() === 'street'"></div>
+        </div>
+        <div class="pj-tabbed-footer">
+          <button type="button" class="pj-primary-btn" (click)="closeExpandedMap()">Usar esta ubicación</button>
+        </div>
+      </div>
+    </ng-template>
+  </ion-modal>
 </div>

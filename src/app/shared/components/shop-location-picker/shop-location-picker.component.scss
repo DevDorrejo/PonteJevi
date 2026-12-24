@@ -134,6 +134,10 @@
   background: #141619;
 }
 
+.pj-picker-map.leaflet-container {
+  touch-action: pan-y !important;
+}
+
 .pj-gps-btn {
   height: 38px;
   border-radius: 10px;

@@ -14,13 +14,18 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { IonIcon } from '@ionic/angular/standalone';
+import { IonIcon, IonModal } from '@ionic/angular/standalone';
 import * as L from 'leaflet';
 import {
+  ESRI_SATELLITE_ATTRIBUTION,
+  ESRI_SATELLITE_MAX_ZOOM,
+  ESRI_SATELLITE_TILE_URL,
+  NearbyLandmark,
   OSM_MAX_ZOOM,
   OSM_TILE_ATTRIBUTION,
   OSM_TILE_URL,
   OsmPlaceResult,
+  openExternalNavigationApp,
 } from '../../../core/models/osm.model';
 import { GeolocationService } from '../../../core/services/geolocation.service';
 import { LocationPromptService } from '../../../core/services/location-prompt.service';
@@ -38,12 +43,13 @@ export interface ShopLocationChange {
 @Component({
   selector: 'app-shop-location-picker',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonIcon],
+  imports: [CommonModule, FormsModule, IonIcon, IonModal],
   templateUrl: './shop-location-picker.component.html',
   styleUrls: ['./shop-location-picker.component.scss'],
 })
 export class ShopLocationPickerComponent implements AfterViewInit, OnChanges, OnDestroy {
   @ViewChild('pickerMap') pickerMap?: ElementRef<HTMLDivElement>;
+  @ViewChild('expandedMap') expandedMap?: ElementRef<HTMLDivElement>;
 
   private geo = inject(GeolocationService);
   private locationPrompt = inject(LocationPromptService);
@@ -53,12 +59,16 @@ export class ShopLocationPickerComponent implements AfterViewInit, OnChanges, On
   @Input() longitude = -69.9396;
   @Input() geofenceRadiusMeters = 250;
   @Input() showGeofence = true;
-  @Input() title = 'UBICACIÓN PRECISA (TOCA EL MAPA O USA MI UBICACIÓN)';
+  @Input() title = 'UBICACIÓN DEL LOCAL';
   @Output() locationChange = new EventEmitter<ShopLocationChange>();
 
   readonly radiusOptions = [100, 250, 350, 500, 1000];
+  mapStyle = signal<'street' | 'satellite'>('street');
+  isExpandedMapOpen = signal(false);
   isLocating = signal(false);
   isSearching = signal(false);
+  isLoadingLandmarks = signal(false);
+  nearbyLandmarks = signal<NearbyLandmark[]>([]);
   searchQuery = '';
   searchResults = signal<OsmPlaceResult[]>([]);
   resolvedAddress = signal<string>('');
@@ -67,10 +77,20 @@ export class ShopLocationPickerComponent implements AfterViewInit, OnChanges, On
   gpsSuccess = signal<string>('');
 
   private map?: L.Map;
+  private tileLayer?: L.TileLayer;
   private marker?: L.CircleMarker;
   private markerHalo?: L.CircleMarker;
   private circle?: L.Circle;
+  private landmarkLayer?: L.LayerGroup;
+
+  private fullMap?: L.Map;
+  private fullTileLayer?: L.TileLayer;
+  private fullMarker?: L.CircleMarker;
+  private fullHalo?: L.CircleMarker;
+  private fullLandmarkLayer?: L.LayerGroup;
+
   private reverseRequestId = 0;
+  private landmarkRequestId = 0;
   private lastRenderedLat = NaN;
   private lastRenderedLng = NaN;
 
@@ -85,11 +105,43 @@ export class ShopLocationPickerComponent implements AfterViewInit, OnChanges, On
       (Math.abs(this.latitude - this.lastRenderedLat) > 1e-6 ||
         Math.abs(this.longitude - this.lastRenderedLng) > 1e-6);
     this.syncOverlay(coordsChanged);
+    if (coordsChanged) {
+      void this.loadLandmarks(this.latitude, this.longitude);
+    }
   }
 
   ngOnDestroy(): void {
     this.map?.remove();
     this.map = undefined;
+    this.fullMap?.remove();
+    this.fullMap = undefined;
+  }
+
+  openExternalNavigation(): void {
+    openExternalNavigationApp(this.latitude, this.longitude, this.resolvedAddress() || 'Ubicación');
+  }
+
+  setMapStyle(style: 'street' | 'satellite'): void {
+    if (this.mapStyle() === style) return;
+    this.mapStyle.set(style);
+    this.applyTileLayer(this.map, false);
+    this.applyTileLayer(this.fullMap, true);
+  }
+
+  openExpandedMap(): void {
+    this.isExpandedMapOpen.set(true);
+    setTimeout(() => this.initExpandedMap(), 160);
+  }
+
+  closeExpandedMap(): void {
+    this.fullMap?.remove();
+    this.fullMap = undefined;
+    this.isExpandedMapOpen.set(false);
+  }
+
+  focusLandmark(lm: NearbyLandmark): void {
+    this.map?.setView([lm.latitude, lm.longitude], 18, { animate: true });
+    this.fullMap?.setView([lm.latitude, lm.longitude], 19, { animate: true });
   }
 
   async searchPlaces(): Promise<void> {
@@ -106,7 +158,7 @@ export class ShopLocationPickerComponent implements AfterViewInit, OnChanges, On
       const results = await this.osm.searchAddress(trimmed, 4);
       this.searchResults.set(results);
       if (results.length === 0) {
-        this.searchMessage.set('Sin resultados en OpenStreetMap. Toca el mapa o usa GPS.');
+        this.searchMessage.set('No encontramos esa dirección. Toca el mapa o usa tu ubicación.');
       }
     } finally {
       this.isSearching.set(false);
@@ -127,7 +179,8 @@ export class ShopLocationPickerComponent implements AfterViewInit, OnChanges, On
       district: place.district,
       fromSearch: true,
     });
-    this.syncOverlay(true);
+    this.syncOverlay(true, 17);
+    void this.loadLandmarks(this.latitude, this.longitude);
   }
 
   async useCurrentGps(): Promise<void> {
@@ -149,9 +202,10 @@ export class ShopLocationPickerComponent implements AfterViewInit, OnChanges, On
       this.lastRenderedLng = this.longitude;
       this.emit();
       this.map?.invalidateSize();
-      this.syncOverlay(true, 17);
+      this.syncOverlay(true, 18);
       this.gpsSuccess.set(`Ubicación detectada (±${Math.round(reading.accuracy)} m)`);
       void this.resolveAddress(this.latitude, this.longitude);
+      void this.loadLandmarks(this.latitude, this.longitude);
     } finally {
       this.isLocating.set(false);
     }
@@ -193,38 +247,124 @@ export class ShopLocationPickerComponent implements AfterViewInit, OnChanges, On
     });
   }
 
+  private async loadLandmarks(lat: number, lng: number): Promise<void> {
+    const reqId = ++this.landmarkRequestId;
+    this.isLoadingLandmarks.set(true);
+    try {
+      const list = await this.osm.fetchNearbyLandmarks(lat, lng, 320);
+      if (reqId !== this.landmarkRequestId) return;
+      this.nearbyLandmarks.set(list);
+      this.renderLandmarks(this.map, false);
+      this.renderLandmarks(this.fullMap, true);
+    } finally {
+      if (reqId === this.landmarkRequestId) {
+        this.isLoadingLandmarks.set(false);
+      }
+    }
+  }
+
+  private applyTileLayer(targetMap: L.Map | undefined, isFull: boolean): void {
+    if (!targetMap) return;
+    if (isFull) {
+      this.fullTileLayer?.remove();
+    } else {
+      this.tileLayer?.remove();
+    }
+    const isSat = this.mapStyle() === 'satellite';
+    const layer = L.tileLayer(isSat ? ESRI_SATELLITE_TILE_URL : OSM_TILE_URL, {
+      maxZoom: isSat ? ESRI_SATELLITE_MAX_ZOOM : OSM_MAX_ZOOM,
+      attribution: isSat ? ESRI_SATELLITE_ATTRIBUTION : OSM_TILE_ATTRIBUTION,
+    }).addTo(targetMap);
+    layer.bringToBack();
+    if (isFull) {
+      this.fullTileLayer = layer;
+    } else {
+      this.tileLayer = layer;
+    }
+  }
+
+  private renderLandmarks(targetMap: L.Map | undefined, isFull: boolean): void {
+    if (!targetMap) return;
+    const prev = isFull ? this.fullLandmarkLayer : this.landmarkLayer;
+    prev?.remove();
+    const group = L.layerGroup().addTo(targetMap);
+    for (const lm of this.nearbyLandmarks()) {
+      L.circleMarker([lm.latitude, lm.longitude], {
+        radius: 5,
+        color: '#101113',
+        weight: 1.5,
+        fillColor: '#dab978',
+        fillOpacity: 0.92,
+      })
+        .bindTooltip(`${lm.name} (${lm.distanceMeters} m)`, { direction: 'top' })
+        .addTo(group);
+    }
+    if (isFull) {
+      this.fullLandmarkLayer = group;
+    } else {
+      this.landmarkLayer = group;
+    }
+  }
+
   private initMap(): void {
     const host = this.pickerMap?.nativeElement;
     if (!host || this.map) return;
 
     this.map = L.map(host, {
       center: [this.latitude, this.longitude],
-      zoom: 15,
+      zoom: 16,
       zoomControl: false,
       attributionControl: true,
+      dragging: false,
+      touchZoom: false,
+      scrollWheelZoom: false,
+      doubleClickZoom: false,
     });
     this.map.attributionControl.setPrefix(false);
-
-    L.tileLayer(OSM_TILE_URL, {
-      maxZoom: OSM_MAX_ZOOM,
-      attribution: OSM_TILE_ATTRIBUTION,
-    }).addTo(this.map);
+    this.applyTileLayer(this.map, false);
 
     this.map.on('click', (ev: L.LeafletMouseEvent) => {
-      this.latitude = Number(ev.latlng.lat.toFixed(6));
-      this.longitude = Number(ev.latlng.lng.toFixed(6));
-      this.searchResults.set([]);
-      this.searchMessage.set('');
-      this.emit();
-      this.syncOverlay(false);
-      void this.resolveAddress(this.latitude, this.longitude);
+      this.onMapTap(ev.latlng.lat, ev.latlng.lng);
     });
 
-    this.syncOverlay(true);
+    this.syncOverlay(true, 16);
+    void this.loadLandmarks(this.latitude, this.longitude);
     setTimeout(() => this.map?.invalidateSize(), 160);
   }
 
-  private syncOverlay(recenter = false, zoomLevel = 15): void {
+  private initExpandedMap(): void {
+    const host = this.expandedMap?.nativeElement;
+    if (!host || this.fullMap) return;
+
+    this.fullMap = L.map(host, {
+      center: [this.latitude, this.longitude],
+      zoom: 18,
+      zoomControl: true,
+      attributionControl: true,
+    });
+    this.fullMap.attributionControl.setPrefix(false);
+    this.applyTileLayer(this.fullMap, true);
+    this.fullMap.on('click', (ev: L.LeafletMouseEvent) => {
+      this.onMapTap(ev.latlng.lat, ev.latlng.lng);
+    });
+    this.syncExpandedOverlay(true);
+    this.renderLandmarks(this.fullMap, true);
+    setTimeout(() => this.fullMap?.invalidateSize(), 180);
+  }
+
+  private onMapTap(lat: number, lng: number): void {
+    this.latitude = Number(lat.toFixed(6));
+    this.longitude = Number(lng.toFixed(6));
+    this.searchResults.set([]);
+    this.searchMessage.set('');
+    this.emit();
+    this.syncOverlay(false);
+    this.syncExpandedOverlay(false);
+    void this.resolveAddress(this.latitude, this.longitude);
+    void this.loadLandmarks(this.latitude, this.longitude);
+  }
+
+  private syncOverlay(recenter = false, zoomLevel = 16): void {
     if (!this.map) return;
     this.marker?.remove();
     this.markerHalo?.remove();
@@ -261,6 +401,30 @@ export class ShopLocationPickerComponent implements AfterViewInit, OnChanges, On
 
     if (recenter) {
       this.map.setView([this.latitude, this.longitude], zoomLevel, { animate: true });
+    }
+    this.syncExpandedOverlay(recenter);
+  }
+
+  private syncExpandedOverlay(recenter = false): void {
+    if (!this.fullMap) return;
+    this.fullMarker?.remove();
+    this.fullHalo?.remove();
+    this.fullHalo = L.circleMarker([this.latitude, this.longitude], {
+      radius: 18,
+      color: '#ff3b5c',
+      weight: 1.5,
+      fillColor: '#ff3b5c',
+      fillOpacity: 0.26,
+    }).addTo(this.fullMap);
+    this.fullMarker = L.circleMarker([this.latitude, this.longitude], {
+      radius: 9,
+      color: '#ffffff',
+      weight: 3,
+      fillColor: '#ff2d55',
+      fillOpacity: 1,
+    }).addTo(this.fullMap);
+    if (recenter) {
+      this.fullMap.setView([this.latitude, this.longitude], 18, { animate: true });
     }
   }
 }
