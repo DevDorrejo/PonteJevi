@@ -147,6 +147,7 @@ export interface SupportTicket {
   userId: string;
   userName?: string;
   userEmail?: string;
+  userPhone?: string | null;
   userRole?: string;
   category: SupportTicketCategory;
   subject: string;
@@ -155,6 +156,8 @@ export interface SupportTicket {
   priority: SupportTicketPriority;
   diagnostics: Partial<DiagnosticSnapshot>;
   adminNotes: string;
+  publicReply: string;
+  repliedAt: string | null;
   resolvedAt: string | null;
   resolvedBy: string | null;
   createdAt: string;

@@ -19,6 +19,7 @@ interface MyTicketSummary {
   ticketCode: string;
   subject: string;
   status: string;
+  publicReply: string;
   createdAt: string;
 }
 
@@ -49,6 +50,9 @@ interface MyTicketSummary {
               <div>
                 <strong>{{ t.ticketCode }}</strong>
                 <span>{{ t.subject }}</span>
+                @if (t.publicReply) {
+                  <small class="pj-ticket-reply">Soporte: {{ t.publicReply }}</small>
+                }
               </div>
               <span class="pj-ticket-pill" [attr.data-status]="t.status">
                 {{ statusLabel(t.status) }}
@@ -228,6 +232,12 @@ interface MyTicketSummary {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+      }
+      .pj-ticket-reply {
+        margin-top: 2px;
+        font-size: 0.72rem;
+        color: #93c5fd;
+        line-height: 1.35;
       }
       .pj-ticket-pill {
         flex-shrink: 0;
@@ -503,7 +513,7 @@ export class ReportIssueCardComponent implements OnInit {
     try {
       const { data } = await client
         .from('support_tickets')
-        .select('id, ticket_code, subject, status, created_at')
+        .select('id, ticket_code, subject, status, public_reply, created_at')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false })
         .limit(3);
@@ -514,6 +524,7 @@ export class ReportIssueCardComponent implements OnInit {
             ticketCode: String(r['ticket_code'] ?? ''),
             subject: String(r['subject'] ?? ''),
             status: String(r['status'] ?? 'open'),
+            publicReply: String(r['public_reply'] ?? ''),
             createdAt: String(r['created_at'] ?? ''),
           }))
         );

@@ -704,16 +704,20 @@ async function handleTicketsList(
   if (error) throw new Error(error.message);
 
   const userIds = Array.from(new Set((rows ?? []).map((r) => String(r.user_id))));
-  const profileMap = new Map<string, { full_name: string; email: string; role: string }>();
+  const profileMap = new Map<
+    string,
+    { full_name: string; email: string; phone: string | null; role: string }
+  >();
   if (userIds.length > 0) {
     const { data: profiles } = await admin
       .from('profiles')
-      .select('id, full_name, email, role')
+      .select('id, full_name, email, phone, role')
       .in('id', userIds);
     for (const p of profiles ?? []) {
       profileMap.set(String(p.id), {
         full_name: String(p.full_name ?? ''),
         email: String(p.email ?? ''),
+        phone: p.phone ? String(p.phone) : null,
         role: String(p.role ?? ''),
       });
     }
@@ -725,6 +729,7 @@ async function handleTicketsList(
       ...t,
       user_name: owner?.full_name ?? 'Usuario',
       user_email: owner?.email ?? '',
+      user_phone: owner?.phone ?? null,
       user_role: owner?.role ?? 'client',
     };
   });
@@ -742,11 +747,13 @@ async function handleTicketsUpdate(
   const status = String(payload['status'] ?? '').trim();
   const priority = String(payload['priority'] ?? 'normal').trim();
   const adminNotes = String(payload['admin_notes'] ?? '').trim().slice(0, 2000);
+  const publicReply = String(payload['public_reply'] ?? '').trim().slice(0, 2000);
 
   if (!id) throw new Error('missing_ticket_id');
   if (!VALID_TICKET_STATUSES.has(status)) throw new Error('invalid_ticket_status');
   if (!VALID_TICKET_PRIORITIES.has(priority)) throw new Error('invalid_ticket_priority');
 
+  const nowIso = new Date().toISOString();
   const isResolved = status === 'resolved' || status === 'closed';
   const { data: updated, error } = await admin
     .from('support_tickets')
@@ -754,7 +761,9 @@ async function handleTicketsUpdate(
       status,
       priority,
       admin_notes: adminNotes,
-      resolved_at: isResolved ? new Date().toISOString() : null,
+      public_reply: publicReply,
+      replied_at: publicReply ? nowIso : null,
+      resolved_at: isResolved ? nowIso : null,
       resolved_by: isResolved ? actor.id : null,
     })
     .eq('id', id)
@@ -769,7 +778,12 @@ async function handleTicketsUpdate(
     targetId: id,
     targetUserId: String(updated.user_id ?? ''),
     reason,
-    metadata: { ticketCode: updated.ticket_code, status, priority },
+    metadata: {
+      ticketCode: updated.ticket_code,
+      status,
+      priority,
+      hasPublicReply: Boolean(publicReply),
+    },
   });
 
   return { ok: true, ticket: updated };

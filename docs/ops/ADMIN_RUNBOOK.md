@@ -58,6 +58,7 @@ supabase functions deploy ops-notify --no-verify-jwt
 
 Optional secrets (set via `supabase secrets set`):
 - `ADMIN_ALERT_WEBHOOK_URL`: Discord, Slack, or Telegram relay webhook URL. When unset, outbound alerts are a clean no-op.
+- `REQUIRE_ADMIN_MFA`: Set to `true` **after** enrolling TOTP MFA on your super-admin account to enforce `aal2` on every `admin-api` request.
 - `ADMIN_ALLOWED_ORIGIN`: Additional allowed web origin for CORS (e.g., staging domain).
 - `PASSWORD_RESET_REDIRECT_URL`: Defaults to `https://pontejevi.app/auth`.
 - `OPS_NOTIFY_SHARED_SECRET`: Optional bearer token if wiring Postgres database webhooks into `ops-notify`.

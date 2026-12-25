@@ -87,6 +87,14 @@ export async function verifySuperAdminRequest(
     return { errorStatus: 403, errorCode: 'super_admin_required' };
   }
 
+  // Optional strict MFA gate: set REQUIRE_ADMIN_MFA=true via `supabase secrets set` after enrolling TOTP
+  if (Deno.env.get('REQUIRE_ADMIN_MFA')?.trim().toLowerCase() === 'true') {
+    const aal = decodeJwtAalClaim(jwt);
+    if (aal !== 'aal2') {
+      return { errorStatus: 403, errorCode: 'mfa_aal2_required' };
+    }
+  }
+
   return {
     actor: {
       id: user.id,
@@ -94,4 +102,17 @@ export async function verifySuperAdminRequest(
       role: 'super_admin',
     },
   };
+}
+
+function decodeJwtAalClaim(jwt: string): string | null {
+  try {
+    const parts = jwt.split('.');
+    if (parts.length < 2) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const payload = JSON.parse(atob(padded)) as Record<string, unknown>;
+    return typeof payload['aal'] === 'string' ? payload['aal'] : null;
+  } catch {
+    return null;
+  }
 }

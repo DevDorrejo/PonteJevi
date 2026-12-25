@@ -241,6 +241,23 @@ export class SubscriptionService {
       return { ok: false, error: error.message };
     }
 
+    // Best-effort non-blocking ops alert when ADMIN_ALERT_WEBHOOK_URL is configured
+    void client.functions
+      .invoke('ops-notify', {
+        body: {
+          kind: 'pending_payment',
+          title: `Nuevo comprobante pendiente · ${input.requestedPlanTier}`,
+          message: `${user.name} (${user.email}) · ${input.bankName.trim()} Ref: ${input.referenceCode.trim()} · US$${usdAmount.toFixed(2)}`,
+          metadata: {
+            userId: user.id,
+            planTier: input.requestedPlanTier,
+            billingCycle: input.billingCycle,
+            bankName: input.bankName.trim(),
+          },
+        },
+      })
+      .catch(() => null);
+
     await this.loadMySubscription(true);
     return { ok: true };
   }
