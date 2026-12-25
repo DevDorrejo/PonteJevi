@@ -313,10 +313,14 @@ export class ClientHomePage implements OnInit {
     }
   }
 
-  goToExplore(): void {
+  goToExplore(opts?: { locate?: boolean; view?: 'list' | 'map'; tab?: 'shops' | 'barbers' }): void {
     this.openedFromExplore.set(false);
     this.isBookModalOpen.set(false);
-    void this.router.navigateByUrl('/client/explore');
+    const queryParams: Record<string, string> = {};
+    if (opts?.locate) queryParams['locate'] = '1';
+    if (opts?.view) queryParams['view'] = opts.view;
+    if (opts?.tab) queryParams['tab'] = opts.tab;
+    void this.router.navigate(['/client/explore'], { queryParams });
   }
 
   closeBookingBack(): void {

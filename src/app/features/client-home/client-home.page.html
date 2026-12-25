@@ -6,7 +6,7 @@
         <img src="assets/brand/ponte-jevi-logo.svg" alt="Ponte Jevi" class="pj-mini-logo" />
         <div>
           <span class="pj-kicker">PONTE JEVI</span>
-          <h1 class="pj-title">Mi Turno</h1>
+          <h1 class="pj-title">Inicio</h1>
         </div>
       </div>
 
@@ -142,6 +142,10 @@
                   <span>Primer barbero disponible</span>
                 </button>
               }
+              <button type="button" class="pj-fastest-inline-btn" (click)="goToExplore({ locate: true })">
+                <ion-icon name="location-outline" aria-hidden="true"></ion-icon>
+                <span>Barberos cercanos</span>
+              </button>
             </div>
           </section>
         }
@@ -225,10 +229,12 @@
               </div>
             }
 
-            <button type="button" class="pj-explore-inline-btn" (click)="goToExplore()">
-              <ion-icon name="compass-outline" aria-hidden="true"></ion-icon>
-              <span>Explorar barberías y barberos</span>
-            </button>
+            @if (activeAppointment()) {
+              <button type="button" class="pj-explore-inline-btn" (click)="goToExplore({ locate: true })">
+                <ion-icon name="location-outline" aria-hidden="true"></ion-icon>
+                <span>Barberos cercanos</span>
+              </button>
+            }
           </section>
         } @else {
           <section class="pj-trusted-card pj-trusted-prompt">
@@ -238,7 +244,7 @@
                 <strong>Fija tu barbero de confianza</strong>
                 <span>Abre su catálogo directo al entrar a la app</span>
               </div>
-              <button type="button" class="pj-gold-mini-btn" (click)="goToExplore()">
+              <button type="button" class="pj-gold-mini-btn" (click)="goToExplore({ tab: 'barbers', locate: true })">
                 Elegir →
               </button>
             </div>
@@ -267,9 +273,7 @@
                 <span class="pj-trusted-kicker">DISPONIBLES PARA RESERVAR</span>
                 <h3>Agenda en un toque</h3>
               </div>
-              <button type="button" class="pj-text-action" (click)="goToExplore()">
-                Ver todos →
-              </button>
+              <span class="pj-discover-count">{{ quickDiscoveryBarbers().length }} disponibles</span>
             </div>
 
             @if (quickDiscoveryBarbers().length > 0) {

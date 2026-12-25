@@ -127,7 +127,7 @@ interface NavItem {
 }
 
 const CLIENT_TABS: NavItem[] = [
-  { label: 'Mi Turno', url: '/client/home', icon: 'calendar-outline', showAlertDot: true },
+  { label: 'Inicio', url: '/client/home', icon: 'home-outline', showAlertDot: true },
   { label: 'Perfil', url: '/client/profile', icon: 'person-outline' },
 ];
 
