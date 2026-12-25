@@ -276,4 +276,11 @@
       </div>
     }
   </div>
+
+  <app-client-booking-modal
+    [isOpen]="isBookingOpen()"
+    [barberId]="bookingBarberId()"
+    (dismissed)="closeBookingModal()"
+    (booked)="onBookingConfirmed($event)"
+  ></app-client-booking-modal>
 </ion-content>

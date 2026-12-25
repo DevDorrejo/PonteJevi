@@ -1,0 +1,244 @@
+<ion-modal
+  [isOpen]="isOpen"
+  (didDismiss)="closeModal()"
+  cssClass="pj-dialog-modal"
+>
+  <ng-template>
+    <div class="pj-tabbed-modal">
+      <div class="pj-tabbed-head">
+        <div class="pj-modal-top">
+          <div class="pj-modal-title-group">
+            <h2>Catálogo</h2>
+            <p class="pj-modal-sub-text">
+              {{ selectedBarber()?.shopName || 'Selecciona tu corte' }}
+            </p>
+          </div>
+          <button type="button" class="pj-circle-close" (click)="closeModal()" aria-label="Cerrar">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </div>
+      </div>
+
+      <div class="pj-tabbed-body">
+        @if (selectedBarber(); as barber) {
+          @if (isWalkInCheckIn) {
+            <button type="button" class="pj-repeat-btn" (click)="joinWalkInNow()">
+              <ion-icon name="flash-outline" aria-hidden="true"></ion-icon>
+              <span>En sala · Unirme a la fila ahora</span>
+            </button>
+          }
+
+          <div class="pj-banner-trusted">
+            <div>
+              <span class="pj-trusted-kicker">
+                <ion-icon [name]="isSelectedBarberTrusted() ? 'star' : 'storefront-outline'"></ion-icon>
+                {{ isSelectedBarberTrusted() ? 'MI BARBERO DE CONFIANZA' : 'BARBERO SELECCIONADO' }}
+              </span>
+              <strong>{{ barber.name }} · {{ barber.district }}</strong>
+            </div>
+          </div>
+
+          @if (activeServicesForSelected().length === 0) {
+            <div class="pj-closed-day-box">
+              <ion-icon name="cut-outline" aria-hidden="true"></ion-icon>
+              <span>Este barbero aún no tiene cortes activos. Elige otro barbero.</span>
+            </div>
+          } @else {
+            <div class="pj-cut-grid">
+              @for (srv of activeServicesForSelected(); track srv.id) {
+                <button
+                  type="button"
+                  class="pj-cut-card"
+                  [class.selected]="selectedServiceId() === srv.id"
+                  (click)="selectService(srv)"
+                >
+                  <img [src]="serviceImage(srv)" [alt]="srv.name" class="pj-cut-thumb" />
+                  <div class="pj-cut-meta">
+                    <strong>{{ srv.name }}</strong>
+                    <span>{{ srv.durationMinutes }} min</span>
+                    <span class="pj-cut-price">{{ cutPriceLabel(srv) }}</span>
+                  </div>
+                </button>
+              }
+            </div>
+          }
+
+          <div class="pj-cal-header">
+            <span class="pj-label-sm">DÍA Y HORA</span>
+            <span class="pj-cal-month">{{ bookingMonthLabel() }}</span>
+          </div>
+          <div class="pj-day-row pj-day-strip">
+            @for (day of smartDays(); track day.id) {
+              <button
+                type="button"
+                class="pj-day-chip"
+                [class.selected]="selectedDayId() === day.id"
+                [class.is-open]="day.statusKind === 'open'"
+                [class.is-closed]="day.statusKind === 'closed'"
+                [class.is-holiday]="day.statusKind === 'holiday'"
+                [class.is-special]="day.statusKind === 'special'"
+                (click)="selectDay(day.id)"
+              >
+                <span class="pj-day-name">{{ day.weekdayShort }}</span>
+                <strong class="pj-day-num">{{ day.dayNumber }}</strong>
+                @if (day.statusKind === 'holiday') {
+                  <span class="pj-day-tag">Feriado</span>
+                } @else if (day.statusKind === 'closed') {
+                  <span class="pj-day-tag">Cerrado</span>
+                } @else if (day.statusKind === 'special') {
+                  <span class="pj-day-tag">Especial</span>
+                } @else {
+                  <span class="pj-day-dot" aria-hidden="true"></span>
+                }
+              </button>
+            }
+          </div>
+          <div class="pj-cal-legend" aria-label="Estados del calendario">
+            <span><i class="dot open"></i>Disponible</span>
+            <span><i class="dot closed"></i>Cerrado</span>
+            <span><i class="dot holiday"></i>Feriado</span>
+            <span><i class="dot special"></i>Especial</span>
+          </div>
+
+          @if (selectedDaySlots(); as activeDay) {
+            @if (activeDay.isClosed) {
+              <div class="pj-closed-day-box" [class.holiday]="activeDay.statusKind === 'holiday'">
+                <ion-icon name="calendar-outline" aria-hidden="true"></ion-icon>
+                <span>{{ closedDayText(activeDay.closedReason) }}</span>
+              </div>
+            } @else if (availableDaySlots().length === 0) {
+              <div class="pj-closed-day-box">
+                <ion-icon name="time-outline" aria-hidden="true"></ion-icon>
+                <span>No quedan horas disponibles para este día. Elige otro día.</span>
+              </div>
+            } @else {
+              @if (activeDay.statusKind === 'special') {
+                <p class="pj-special-day-note">
+                  <ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>
+                  <span>Horario especial{{ activeDay.overrideLabel ? ' · ' + activeDay.overrideLabel : '' }}</span>
+                </p>
+              }
+              <div class="pj-slots-bar">
+                <p class="pj-slots-note">
+                  <ion-icon name="time-outline" aria-hidden="true"></ion-icon>
+                  <span>Solo se muestran las horas disponibles.</span>
+                </p>
+                <span class="pj-slots-count">
+                  {{ availableDaySlots().length === 1 ? '1 horario' : availableDaySlots().length + ' horarios' }}
+                </span>
+              </div>
+              <div class="pj-time-grid">
+                @for (slot of availableDaySlots(); track slot.isoAt) {
+                  <button
+                    type="button"
+                    class="pj-slot-chip"
+                    [class.selected]="selectedTimeSlot() === slot.timeLabel"
+                    (click)="selectTimeSlot(slot)"
+                  >
+                    {{ slot.timeLabel }}
+                  </button>
+                }
+              </div>
+            }
+          }
+
+          <div class="pj-ref-upload-row">
+            <label class="pj-ref-btn">
+              <ion-icon name="camera-outline" aria-hidden="true"></ion-icon>
+              <span>{{ isUploadingRef() ? 'Subiendo foto...' : (referenceImage() ? 'Cambiar foto de referencia' : 'Foto de referencia (opcional)') }}</span>
+              <input
+                type="file"
+                accept="image/*"
+                hidden
+                (change)="onReferencePhotoSelected($event)"
+              />
+            </label>
+            @if (referenceImage(); as refUrl) {
+              <div class="pj-ref-preview">
+                <img
+                  [src]="refUrl"
+                  alt="Referencia de corte"
+                  class="pj-ref-zoomable"
+                  (click)="isRefLightboxOpen.set(true)"
+                />
+                <button type="button" (click)="clearReferencePhoto()" aria-label="Quitar foto">
+                  <ion-icon name="close-outline"></ion-icon>
+                </button>
+              </div>
+              <span class="pj-ref-hint">Toca la foto para verla más grande</span>
+            }
+          </div>
+
+          <label class="pj-note-field">
+            <span>Tu precio de referencia (RD$ · solo visible para ti)</span>
+            <input
+              type="number"
+              min="0"
+              [(ngModel)]="clientRefPriceInput"
+              (blur)="saveClientRefPrice()"
+              placeholder="Ej. 500 (si el barbero te dio un precio)"
+            />
+          </label>
+
+          <label class="pj-note-field">
+            <span>Nota para tu barbero (opcional)</span>
+            <input
+              type="text"
+              [(ngModel)]="bookingNotes"
+              placeholder="Ej. fade medio con barba natural"
+            />
+          </label>
+        }
+      </div>
+
+      <div class="pj-tabbed-footer pj-book-footer">
+        @if (selectedServiceObj(); as selSrv) {
+          <div class="pj-book-summary">
+            <strong>{{ selSrv.name }} · {{ selSrv.priceDop > 0 ? ('RD$ ' + selSrv.priceDop) : (clientRefPriceInput && clientRefPriceInput > 0 ? ('Mi ref: RD$ ' + clientRefPriceInput) : 'Precio a convenir') }}</strong>
+            <span>
+              @if (selectedDaySlots()?.isClosed) {
+                No se estará laborando este día
+              } @else {
+                {{ selectedDaySlots()?.label }} · {{ selectedTimeSlot() || 'Elige una hora' }}
+              }
+            </span>
+          </div>
+        }
+        <button
+          type="button"
+          class="pj-primary-cta pj-book-confirm-btn"
+          [disabled]="!selectedServiceId() || !selectedTimeSlot() || selectedDaySlots()?.isClosed"
+          (click)="confirmBooking()"
+        >
+          Confirmar cita
+        </button>
+      </div>
+    </div>
+  </ng-template>
+</ion-modal>
+
+<!-- Reference Photo Lightbox Modal -->
+<ion-modal
+  [isOpen]="isRefLightboxOpen()"
+  (didDismiss)="isRefLightboxOpen.set(false)"
+  cssClass="pj-dialog-modal"
+>
+  <ng-template>
+    <div class="pj-lightbox-wrap">
+      <div class="pj-modal-top">
+        <h2>Foto de referencia</h2>
+        <button type="button" class="pj-circle-close" (click)="isRefLightboxOpen.set(false)" aria-label="Cerrar vista">
+          <ion-icon name="close-outline"></ion-icon>
+        </button>
+      </div>
+      @if (referenceImage(); as refUrl) {
+        <div class="pj-lightbox-stage">
+          <img [src]="refUrl" alt="Foto de referencia ampliada" />
+        </div>
+      }
+      <button type="button" class="pj-primary-cta" (click)="isRefLightboxOpen.set(false)">
+        Listo
+      </button>
+    </div>
+  </ng-template>
+</ion-modal>

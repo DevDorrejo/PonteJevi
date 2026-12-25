@@ -15,7 +15,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular/standalone';
 import * as L from 'leaflet';
-import { BarberProfile, ShopItem } from '../../core/models/barber.model';
+import { AppointmentItem, BarberProfile, ShopItem } from '../../core/models/barber.model';
 import { GeoPoint, formatDistance, haversineDistanceMeters } from '../../core/models/location.model';
 import {
   CLEAN_DARK_MAP_ATTRIBUTION,
@@ -30,6 +30,7 @@ import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 import { GeolocationService } from '../../core/services/geolocation.service';
 import { LocationPromptService } from '../../core/services/location-prompt.service';
+import { ClientBookingModalComponent } from '../../shared/components/client-booking-modal/client-booking-modal.component';
 
 const DEFAULT_REF_POINT: GeoPoint = { latitude: 18.4721, longitude: -69.9396 };
 
@@ -55,7 +56,7 @@ interface BarberWithMeta {
 @Component({
   selector: 'app-client-explore',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, IonContent, IonIcon],
+  imports: [CommonModule, FormsModule, RouterLink, IonContent, IonIcon, ClientBookingModalComponent],
   templateUrl: './client-explore.page.html',
   styleUrls: ['./client-explore.page.scss'],
 })
@@ -77,6 +78,8 @@ export class ClientExplorePage implements OnInit, OnDestroy {
   search = signal('');
   isLocating = signal(false);
   selectedShopId = signal<string | null>(null);
+  isBookingOpen = signal(false);
+  bookingBarberId = signal<string | null>(null);
 
   private map?: L.Map;
   private tileLayer?: L.TileLayer;
@@ -298,9 +301,17 @@ export class ClientExplorePage implements OnInit, OnDestroy {
   }
 
   bookBarber(barberId: string): void {
-    void this.router.navigate(['/client/home'], {
-      queryParams: { bookBarberId: barberId, from: 'explore' },
-    });
+    this.bookingBarberId.set(barberId);
+    this.isBookingOpen.set(true);
+  }
+
+  closeBookingModal(): void {
+    this.isBookingOpen.set(false);
+  }
+
+  onBookingConfirmed(_appt: AppointmentItem): void {
+    this.isBookingOpen.set(false);
+    void this.router.navigateByUrl('/client/home');
   }
 
   private destroyMap(): void {
