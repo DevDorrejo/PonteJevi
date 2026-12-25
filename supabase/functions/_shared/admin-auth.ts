@@ -27,7 +27,7 @@ export function buildCorsHeaders(req: Request): Record<string, string> {
   const isAllowed =
     ALLOWED_ORIGINS.has(origin) ||
     (Boolean(extraOrigin) && origin === extraOrigin) ||
-    /^https:\/\/[a-z0-9-]+\.pages\.dev$/i.test(origin);
+    /^https:\/\/([a-z0-9-]+\.)?ponte-?jevi[a-z0-9-]*\.pages\.dev$/i.test(origin);
 
   return {
     'Access-Control-Allow-Origin': isAllowed ? origin : 'https://pontejevi.app',
@@ -35,6 +35,18 @@ export function buildCorsHeaders(req: Request): Record<string, string> {
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Vary': 'Origin',
   };
+}
+
+export function timingSafeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const aBytes = enc.encode(a);
+  const bBytes = enc.encode(b);
+  const maxLen = Math.max(aBytes.length, bBytes.length);
+  let diff = aBytes.length ^ bBytes.length;
+  for (let i = 0; i < maxLen; i++) {
+    diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
+  }
+  return diff === 0;
 }
 
 export function jsonResponse(
