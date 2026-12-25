@@ -1,10 +1,30 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  NgZone,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular/standalone';
+import * as L from 'leaflet';
 import { BarberProfile, ShopItem } from '../../core/models/barber.model';
 import { GeoPoint, formatDistance, haversineDistanceMeters } from '../../core/models/location.model';
+import {
+  CLEAN_DARK_MAP_ATTRIBUTION,
+  CLEAN_DARK_MAP_TILE_URL,
+  ESRI_SATELLITE_ATTRIBUTION,
+  ESRI_SATELLITE_MAX_ZOOM,
+  ESRI_SATELLITE_TILE_URL,
+  OSM_MAX_ZOOM,
+} from '../../core/models/osm.model';
 import { findActiveScheduleOverride, isOpenNow } from '../../core/models/working-hours.model';
 import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
@@ -39,40 +59,40 @@ interface BarberWithMeta {
   templateUrl: './client-explore.page.html',
   styleUrls: ['./client-explore.page.scss'],
 })
-export class ClientExplorePage {
+export class ClientExplorePage implements OnInit, OnDestroy {
+  @ViewChild('nearbyMap') nearbyMapHost?: ElementRef<HTMLDivElement>;
+
+  private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private ngZone = inject(NgZone);
   private appToast = inject(AppToastService);
   private geo = inject(GeolocationService);
   private locationPrompt = inject(LocationPromptService);
   store = inject(BarbershopStoreService);
 
   activeTab = signal<'shops' | 'barbers'>('shops');
+  viewMode = signal<'list' | 'map'>('list');
+  mapStyle = signal<'street' | 'satellite'>('street');
   sortBy = signal<'nearest' | 'fastest'>('nearest');
   search = signal('');
+  isLocating = signal(false);
+  selectedShopId = signal<string | null>(null);
 
-  hasHomeLocation = computed(() => Boolean(this.store.currentUser()?.homeLocation));
-  hasRealLocation = computed(() =>
-    Boolean(this.store.currentUser()?.homeLocation || this.geo.currentPosition())
-  );
+  private map?: L.Map;
+  private tileLayer?: L.TileLayer;
+  private markersLayer?: L.LayerGroup;
+  private userLayer?: L.LayerGroup;
+
+  hasRealLocation = computed(() => Boolean(this.geo.currentPosition()));
   trustedBarberId = computed(() => this.store.currentUser()?.trustedBarberId ?? null);
 
-  referencePoint = computed<GeoPoint>(() => {
-    const home = this.store.currentUser()?.homeLocation;
-    if (home) {
-      return { latitude: home.latitude, longitude: home.longitude };
-    }
-    const live = this.geo.currentPosition();
-    if (live) {
-      return { latitude: live.latitude, longitude: live.longitude };
-    }
-    return DEFAULT_REF_POINT;
-  });
+  referencePoint = computed<GeoPoint>(() => this.geo.currentPosition() ?? DEFAULT_REF_POINT);
 
-  referenceLabel = computed(() => {
-    if (this.store.currentUser()?.homeLocation) return 'Ordenado desde tu casa';
-    if (this.geo.currentPosition()) return 'Ordenado desde tu ubicación actual';
-    return 'Ordenado desde Santo Domingo centro';
-  });
+  referenceLabel = computed(() =>
+    this.geo.currentPosition()
+      ? 'Ordenado desde tu ubicación actual'
+      : 'Usa tu ubicación para ordenar por cercanía'
+  );
 
   sortedShops = computed<ShopWithMeta[]>(() => {
     const ref = this.referencePoint();
@@ -119,6 +139,13 @@ export class ClientExplorePage {
       });
   });
 
+  selectedShop = computed<ShopWithMeta | null>(() => {
+    const list = this.sortedShops();
+    if (list.length === 0) return null;
+    const id = this.selectedShopId();
+    return list.find((s) => s.shop.id === id) ?? list[0];
+  });
+
   sortedBarbers = computed<BarberWithMeta[]>(() => {
     const ref = this.referencePoint();
     const q = this.search().trim().toLowerCase();
@@ -163,6 +190,51 @@ export class ClientExplorePage {
       });
   });
 
+  constructor() {
+    effect(() => {
+      const mode = this.viewMode();
+      this.sortedShops();
+      this.selectedShopId();
+      this.referencePoint();
+      if (mode === 'map' && this.map) {
+        this.renderMapMarkers();
+      }
+    });
+  }
+
+  ngOnInit(): void {
+    const qp = this.route.snapshot.queryParamMap;
+    if (qp.get('tab') === 'barbers') {
+      this.activeTab.set('barbers');
+    }
+    if (qp.get('view') === 'map') {
+      this.setViewMode('map');
+    }
+    if (qp.get('locate') === '1' && !this.geo.currentPosition()) {
+      void this.locateNow();
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.destroyMap();
+  }
+
+  setViewMode(mode: 'list' | 'map'): void {
+    if (this.viewMode() === mode && (mode === 'list' || this.map)) return;
+    this.viewMode.set(mode);
+    if (mode === 'list') {
+      this.destroyMap();
+    } else {
+      setTimeout(() => this.initMap(), 80);
+    }
+  }
+
+  setMapStyle(style: 'street' | 'satellite'): void {
+    if (this.mapStyle() === style) return;
+    this.mapStyle.set(style);
+    this.applyTileLayer();
+  }
+
   waitLabel(waitMinutes: number, queueCount: number, isOpen = true): string {
     if (!isOpen) return 'Fuera de horario · Agenda próximo día';
     if (waitMinutes <= 0 || queueCount === 0) return 'Disponible ahora';
@@ -189,7 +261,17 @@ export class ClientExplorePage {
   }
 
   async locateNow(): Promise<void> {
-    await this.locationPrompt.requestCurrentLocationWithPrompt();
+    this.isLocating.set(true);
+    try {
+      await this.locationPrompt.requestCurrentLocationWithPrompt();
+      const pos = this.geo.currentPosition();
+      if (this.map && pos) {
+        this.map.setView([pos.latitude, pos.longitude], 15, { animate: true });
+        this.renderMapMarkers();
+      }
+    } finally {
+      this.isLocating.set(false);
+    }
   }
 
   async toggleFavorite(barber: BarberProfile): Promise<void> {
@@ -206,5 +288,96 @@ export class ClientExplorePage {
     void this.router.navigate(['/client/home'], {
       queryParams: { bookBarberId: barberId, from: 'explore' },
     });
+  }
+
+  private destroyMap(): void {
+    this.map?.remove();
+    this.map = undefined;
+    this.tileLayer = undefined;
+    this.markersLayer = undefined;
+    this.userLayer = undefined;
+  }
+
+  private initMap(): void {
+    const host = this.nearbyMapHost?.nativeElement;
+    if (!host || this.viewMode() !== 'map') return;
+    if (this.map) {
+      this.map.invalidateSize();
+      return;
+    }
+    const ref = this.referencePoint();
+    this.map = L.map(host, {
+      center: [ref.latitude, ref.longitude],
+      zoom: 14,
+      zoomControl: false,
+      attributionControl: true,
+    });
+    this.map.attributionControl.setPrefix(false);
+    this.applyTileLayer();
+    this.renderMapMarkers();
+    setTimeout(() => this.map?.invalidateSize(), 180);
+  }
+
+  private applyTileLayer(): void {
+    if (!this.map) return;
+    this.tileLayer?.remove();
+    const isSat = this.mapStyle() === 'satellite';
+    this.tileLayer = L.tileLayer(isSat ? ESRI_SATELLITE_TILE_URL : CLEAN_DARK_MAP_TILE_URL, {
+      maxZoom: isSat ? ESRI_SATELLITE_MAX_ZOOM : OSM_MAX_ZOOM,
+      attribution: isSat ? ESRI_SATELLITE_ATTRIBUTION : CLEAN_DARK_MAP_ATTRIBUTION,
+    }).addTo(this.map);
+    this.tileLayer.bringToBack();
+  }
+
+  private renderMapMarkers(): void {
+    if (!this.map) return;
+    this.markersLayer?.remove();
+    this.userLayer?.remove();
+
+    const shops = this.sortedShops();
+    const selectedId = this.selectedShop()?.shop.id ?? null;
+    const markers = L.layerGroup().addTo(this.map);
+
+    for (const item of shops) {
+      if (!Number.isFinite(item.shop.latitude) || !Number.isFinite(item.shop.longitude)) continue;
+      const isSelected = item.shop.id === selectedId;
+      const marker = L.circleMarker([item.shop.latitude, item.shop.longitude], {
+        radius: isSelected ? 10 : 7,
+        color: isSelected ? '#ffffff' : '#101113',
+        weight: isSelected ? 2.5 : 2,
+        fillColor: '#dab978',
+        fillOpacity: isSelected ? 1 : 0.92,
+      })
+        .bindTooltip(`${item.shop.name} · ${item.shop.district}`, { direction: 'top' })
+        .addTo(markers);
+
+      marker.on('click', () => {
+        this.ngZone.run(() => {
+          this.selectedShopId.set(item.shop.id);
+          this.map?.panTo([item.shop.latitude, item.shop.longitude], { animate: true });
+        });
+      });
+    }
+    this.markersLayer = markers;
+
+    const live = this.geo.currentPosition();
+    if (live) {
+      const userGroup = L.layerGroup().addTo(this.map);
+      L.circleMarker([live.latitude, live.longitude], {
+        radius: 13,
+        color: 'rgba(225, 29, 72, 0.35)',
+        weight: 0,
+        fillColor: '#e11d48',
+        fillOpacity: 0.24,
+      }).addTo(userGroup);
+      L.circleMarker([live.latitude, live.longitude], {
+        radius: 6,
+        color: '#ffffff',
+        weight: 2.5,
+        fillColor: '#e11d48',
+        fillOpacity: 1,
+      }).addTo(userGroup);
+      this.userLayer = userGroup;
+    }
   }
 }

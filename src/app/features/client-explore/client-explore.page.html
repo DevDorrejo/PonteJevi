@@ -2,49 +2,60 @@
   <div class="pj-exp-wrap">
     <header class="pj-exp-head">
       <div class="pj-exp-head-left">
-        <a routerLink="/client/home" class="pj-back-btn" aria-label="Volver a Mi Turno" style="width:auto;padding:0 12px;gap:5px;font-size:0.78rem;font-weight:700;text-decoration:none">
+        <a routerLink="/client/home" class="pj-back-btn" aria-label="Volver a Inicio" style="width:auto;padding:0 12px;gap:5px;font-size:0.78rem;font-weight:700;text-decoration:none">
           <ion-icon name="arrow-back-outline" aria-hidden="true"></ion-icon>
           <span>Volver</span>
         </a>
         <div>
           <span class="pj-exp-kicker">PONTE JEVI</span>
-          <h1>Explorar</h1>
+          <h1>Barberos cercanos</h1>
           <p>{{ referenceLabel() }}</p>
         </div>
       </div>
-      <button type="button" class="pj-loc-chip" (click)="locateNow()">
-        <ion-icon name="locate-outline" aria-hidden="true"></ion-icon>
-        <span>Mi Ubicación</span>
-      </button>
+      <div class="pj-head-actions">
+        @if (viewMode() === 'list') {
+          <button type="button" class="pj-loc-chip" (click)="locateNow()" [disabled]="isLocating()">
+            <ion-icon name="locate-outline" aria-hidden="true"></ion-icon>
+            <span>{{ isLocating() ? 'Ubicando...' : 'Mi ubicación' }}</span>
+          </button>
+        }
+        <div class="pj-view-toggle" role="group" aria-label="Cambiar vista">
+          <button
+            type="button"
+            [class.active]="viewMode() === 'list'"
+            (click)="setViewMode('list')"
+          >
+            Lista
+          </button>
+          <button
+            type="button"
+            [class.active]="viewMode() === 'map'"
+            (click)="setViewMode('map')"
+          >
+            Mapa
+          </button>
+        </div>
+      </div>
     </header>
 
-    @if (!hasHomeLocation()) {
-      <a routerLink="/client/profile" class="pj-home-banner">
-        <ion-icon name="home-outline" aria-hidden="true"></ion-icon>
-        <div>
-          <strong>Configura la ubicación de tu casa</strong>
-          <span>Para ordenar barberías y barberos más cercanos a ti.</span>
-        </div>
-        <ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon>
-      </a>
+    @if (viewMode() === 'list') {
+      <div class="pj-exp-tabs" role="tablist" aria-label="Explorar barberías o barberos">
+        <button
+          type="button"
+          [class.active]="activeTab() === 'shops'"
+          (click)="activeTab.set('shops')"
+        >
+          Barberías ({{ sortedShops().length }})
+        </button>
+        <button
+          type="button"
+          [class.active]="activeTab() === 'barbers'"
+          (click)="activeTab.set('barbers')"
+        >
+          Barberos ({{ sortedBarbers().length }})
+        </button>
+      </div>
     }
-
-    <div class="pj-exp-tabs" role="tablist" aria-label="Explorar barberías o barberos">
-      <button
-        type="button"
-        [class.active]="activeTab() === 'shops'"
-        (click)="activeTab.set('shops')"
-      >
-        Barberías ({{ sortedShops().length }})
-      </button>
-      <button
-        type="button"
-        [class.active]="activeTab() === 'barbers'"
-        (click)="activeTab.set('barbers')"
-      >
-        Barberos ({{ sortedBarbers().length }})
-      </button>
-    </div>
 
     <div class="pj-exp-controls">
       <label class="pj-exp-search">
@@ -82,7 +93,86 @@
       </div>
     </div>
 
-    @if (activeTab() === 'shops') {
+    @if (viewMode() === 'map') {
+      <div class="pj-nearby-map-stage">
+        <div #nearbyMap class="pj-nearby-map-host" [class.pj-osm-dark]="mapStyle() === 'street'"></div>
+
+        <div class="pj-map-layer-float" role="group" aria-label="Estilo del mapa">
+          <button
+            type="button"
+            [class.active]="mapStyle() === 'street'"
+            (click)="setMapStyle('street')"
+          >
+            Mapa
+          </button>
+          <button
+            type="button"
+            [class.active]="mapStyle() === 'satellite'"
+            (click)="setMapStyle('satellite')"
+          >
+            Satélite
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="pj-map-gps-fab"
+          (click)="locateNow()"
+          [disabled]="isLocating()"
+          aria-label="Usar mi ubicación actual"
+        >
+          <ion-icon name="locate-outline" aria-hidden="true"></ion-icon>
+          <span>{{ isLocating() ? 'Ubicando...' : 'Mi ubicación' }}</span>
+        </button>
+      </div>
+
+      @if (selectedShop(); as item) {
+        <article class="pj-exp-card pj-map-selected-card">
+          <div class="pj-card-top">
+            <div class="pj-shop-badge">
+              @if (item.shop.photos?.length) {
+                <img [src]="item.shop.photos![0]" [alt]="item.shop.name" />
+              } @else {
+                <ion-icon name="storefront-outline" aria-hidden="true"></ion-icon>
+              }
+            </div>
+            <div class="pj-card-info">
+              <strong>{{ item.shop.name }}</strong>
+              <span>{{ item.shop.district }} · {{ item.shop.address }}</span>
+              <small>{{ item.shop.workingHours }}</small>
+            </div>
+            @if (hasRealLocation()) {
+              <span class="pj-dist-pill">{{ formatDist(item.distanceMeters) }}</span>
+            }
+          </div>
+
+          <div class="pj-status-strip">
+            <span class="pj-open-pill" [class.closed]="!item.isOpen">
+              {{ item.statusLabel }}
+            </span>
+            @if (item.barbers.length > 0) {
+              <span class="pj-wait-pill" [class.free]="item.isOpen && (item.waitMinutes <= 0 || item.queueCount === 0)">
+                {{ waitLabel(item.waitMinutes, item.queueCount, item.isOpen) }}
+              </span>
+            }
+          </div>
+
+          @if (item.barbers.length > 0) {
+            <div class="pj-shop-barbers">
+              @for (b of item.barbers; track b.id) {
+                <button type="button" class="pj-mini-barber-btn" (click)="bookBarber(b.id)">
+                  <span class="pj-mini-av">{{ b.initials }}</span>
+                  <span>{{ b.name }}</span>
+                  <em class="pj-mini-wait">{{ barberMiniWait(b.id, item.isOpen) }}</em>
+                </button>
+              }
+            </div>
+          }
+        </article>
+      } @else {
+        <p class="pj-exp-empty">No encontramos barberías registradas con esa búsqueda.</p>
+      }
+    } @else if (activeTab() === 'shops') {
       <div class="pj-exp-grid">
         @for (item of sortedShops(); track item.shop.id) {
           <article class="pj-exp-card">

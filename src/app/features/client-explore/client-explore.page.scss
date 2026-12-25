@@ -458,3 +458,120 @@
   gap: 4px;
   cursor: pointer;
 }
+
+.pj-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.pj-view-toggle {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--pj-line);
+  background: var(--pj-panel);
+}
+
+.pj-view-toggle button {
+  height: 30px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--pj-muted);
+  font-size: 0.75rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pj-view-toggle button.active {
+  background: var(--pj-gold);
+  color: #101113;
+}
+
+.pj-nearby-map-stage {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--pj-line);
+  background: #181a1f;
+}
+
+.pj-nearby-map-host {
+  width: 100%;
+  height: 360px;
+  background: #181a1f;
+}
+
+@media (min-width: 768px) {
+  .pj-nearby-map-host {
+    height: 430px;
+  }
+}
+
+.pj-map-layer-float {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 500;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(16, 18, 24, 0.92);
+  border: 1px solid var(--pj-line);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.pj-map-layer-float button {
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--pj-muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pj-map-layer-float button.active {
+  background: var(--pj-gold);
+  color: #101113;
+}
+
+.pj-map-gps-fab {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 500;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: rgba(16, 18, 24, 0.92);
+  border: 1.5px solid rgba(218, 185, 120, 0.72);
+  color: #f7f4ec;
+  font-size: 0.74rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+
+.pj-map-gps-fab ion-icon {
+  color: var(--pj-gold);
+  font-size: 0.95rem;
+}
+
+.pj-map-gps-fab:disabled {
+  opacity: 0.65;
+}
+
+.pj-map-selected-card {
+  margin-top: 2px;
+}
