@@ -2525,7 +2525,7 @@ export class BarbershopStoreService {
       name: string;
       category: string;
       durationMinutes: number;
-      priceDop: number;
+      priceDop?: number | null;
       presetKey?: string;
       imageUrl?: string;
       active?: boolean;
@@ -2554,7 +2554,7 @@ export class BarbershopStoreService {
       name: input.name.trim(),
       category: input.category.trim() || 'Corte',
       durationMinutes: Math.max(5, Math.round(input.durationMinutes || 30)),
-      priceDop: Math.max(0, Math.round(input.priceDop || 0)),
+      priceDop: Math.max(0, Math.round(Number(input.priceDop) || 0)),
       presetKey: input.presetKey,
       imageUrl: input.imageUrl || getPresetImageUrl(input.presetKey),
       active: wantActive,
@@ -2591,6 +2591,11 @@ export class BarbershopStoreService {
       }
     }
 
+    const normalizedPatch: Partial<Omit<ServiceItem, 'id' | 'barberId'>> =
+      'priceDop' in patch
+        ? { ...patch, priceDop: Math.max(0, Math.round(Number(patch.priceDop) || 0)) }
+        : patch;
+
     this.updateState((current) => ({
       ...current,
       barbers: current.barbers.map((b) =>
@@ -2600,7 +2605,11 @@ export class BarbershopStoreService {
               ...b,
               services: b.services.map((s) =>
                 s.id === serviceId
-                  ? { ...s, ...patch, syncStatus: this.network.isOnline() ? 'synced' : 'pending' }
+                  ? {
+                      ...s,
+                      ...normalizedPatch,
+                      syncStatus: this.network.isOnline() ? 'synced' : 'pending',
+                    }
                   : s
               ),
             }
@@ -2676,6 +2685,32 @@ export class BarbershopStoreService {
     return this.updateBarberService(barberId, serviceId, { active: !service.active });
   }
 
+  getClientCutPrice(barberId: string, serviceId: string): number | null {
+    if (!barberId || !serviceId) return null;
+    const raw = this.currentUser()?.clientCutPrices?.[`${barberId}:${serviceId}`];
+    return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? Math.round(raw) : null;
+  }
+
+  setClientCutPrice(barberId: string, serviceId: string, priceDop: number | null): void {
+    const user = this.currentUser();
+    if (!user || !barberId || !serviceId) return;
+    const key = `${barberId}:${serviceId}`;
+    const nextMap: Record<string, number> = { ...(user.clientCutPrices ?? {}) };
+    if (priceDop !== null && Number.isFinite(Number(priceDop)) && Number(priceDop) > 0) {
+      nextMap[key] = Math.round(Number(priceDop));
+    } else {
+      delete nextMap[key];
+    }
+    const updatedUser: UserAccount = { ...user, clientCutPrices: nextMap };
+    this.updateState((current) => ({
+      ...current,
+      currentUser: updatedUser,
+      registeredAccounts: current.registeredAccounts.map((acc) =>
+        acc.id === updatedUser.id ? updatedUser : acc
+      ),
+    }));
+  }
+
   // ---------------------------------------------------------------------------
   // Private Client Database & Loyalty Stamps
   // ---------------------------------------------------------------------------
@@ -2688,6 +2723,7 @@ export class BarbershopStoreService {
     phone?: string;
     preferredCut?: string;
     notes?: string;
+    customPriceDop?: number | null;
   }): { ok: boolean; error?: string; client?: ShopClientItem } {
     const ownerId = input.ownerId || this.currentUser()?.id;
     if (!ownerId) return { ok: false, error: 'Sesión no válida.' };
@@ -2700,6 +2736,12 @@ export class BarbershopStoreService {
     const existingList = this.clients().filter((c) => c.ownerId === ownerId);
     const matchById = input.id ? existingList.find((c) => c.id === input.id) : undefined;
     if (matchById) {
+      const customPriceDop =
+        input.customPriceDop !== undefined
+          ? input.customPriceDop !== null && Number(input.customPriceDop) > 0
+            ? Math.round(Number(input.customPriceDop))
+            : null
+          : matchById.customPriceDop ?? null;
       const updated: ShopClientItem = {
         ...matchById,
         name: cleanName,
@@ -2707,6 +2749,7 @@ export class BarbershopStoreService {
           input.phone !== undefined ? formatPhoneNumber(input.phone) : matchById.phone,
         preferredCut: input.preferredCut?.trim() ?? matchById.preferredCut,
         notes: input.notes?.trim() ?? matchById.notes,
+        customPriceDop,
       };
       this.updateState((current) => ({
         ...current,
@@ -2738,6 +2781,12 @@ export class BarbershopStoreService {
       visitCount: 0,
       loyaltyStamps: 0,
       totalSpentDop: 0,
+      customPriceDop:
+        input.customPriceDop !== undefined &&
+        input.customPriceDop !== null &&
+        Number(input.customPriceDop) > 0
+          ? Math.round(Number(input.customPriceDop))
+          : null,
       lastVisitAt: null,
       createdAt: new Date().toISOString(),
     };
@@ -3178,6 +3227,16 @@ export class BarbershopStoreService {
           .map((a) => a.queueOrder ?? 0)
       ) + 1;
 
+    const matchedClient = resolvedClientId
+      ? this.clients().find((c) => c.id === resolvedClientId)
+      : undefined;
+    const resolvedPriceDop =
+      input.priceDop !== undefined
+        ? Math.max(0, Math.round(Number(input.priceDop) || 0))
+        : matchedClient?.customPriceDop && matchedClient.customPriceDop > 0
+          ? matchedClient.customPriceDop
+          : Math.max(0, Math.round(service?.priceDop ?? 0));
+
     const appointment: AppointmentItem = {
       id: `apt-man-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       clientId: resolvedClientId || `manual-${Date.now()}`,
@@ -3190,7 +3249,7 @@ export class BarbershopStoreService {
       shopName: barber.shopName,
       serviceId: service?.id ?? 'custom-manual',
       serviceName: input.serviceName?.trim() || service?.name || 'Corte rápido',
-      priceDop: input.priceDop ?? service?.priceDop ?? 500,
+      priceDop: resolvedPriceDop,
       durationMinutes: input.durationMinutes ?? service?.durationMinutes ?? 30,
       dateLabel: 'Hoy',
       timeLabel: 'Agendado',
@@ -3251,6 +3310,7 @@ export class BarbershopStoreService {
           cashChangeDop?: number;
           paymentReceiptImage?: string;
           tipDop?: number;
+          cutPriceDop?: number;
         } = false
   ): void {
     const resolved =
@@ -3259,6 +3319,7 @@ export class BarbershopStoreService {
             applyLoyaltyReward: options,
             paymentMethod: 'cash' as PaymentMethod,
             tipDop: 0,
+            cutPriceDop: undefined as number | undefined,
             paymentReference: undefined,
             paymentCardLast4: undefined,
             cashReceivedDop: undefined,
@@ -3269,6 +3330,10 @@ export class BarbershopStoreService {
             applyLoyaltyReward: Boolean(options.applyLoyaltyReward),
             paymentMethod: (options.paymentMethod ?? 'cash') as PaymentMethod,
             tipDop: Math.max(0, Math.round(options.tipDop ?? 0)),
+            cutPriceDop:
+              typeof options.cutPriceDop === 'number' && Number.isFinite(options.cutPriceDop)
+                ? Math.max(0, Math.round(options.cutPriceDop))
+                : undefined,
             paymentReference: options.paymentReference?.trim() || undefined,
             paymentCardLast4: options.paymentCardLast4?.replace(/\D/g, '').slice(-4) || undefined,
             cashReceivedDop:
@@ -3284,8 +3349,10 @@ export class BarbershopStoreService {
 
     const completedAt = new Date().toISOString();
     const target = this.appointments().find((a) => a.id === appointmentId);
+    const finalCutPrice = resolved.cutPriceDop ?? target?.priceDop ?? 0;
     this.transitionAppointment(appointmentId, 'completed', {
       completedAt,
+      ...(resolved.cutPriceDop !== undefined ? { priceDop: finalCutPrice } : {}),
       loyaltyRewardApplied: resolved.applyLoyaltyReward,
       paymentMethod: resolved.paymentMethod,
       tipDop: resolved.tipDop,
@@ -3297,7 +3364,7 @@ export class BarbershopStoreService {
     });
 
     if (target?.shopClientId) {
-      const cutTotal = resolved.applyLoyaltyReward ? 0 : target.priceDop || 0;
+      const cutTotal = resolved.applyLoyaltyReward ? 0 : finalCutPrice;
       const spent = cutTotal + (target.productsTotalDop || 0) + resolved.tipDop;
       this.updateState((current) => ({
         ...current,

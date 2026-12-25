@@ -158,6 +158,7 @@ export interface ShopClientItem {
   visitCount: number;
   loyaltyStamps: number;
   totalSpentDop: number;
+  customPriceDop?: number | null;
   lastVisitAt?: string | null;
   createdAt: string;
 }
@@ -266,6 +267,7 @@ export interface UserAccount {
   avatarInitials: string;
   phone?: string;
   preferredCutNote?: string;
+  clientCutPrices?: Record<string, number>;
   monthlySavingsTargetPct?: number;
   password?: string;
   isSuperAdmin?: boolean;

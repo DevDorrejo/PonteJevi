@@ -761,3 +761,63 @@ test('Beta prod state starts empty without demo shops, barbers, or accounts', ()
   assert.equal(empty.clients.length, 0);
   assert.equal(empty.products.length, 0);
 });
+
+test('Precio opcional en cortes, precio personal del cliente y precio acordado por cliente', (t) => {
+  const store = setup(t);
+  store.loginWithDemo('barber');
+  const barber = store.currentOwnerBarbers()[0];
+  assert.ok(barber);
+
+  // 1. Optional cut price saves as 0
+  const srvRes = store.addBarberService(barber.id, {
+    name: 'Corte a convenir',
+    category: 'Corte',
+    durationMinutes: 30,
+    priceDop: null,
+    active: true,
+  });
+  assert.equal(srvRes.ok, true);
+  assert.equal(srvRes.service.priceDop, 0);
+
+  // 2. Barber per-client agreed price applies automatically on manual appointment
+  const cliRes = store.addOrUpdateShopClient({
+    name: 'Cliente Precio Fijo',
+    customPriceDop: 450,
+  });
+  assert.equal(cliRes.ok, true);
+  assert.equal(cliRes.client.customPriceDop, 450);
+
+  const manual = store.addManualAppointment({
+    barberId: barber.id,
+    shopClientId: cliRes.client.id,
+    clientName: cliRes.client.name,
+    serviceId: srvRes.service.id,
+  });
+  assert.ok(manual);
+  assert.equal(manual.priceDop, 450);
+
+  // Completing with adjusted checkout cut price updates appointment & client total
+  store.completeService(manual.id, { paymentMethod: 'cash', cutPriceDop: 600 });
+  const doneManual = store.appointments().find((a) => a.id === manual.id);
+  const updatedCli = store.clients().find((c) => c.id === cliRes.client.id);
+  assert.equal(doneManual.priceDop, 600);
+  assert.equal(updatedCli.totalSpentDop, 600);
+
+  // 3. Client-only personal reference price does NOT alter barber service or appointment price
+  store.loginWithDemo('client');
+  store.setClientCutPrice(barber.id, srvRes.service.id, 525);
+  assert.equal(store.getClientCutPrice(barber.id, srvRes.service.id), 525);
+
+  const clientAppt = store.createAppointment({
+    barberId: barber.id,
+    serviceId: srvRes.service.id,
+    dateLabel: 'Hoy',
+    timeLabel: '3:00 PM',
+  });
+  assert.ok(clientAppt);
+  assert.equal(clientAppt.priceDop, 0);
+  assert.equal(store.getBarberById(barber.id).services.find((s) => s.id === srvRes.service.id).priceDop, 0);
+
+  store.setClientCutPrice(barber.id, srvRes.service.id, null);
+  assert.equal(store.getClientCutPrice(barber.id, srvRes.service.id), null);
+});
