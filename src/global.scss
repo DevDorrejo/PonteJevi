@@ -218,16 +218,16 @@ ion-fab[vertical='bottom'] {
   text-decoration: none;
 }
 
-/* High-contrast dark select dropdowns across the app */
+/* High-contrast dark select dropdowns & menu lists across the app */
 select {
   color-scheme: dark;
   height: 44px;
   min-height: 44px;
   padding: 0 38px 0 12px !important;
   border-radius: 12px !important;
-  background-color: #0b0d10 !important;
-  color: var(--pj-light) !important;
-  border: 1px solid rgba(218, 185, 120, 0.36) !important;
+  background-color: #1c2029 !important;
+  color: #ffffff !important;
+  border: 1.5px solid rgba(218, 185, 120, 0.52) !important;
   font-size: 0.88rem;
   font-weight: 500;
   outline: none;
@@ -242,12 +242,28 @@ select {
 
 select:focus {
   border-color: var(--pj-gold) !important;
-  box-shadow: 0 0 0 2px rgba(218, 185, 120, 0.16);
+  box-shadow: 0 0 0 2px rgba(218, 185, 120, 0.22);
 }
 
-select option {
-  background-color: #121417;
-  color: #f7f4ec;
+select option,
+select optgroup {
+  background-color: #202532 !important;
+  color: #ffffff !important;
+  padding: 10px 12px;
+}
+
+ion-popover::part(content),
+.alert-wrapper,
+.pj-osm-results {
+  background: #1e2330 !important;
+  border: 1.5px solid rgba(218, 185, 120, 0.55) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6) !important;
+}
+
+.select-interface-option {
+  background-color: #1e2330 !important;
+  color: #ffffff !important;
 }
 
 .pj-tv-modal {
