@@ -290,3 +290,41 @@ export function buildGeofenceWalkWaypoints(zone: GeofenceZone, steps = 16): GeoP
 
   return points;
 }
+
+export const QUICK_REBOOK_MAX_DISTANCE_METERS = 5000;
+
+export function filterNearbyCompletedBarbers<
+  T extends { id: string; isAvailable: boolean; deletedAt?: string | null },
+>(options: {
+  barbers: readonly T[];
+  completedBarberIds: ReadonlySet<string>;
+  origin: GeoPoint | null;
+  getDistanceMeters: (barberId: string, origin: GeoPoint) => number | null;
+  maxDistanceMeters?: number;
+  limit?: number;
+}): Array<{ barber: T; distanceMeters: number }> {
+  const {
+    barbers,
+    completedBarberIds,
+    origin,
+    getDistanceMeters,
+    maxDistanceMeters = QUICK_REBOOK_MAX_DISTANCE_METERS,
+    limit = 4,
+  } = options;
+  if (!origin || completedBarberIds.size === 0) return [];
+  const matches: Array<{ barber: T; distanceMeters: number }> = [];
+  for (const barber of barbers) {
+    if (barber.deletedAt || !barber.isAvailable) continue;
+    if (!completedBarberIds.has(barber.id)) continue;
+    const distanceMeters = getDistanceMeters(barber.id, origin);
+    if (
+      distanceMeters === null ||
+      !Number.isFinite(distanceMeters) ||
+      distanceMeters > maxDistanceMeters
+    ) {
+      continue;
+    }
+    matches.push({ barber, distanceMeters });
+  }
+  return matches.sort((a, b) => a.distanceMeters - b.distanceMeters).slice(0, limit);
+}

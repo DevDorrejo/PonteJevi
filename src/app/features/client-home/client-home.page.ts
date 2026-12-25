@@ -4,7 +4,11 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AlertController, IonContent, IonIcon } from '@ionic/angular/standalone';
 import { AppointmentItem, BarberProfile } from '../../core/models/barber.model';
-import { GeoPoint, formatDistance } from '../../core/models/location.model';
+import {
+  GeoPoint,
+  filterNearbyCompletedBarbers,
+  formatDistance,
+} from '../../core/models/location.model';
 import { estimateFallbackRoute, estimateTurnReadyMinutes } from '../../core/models/routing.model';
 import { buildSmartBookingDays } from '../../core/models/working-hours.model';
 import { AppToastService } from '../../core/services/app-toast.service';
@@ -75,36 +79,29 @@ export class ClientHomePage implements OnInit {
     const ref: GeoPoint | null = live
       ? { latitude: live.latitude, longitude: live.longitude }
       : null;
+    const completedBarberIds = new Set(
+      this.store.clientCompletedHistory().map((apt) => apt.barberId)
+    );
 
-    return this.store
-      .barbers()
-      .map((barber) => {
-        const activeServices = barber.services.filter((s) => s.active && !s.deletedAt);
-        const pricedServices = activeServices.filter((s) => s.priceDop > 0);
-        const minPriceDop =
-          pricedServices.length > 0
-            ? Math.min(...pricedServices.map((s) => s.priceDop))
-            : null;
-        const meters = ref
-          ? this.store.getDistanceToBarberMeters(barber.id, ref)
+    return filterNearbyCompletedBarbers({
+      barbers: this.store.barbers(),
+      completedBarberIds,
+      origin: ref,
+      getDistanceMeters: (id, origin) => this.store.getDistanceToBarberMeters(id, origin),
+    }).map(({ barber, distanceMeters }) => {
+      const activeServices = barber.services.filter((s) => s.active && !s.deletedAt);
+      const pricedServices = activeServices.filter((s) => s.priceDop > 0);
+      const minPriceDop =
+        pricedServices.length > 0
+          ? Math.min(...pricedServices.map((s) => s.priceDop))
           : null;
-        return {
-          barber,
-          distanceMeters: meters,
-          distanceLabel: meters !== null ? formatDistance(meters) : '',
-          minPriceDop,
-          activeServiceCount: activeServices.length,
-        };
-      })
-      .sort((a, b) => {
-        if (a.barber.isAvailable !== b.barber.isAvailable) {
-          return a.barber.isAvailable ? -1 : 1;
-        }
-        const da = a.distanceMeters ?? 999_999;
-        const db = b.distanceMeters ?? 999_999;
-        return da - db;
-      })
-      .slice(0, 4);
+      return {
+        barber,
+        distanceLabel: formatDistance(distanceMeters),
+        minPriceDop,
+        activeServiceCount: activeServices.length,
+      };
+    });
   });
 
   turnReadyMinutes = computed(() => {
@@ -168,6 +165,10 @@ export class ClientHomePage implements OnInit {
           ? { latitude: pos.latitude, longitude: pos.longitude }
           : DEFAULT_CLIENT_ORIGIN;
       void this.routeSync.fetchRoute(origin, dest, this.routeSync.travelMode());
+    }
+
+    if (!this.geo.currentPosition() && this.store.clientCompletedHistory().length > 0) {
+      void this.geo.getCurrentLocation();
     }
 
     const autoOpen = this.store.consumeAutoOpenTrustedCatalog();

@@ -23,6 +23,10 @@ import {
 } from '../src/app/core/models/phone.model.ts';
 import { evaluateArrivalSync } from '../src/app/core/models/routing.model.ts';
 import {
+  QUICK_REBOOK_MAX_DISTANCE_METERS,
+  filterNearbyCompletedBarbers,
+} from '../src/app/core/models/location.model.ts';
+import {
   buildSmartBookingDays,
   findActiveScheduleOverride,
   formatBookingRangeMonth,
@@ -853,4 +857,51 @@ test('Calendario de reserva no repite número de día, clasifica estados y resum
     daysCount: 7,
   });
   assert.equal(formatBookingRangeMonth(crossYear), 'Dic 2026 – Ene 2027');
+});
+
+test('filterNearbyCompletedBarbers exige cercanía, disponibilidad y corte completado previo', () => {
+  const origin = { latitude: 18.4721, longitude: -69.9396 };
+  const barbers = [
+    { id: 'b-near-new', isAvailable: true },
+    { id: 'b-near-done-2', isAvailable: true },
+    { id: 'b-near-done-1', isAvailable: true },
+    { id: 'b-near-paused', isAvailable: true, deletedAt: null },
+    { id: 'b-unavail', isAvailable: false },
+    { id: 'b-far-done', isAvailable: true },
+  ];
+  const distances = {
+    'b-near-new': 100,
+    'b-near-done-2': 2400,
+    'b-near-done-1': 650,
+    'b-near-paused': 300,
+    'b-unavail': 200,
+    'b-far-done': 8230,
+  };
+  const completed = new Set(['b-near-done-2', 'b-near-done-1', 'b-unavail', 'b-far-done']);
+  const getDistanceMeters = (id) => distances[id] ?? null;
+
+  assert.equal(QUICK_REBOOK_MAX_DISTANCE_METERS, 5000);
+  assert.deepEqual(
+    filterNearbyCompletedBarbers({ barbers, completedBarberIds: completed, origin: null, getDistanceMeters }),
+    []
+  );
+  assert.deepEqual(
+    filterNearbyCompletedBarbers({ barbers, completedBarberIds: new Set(), origin, getDistanceMeters }),
+    []
+  );
+
+  const result = filterNearbyCompletedBarbers({
+    barbers,
+    completedBarberIds: completed,
+    origin,
+    getDistanceMeters,
+  });
+  assert.deepEqual(
+    result.map((r) => r.barber.id),
+    ['b-near-done-1', 'b-near-done-2']
+  );
+  assert.deepEqual(
+    result.map((r) => r.distanceMeters),
+    [650, 2400]
+  );
 });
