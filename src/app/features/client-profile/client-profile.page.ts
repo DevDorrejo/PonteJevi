@@ -3,7 +3,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular/standalone';
-import { AppointmentItem, BarberProfile, HomeLocation } from '../../core/models/barber.model';
+import { AppointmentItem, BarberProfile } from '../../core/models/barber.model';
 import { GeoPoint, formatDistance } from '../../core/models/location.model';
 import { formatPhoneNumber, isValidPhoneNumber, splitPhoneWithCountry } from '../../core/models/phone.model';
 import { AppToastService } from '../../core/services/app-toast.service';
@@ -11,10 +11,6 @@ import { BarbershopStoreService } from '../../core/services/barbershop-store.ser
 import { GeolocationService } from '../../core/services/geolocation.service';
 import { EmailChangeCardComponent } from '../../shared/components/email-change-card/email-change-card.component';
 import { ReportIssueCardComponent } from '../../shared/components/report-issue-modal/report-issue-modal.component';
-import {
-  ShopLocationChange,
-  ShopLocationPickerComponent,
-} from '../../shared/components/shop-location-picker/shop-location-picker.component';
 import { PhoneMaskDirective } from '../../shared/directives/phone-mask.directive';
 
 const DEFAULT_HOME_REF: GeoPoint = { latitude: 18.4721, longitude: -69.9396 };
@@ -27,7 +23,6 @@ const DEFAULT_HOME_REF: GeoPoint = { latitude: 18.4721, longitude: -69.9396 };
     FormsModule,
     IonContent,
     IonIcon,
-    ShopLocationPickerComponent,
     EmailChangeCardComponent,
     ReportIssueCardComponent,
     PhoneMaskDirective,
@@ -47,34 +42,12 @@ export class ClientProfilePage implements OnInit {
   trustedBarberId: string | null = null;
   openTrustedCatalogFirst = true;
 
-  homeLocation = signal<HomeLocation | null>(null);
-  homeLat = DEFAULT_HOME_REF.latitude;
-  homeLng = DEFAULT_HOME_REF.longitude;
-
-  homeLocationLabel = computed(() => {
-    const h = this.homeLocation();
-    if (!h) return '';
-    return [h.address, h.district].filter(Boolean).join(', ');
-  });
-
   trustedBarber = computed(() => this.store.getBarberById(this.trustedBarberId));
   cutHistory = computed<AppointmentItem[]>(() => this.store.clientCompletedHistory().slice(0, 6));
 
-  hasRealLocation = computed(() =>
-    Boolean(this.homeLocation() || this.geo.currentPosition())
-  );
+  hasRealLocation = computed(() => Boolean(this.geo.currentPosition()));
 
-  referencePoint = computed<GeoPoint>(() => {
-    const home = this.homeLocation();
-    if (home) {
-      return { latitude: home.latitude, longitude: home.longitude };
-    }
-    const live = this.geo.currentPosition();
-    if (live) {
-      return { latitude: live.latitude, longitude: live.longitude };
-    }
-    return DEFAULT_HOME_REF;
-  });
+  referencePoint = computed<GeoPoint>(() => this.geo.currentPosition() ?? DEFAULT_HOME_REF);
 
   sortedBarbers = computed<Array<{ barber: BarberProfile; distanceMeters: number | null }>>(() => {
     const ref = this.referencePoint();
@@ -95,26 +68,7 @@ export class ClientProfilePage implements OnInit {
       this.preferredCutNote = user.preferredCutNote ?? '';
       this.trustedBarberId = user.trustedBarberId ?? null;
       this.openTrustedCatalogFirst = user.openTrustedCatalogFirst ?? true;
-      if (user.homeLocation) {
-        this.homeLocation.set(user.homeLocation);
-        this.homeLat = user.homeLocation.latitude;
-        this.homeLng = user.homeLocation.longitude;
-      }
     }
-  }
-
-  onHomeLocationChanged(ev: ShopLocationChange): void {
-    this.homeLat = ev.latitude;
-    this.homeLng = ev.longitude;
-    const prev = this.homeLocation();
-    const next: HomeLocation = {
-      latitude: ev.latitude,
-      longitude: ev.longitude,
-      address: ev.address ?? prev?.address,
-      district: ev.district ?? prev?.district,
-    };
-    this.homeLocation.set(next);
-    this.store.updateClientProfile({ homeLocation: next });
   }
 
   distanceSuffix(meters: number | null): string {
@@ -140,7 +94,6 @@ export class ClientProfilePage implements OnInit {
       preferredCutNote: this.preferredCutNote,
       trustedBarberId: this.trustedBarberId,
       openTrustedCatalogFirst: this.openTrustedCatalogFirst,
-      homeLocation: this.homeLocation(),
     });
     await this.appToast.show('Perfil actualizado');
   }

@@ -41,7 +41,38 @@
         </section>
 
         <app-email-change-card></app-email-change-card>
-        <app-report-issue-card></app-report-issue-card>
+      </div>
+
+      <!-- Right column: Trusted Barber, History & Support -->
+      <div class="pj-profile-col">
+        <section class="pj-card-box">
+          <span class="pj-kicker">MI BARBERO DE CONFIANZA</span>
+          <label class="pj-field">
+            <span>Barbero favorito (ordenado por cercanía)</span>
+            <select [(ngModel)]="trustedBarberId">
+              <option [ngValue]="null">Sin barbero fijado</option>
+              @for (item of sortedBarbers(); track item.barber.id) {
+                <option [ngValue]="item.barber.id">
+                  {{ item.barber.name }} · {{ item.barber.shopName }}{{ distanceSuffix(item.distanceMeters) }}
+                </option>
+              }
+            </select>
+          </label>
+
+          <label class="pj-toggle-row">
+            <span>Abrir su catálogo al iniciar la app</span>
+            <button
+              type="button"
+              class="pj-switch"
+              [class.on]="openTrustedCatalogFirst"
+              (click)="toggleOpenFirst()"
+              role="switch"
+              [attr.aria-checked]="openTrustedCatalogFirst"
+            >
+              <span class="pj-knob"></span>
+            </button>
+          </label>
+        </section>
 
         <section class="pj-card-box">
           <div class="pj-history-head">
@@ -79,54 +110,8 @@
             </div>
           }
         </section>
-      </div>
 
-      <!-- Right column: Trusted Barber & Home Location -->
-      <div class="pj-profile-col">
-        <section class="pj-card-box">
-          <span class="pj-kicker">MI BARBERO DE CONFIANZA</span>
-          <label class="pj-field">
-            <span>Barbero favorito (ordenado por cercanía)</span>
-            <select [(ngModel)]="trustedBarberId">
-              <option [ngValue]="null">Sin barbero fijado</option>
-              @for (item of sortedBarbers(); track item.barber.id) {
-                <option [ngValue]="item.barber.id">
-                  {{ item.barber.name }} · {{ item.barber.shopName }}{{ distanceSuffix(item.distanceMeters) }}
-                </option>
-              }
-            </select>
-          </label>
-
-          <label class="pj-toggle-row">
-            <span>Abrir su catálogo al iniciar la app</span>
-            <button
-              type="button"
-              class="pj-switch"
-              [class.on]="openTrustedCatalogFirst"
-              (click)="toggleOpenFirst()"
-              role="switch"
-              [attr.aria-checked]="openTrustedCatalogFirst"
-            >
-              <span class="pj-knob"></span>
-            </button>
-          </label>
-        </section>
-
-        <section class="pj-card-box">
-          <span class="pj-kicker">MI UBICACIÓN DE CASA</span>
-          <p class="pj-helper-text">
-            Ordena tus barberos favoritos y Explorar por cercanía.
-          </p>
-          <app-shop-location-picker
-            [latitude]="homeLat"
-            [longitude]="homeLng"
-            [showGeofence]="false"
-            [showDirections]="false"
-            [locationLabel]="homeLocationLabel()"
-            [title]="''"
-            (locationChange)="onHomeLocationChanged($event)"
-          ></app-shop-location-picker>
-        </section>
+        <app-report-issue-card></app-report-issue-card>
       </div>
     </div>
   </div>
