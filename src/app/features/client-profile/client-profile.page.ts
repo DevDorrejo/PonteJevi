@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { IonContent, IonIcon } from '@ionic/angular/standalone';
+import { AlertController, IonContent, IonIcon } from '@ionic/angular/standalone';
 import { AppointmentItem, BarberProfile } from '../../core/models/barber.model';
 import { GeoPoint, formatDistance } from '../../core/models/location.model';
 import { formatPhoneNumber, isValidPhoneNumber, splitPhoneWithCountry } from '../../core/models/phone.model';
@@ -33,6 +33,7 @@ const DEFAULT_HOME_REF: GeoPoint = { latitude: 18.4721, longitude: -69.9396 };
 export class ClientProfilePage implements OnInit {
   private router = inject(Router);
   private appToast = inject(AppToastService);
+  private alertCtrl = inject(AlertController);
   private geo = inject(GeolocationService);
   store = inject(BarbershopStoreService);
 
@@ -96,6 +97,51 @@ export class ClientProfilePage implements OnInit {
       openTrustedCatalogFirst: this.openTrustedCatalogFirst,
     });
     await this.appToast.show('Perfil actualizado');
+  }
+
+  personalPriceFor(item: AppointmentItem): number | null {
+    return this.store.getClientCutPrice(item.barberId, item.serviceId);
+  }
+
+  async editPersonalPrice(item: AppointmentItem): Promise<void> {
+    const current = this.personalPriceFor(item);
+    const alert = await this.alertCtrl.create({
+      header: 'Tu precio de referencia',
+      message: `Solo visible para ti (${item.serviceName} con ${item.barberName}).`,
+      inputs: [
+        {
+          name: 'price',
+          type: 'number',
+          placeholder: 'Ej. 500',
+          value: current ? String(current) : '',
+          attributes: { min: 0 },
+        },
+      ],
+      buttons: [
+        { text: 'Cancelar', role: 'cancel' },
+        ...(current
+          ? [
+              {
+                text: 'Quitar',
+                handler: () => {
+                  this.store.setClientCutPrice(item.barberId, item.serviceId, null);
+                  void this.appToast.show('Precio de referencia eliminado');
+                },
+              },
+            ]
+          : []),
+        {
+          text: 'Guardar',
+          handler: (data: { price?: string }) => {
+            const parsed = Number(data?.price);
+            const clean = Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : null;
+            this.store.setClientCutPrice(item.barberId, item.serviceId, clean);
+            void this.appToast.show(clean ? `Guardado: RD$ ${clean} (solo visible para ti)` : 'Sin precio guardado');
+          },
+        },
+      ],
+    });
+    await alert.present();
   }
 
   repeatCutFromHistory(item: AppointmentItem): void {

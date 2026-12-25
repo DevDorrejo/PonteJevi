@@ -47,8 +47,16 @@
                 <h2>{{ appt.shopName }}</h2>
                 <p>{{ appt.barberName }} · {{ appt.chairCode }} · {{ appt.dateLabel }} {{ appt.timeLabel }}</p>
                 <strong class="pj-gold-meta">
-                  {{ appt.serviceName }} · {{ appt.durationMinutes }} min · RD$ {{ appt.priceDop }}
+                  {{ appt.serviceName }} · {{ appt.durationMinutes }} min · {{ appt.priceDop > 0 ? ('RD$ ' + appt.priceDop) : 'Precio a convenir' }}
                 </strong>
+                <div class="pj-personal-price-row">
+                  @if (clientPersonalPrice(appt.barberId, appt.serviceId); as myPrice) {
+                    <span class="pj-personal-price-pill">Mi precio: RD$ {{ myPrice }} (solo tú)</span>
+                  }
+                  <button type="button" class="pj-personal-price-btn" (click)="editClientRefPriceForAppointment(appt)">
+                    {{ clientPersonalPrice(appt.barberId, appt.serviceId) ? 'Editar mi precio' : 'Anotar mi precio' }}
+                  </button>
+                </div>
               </div>
               @if (appt.referenceImage) {
                 <img [src]="appt.referenceImage" alt="Referencia" class="pj-turn-ref-thumb" />
@@ -299,6 +307,10 @@
                         <small class="pj-discover-price">
                           Desde RD$ {{ item.minPriceDop }} · {{ item.activeServiceCount === 1 ? '1 corte' : item.activeServiceCount + ' cortes' }}
                         </small>
+                      } @else if (item.activeServiceCount > 0) {
+                        <small class="pj-discover-price">
+                          {{ item.activeServiceCount === 1 ? '1 corte' : item.activeServiceCount + ' cortes' }} · Precio a convenir
+                        </small>
                       }
                     </div>
                     <button
@@ -392,13 +404,13 @@
                     type="button"
                     class="pj-cut-card"
                     [class.selected]="selectedServiceId() === srv.id"
-                    (click)="selectedServiceId.set(srv.id)"
+                    (click)="selectService(srv)"
                   >
                     <img [src]="serviceImage(srv)" [alt]="srv.name" class="pj-cut-thumb" />
                     <div class="pj-cut-meta">
                       <strong>{{ srv.name }}</strong>
                       <span>{{ srv.durationMinutes }} min</span>
-                      <span class="pj-cut-price">RD$ {{ srv.priceDop }}</span>
+                      <span class="pj-cut-price">{{ cutPriceLabel(srv) }}</span>
                     </div>
                   </button>
                 }
@@ -480,6 +492,17 @@
             </div>
 
             <label class="pj-note-field">
+              <span>Tu precio de referencia (RD$ · solo visible para ti)</span>
+              <input
+                type="number"
+                min="0"
+                [(ngModel)]="clientRefPriceInput"
+                (blur)="saveClientRefPrice()"
+                placeholder="Ej. 500 (si el barbero te dio un precio)"
+              />
+            </label>
+
+            <label class="pj-note-field">
               <span>Nota para tu barbero (opcional)</span>
               <input
                 type="text"
@@ -493,7 +516,7 @@
         <div class="pj-tabbed-footer pj-book-footer">
           @if (selectedServiceObj(); as selSrv) {
             <div class="pj-book-summary">
-              <strong>{{ selSrv.name }} · RD$ {{ selSrv.priceDop }}</strong>
+              <strong>{{ selSrv.name }} · {{ selSrv.priceDop > 0 ? ('RD$ ' + selSrv.priceDop) : (clientRefPriceInput && clientRefPriceInput > 0 ? ('Mi ref: RD$ ' + clientRefPriceInput) : 'Precio a convenir') }}</strong>
               <span>
                 @if (selectedDaySlots()?.isClosed) {
                   No se estará laborando este día

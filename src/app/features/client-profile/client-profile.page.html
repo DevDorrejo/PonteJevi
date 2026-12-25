@@ -98,13 +98,21 @@
                     @if (item.notes) {
                       <small>{{ item.notes }}</small>
                     }
+                    @if (personalPriceFor(item); as myPrice) {
+                      <small class="pj-passport-myprice">Mi precio: RD$ {{ myPrice }} (solo tú)</small>
+                    }
                     @if (item.clientRating) {
                       <small class="pj-passport-stars">★ {{ item.clientRating }}/5</small>
                     }
                   </div>
-                  <button type="button" class="pj-repeat-mini-btn" (click)="repeatCutFromHistory(item)">
-                    Repetir
-                  </button>
+                  <div class="pj-passport-actions">
+                    <button type="button" class="pj-price-mini-btn" (click)="editPersonalPrice(item)">
+                      {{ personalPriceFor(item) ? 'Editar precio' : 'Mi precio' }}
+                    </button>
+                    <button type="button" class="pj-repeat-mini-btn" (click)="repeatCutFromHistory(item)">
+                      Repetir
+                    </button>
+                  </div>
                 </article>
               }
             </div>

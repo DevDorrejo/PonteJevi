@@ -8,7 +8,7 @@ import {
   IonIcon,
   IonModal,
 } from '@ionic/angular/standalone';
-import { BarberProfile, ServiceItem, getPresetImageUrl } from '../../core/models/barber.model';
+import { AppointmentItem, BarberProfile, ServiceItem, getPresetImageUrl } from '../../core/models/barber.model';
 import { GeoPoint, formatDistance } from '../../core/models/location.model';
 import { estimateFallbackRoute, estimateTurnReadyMinutes } from '../../core/models/routing.model';
 import {
@@ -53,6 +53,7 @@ export class ClientHomePage implements OnInit {
 
   isBookModalOpen = signal(false);
   isWalkInCheckIn = signal(false);
+  clientRefPriceInput: number | null = null;
   openedFromExplore = signal(false);
   isRefLightboxOpen = signal(false);
 
@@ -104,9 +105,10 @@ export class ClientHomePage implements OnInit {
       .barbers()
       .map((barber) => {
         const activeServices = barber.services.filter((s) => s.active && !s.deletedAt);
+        const pricedServices = activeServices.filter((s) => s.priceDop > 0);
         const minPriceDop =
-          activeServices.length > 0
-            ? Math.min(...activeServices.map((s) => s.priceDop))
+          pricedServices.length > 0
+            ? Math.min(...pricedServices.map((s) => s.priceDop))
             : null;
         const meters = ref
           ? this.store.getDistanceToBarberMeters(barber.id, ref)
@@ -294,7 +296,9 @@ export class ClientHomePage implements OnInit {
               .filter((b) => b.shopId === barber.shopId)
               .flatMap((b) => b.services.filter((s) => s.active && !s.deletedAt))
           : [];
-    this.selectedServiceId.set(fallbackActive[0]?.id ?? null);
+    const firstSrvId = fallbackActive[0]?.id ?? null;
+    this.selectedServiceId.set(firstSrvId);
+    this.clientRefPriceInput = firstSrvId ? this.store.getClientCutPrice(barber.id, firstSrvId) : null;
 
     const shop = this.store.getShopForBarber(barber.id);
     const days = buildSmartBookingDays({
@@ -334,6 +338,75 @@ export class ClientHomePage implements OnInit {
     if (returnToExplore) {
       void this.router.navigateByUrl('/client/explore');
     }
+  }
+
+  clientPersonalPrice(barberId: string, serviceId: string): number | null {
+    return this.store.getClientCutPrice(barberId, serviceId);
+  }
+
+  cutPriceLabel(srv: ServiceItem): string {
+    const barberId = this.selectedBarber()?.id ?? srv.barberId;
+    const personal = this.store.getClientCutPrice(barberId, srv.id);
+    if (personal) return `Mi ref: RD$ ${personal}`;
+    return srv.priceDop > 0 ? `RD$ ${srv.priceDop}` : 'Precio a convenir';
+  }
+
+  selectService(srv: ServiceItem): void {
+    this.selectedServiceId.set(srv.id);
+    const barberId = this.selectedBarber()?.id ?? srv.barberId;
+    this.clientRefPriceInput = this.store.getClientCutPrice(barberId, srv.id);
+  }
+
+  saveClientRefPrice(): void {
+    const barber = this.selectedBarber();
+    const srvId = this.selectedServiceId();
+    if (!barber || !srvId) return;
+    const val =
+      this.clientRefPriceInput !== null && Number(this.clientRefPriceInput) > 0
+        ? Math.round(Number(this.clientRefPriceInput))
+        : null;
+    this.store.setClientCutPrice(barber.id, srvId, val);
+  }
+
+  async editClientRefPriceForAppointment(appt: AppointmentItem): Promise<void> {
+    const current = this.store.getClientCutPrice(appt.barberId, appt.serviceId);
+    const alert = await this.alertCtrl.create({
+      header: 'Tu precio de referencia',
+      message: `Solo visible para ti (${appt.serviceName} con ${appt.barberName}).`,
+      inputs: [
+        {
+          name: 'price',
+          type: 'number',
+          placeholder: 'Ej. 500',
+          value: current ? String(current) : '',
+          attributes: { min: 0 },
+        },
+      ],
+      buttons: [
+        { text: 'Cancelar', role: 'cancel' },
+        ...(current
+          ? [
+              {
+                text: 'Quitar',
+                handler: () => {
+                  this.store.setClientCutPrice(appt.barberId, appt.serviceId, null);
+                  void this.toast('Precio de referencia eliminado');
+                },
+              },
+            ]
+          : []),
+        {
+          text: 'Guardar',
+          handler: (data: { price?: string }) => {
+            const parsed = Number(data?.price);
+            const clean = Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : null;
+            this.store.setClientCutPrice(appt.barberId, appt.serviceId, clean);
+            void this.toast(clean ? `Guardado: RD$ ${clean} (solo visible para ti)` : 'Sin precio guardado');
+          },
+        },
+      ],
+    });
+    await alert.present();
   }
 
   closedDayText(reason?: string): string {
@@ -401,11 +474,21 @@ export class ClientHomePage implements OnInit {
       }
     }
 
+    // Save client-only personal reference price without altering barber's service/appointment price
+    this.saveClientRefPrice();
+
+    const priceDisplay =
+      service.priceDop > 0
+        ? `RD$ ${service.priceDop}`
+        : this.clientRefPriceInput && this.clientRefPriceInput > 0
+          ? `Mi ref: RD$ ${Math.round(this.clientRefPriceInput)}`
+          : 'Precio a convenir';
+
     const alert = await this.alertCtrl.create({
       header: '¿Confirmar esta cita?',
       message:
         `${barber.name} (${barber.shopName})\n` +
-        `${service.name} · RD$ ${service.priceDop}\n` +
+        `${service.name} · ${priceDisplay}\n` +
         `${day.label} a las ${timeLabel}`,
       buttons: [
         { text: 'Cambiar hora', role: 'cancel' },

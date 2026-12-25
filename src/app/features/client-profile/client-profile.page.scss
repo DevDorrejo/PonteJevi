@@ -284,6 +284,31 @@
   font-weight: 700;
 }
 
+.pj-passport-myprice {
+  color: var(--pj-gold) !important;
+  font-weight: 700;
+}
+
+.pj-passport-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.pj-price-mini-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--pj-line);
+  background: transparent;
+  color: var(--pj-light);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .pj-repeat-mini-btn {
   height: 32px;
   padding: 0 12px;

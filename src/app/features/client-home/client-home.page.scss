@@ -94,6 +94,9 @@
 .pj-closed-day-box{display:flex;align-items:center;gap:8px;padding:12px;border-radius:12px;border:1px dashed rgba(226,109,109,.45);background:rgba(226,109,109,.08);color:var(--pj-danger);font-size:.8rem}
 .pj-slots-note{margin:0;font-size:0.74rem;color:var(--pj-muted);display:flex;align-items:center;gap:6px}
 .pj-slots-note ion-icon{color:var(--pj-gold);font-size:0.9rem;flex-shrink:0}
+.pj-personal-price-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}
+.pj-personal-price-pill{font-size:0.68rem;font-weight:800;padding:2px 8px;border-radius:999px;background:rgba(218,185,120,0.14);border:1px solid rgba(218,185,120,0.42);color:var(--pj-gold)}
+.pj-personal-price-btn{height:24px;padding:0 9px;border-radius:999px;border:1px solid var(--pj-line);background:transparent;color:var(--pj-light);font-size:0.68rem;font-weight:700;cursor:pointer}
 .pj-time-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .pj-slot-chip{min-height:36px;padding:4px 6px;border-radius:10px;border:1px solid var(--pj-line);background:var(--pj-panel);color:var(--pj-light);font-size:.74rem;font-weight:700;cursor:pointer}
 .pj-slot-chip.selected{border-color:var(--pj-gold);background:rgba(218,185,120,.16);color:var(--pj-gold)}
