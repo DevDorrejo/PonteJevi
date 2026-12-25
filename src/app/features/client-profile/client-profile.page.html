@@ -46,13 +46,14 @@
             <input type="text" [(ngModel)]="name" />
           </label>
           <label class="pj-field">
-            <span>Teléfono</span>
+            <span>Teléfono *</span>
             <input
               type="tel"
               appPhoneMask
               [(ngModel)]="phone"
               placeholder="(809) 555-0000"
               maxlength="14"
+              required
             />
           </label>
           <label class="pj-field">
@@ -80,6 +81,7 @@
         </section>
 
         <app-email-change-card></app-email-change-card>
+        <app-super-admin-mode-card></app-super-admin-mode-card>
       </div>
     </div>
 

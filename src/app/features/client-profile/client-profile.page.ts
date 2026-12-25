@@ -5,11 +5,12 @@ import { Router } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular/standalone';
 import { AppointmentItem, BarberProfile, HomeLocation } from '../../core/models/barber.model';
 import { GeoPoint, formatDistance } from '../../core/models/location.model';
-import { formatPhoneNumber } from '../../core/models/phone.model';
+import { formatPhoneNumber, isValidPhoneNumber, splitPhoneWithCountry } from '../../core/models/phone.model';
 import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 import { GeolocationService } from '../../core/services/geolocation.service';
 import { EmailChangeCardComponent } from '../../shared/components/email-change-card/email-change-card.component';
+import { SuperAdminModeCardComponent } from '../../shared/components/super-admin-mode-card/super-admin-mode-card.component';
 import {
   ShopLocationChange,
   ShopLocationPickerComponent,
@@ -28,6 +29,7 @@ const DEFAULT_HOME_REF: GeoPoint = { latitude: 18.4721, longitude: -69.9396 };
     IonIcon,
     ShopLocationPickerComponent,
     EmailChangeCardComponent,
+    SuperAdminModeCardComponent,
     PhoneMaskDirective,
   ],
   templateUrl: './client-profile.page.html',
@@ -120,6 +122,11 @@ export class ClientProfilePage implements OnInit {
   }
 
   async saveProfile(): Promise<void> {
+    const split = splitPhoneWithCountry(this.phone);
+    if (!isValidPhoneNumber(split.localNumber, split.dialCode)) {
+      await this.appToast.show('El teléfono es obligatorio (10 dígitos).');
+      return;
+    }
     this.phone = formatPhoneNumber(this.phone);
     this.store.updateClientProfile({
       name: this.name,

@@ -35,5 +35,42 @@
         </div>
       </nav>
     }
+
+    @if (showShellNav() && store.isSuperAdmin()) {
+      <button
+        type="button"
+        class="pj-admin-fab"
+        (click)="isAdminSwitcherOpen.set(true)"
+        aria-label="Abrir cambio de modo Super Admin"
+      >
+        <ion-icon name="shield-checkmark-outline" aria-hidden="true"></ion-icon>
+        <span>Admin · {{ superAdminModeLabel() }}</span>
+      </button>
+
+      <ion-modal
+        [isOpen]="isAdminSwitcherOpen()"
+        (didDismiss)="isAdminSwitcherOpen.set(false)"
+        cssClass="pj-dialog-compact"
+      >
+        <ng-template>
+          <div class="pj-admin-modal-sheet">
+            <div class="pj-admin-modal-head">
+              <h2>Modo Super Admin</h2>
+              <button
+                type="button"
+                class="pj-admin-close"
+                (click)="isAdminSwitcherOpen.set(false)"
+                aria-label="Cerrar"
+              >
+                <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+              </button>
+            </div>
+            <app-super-admin-mode-card
+              (modeSwitched)="isAdminSwitcherOpen.set(false)"
+            ></app-super-admin-mode-card>
+          </div>
+        </ng-template>
+      </ion-modal>
+    }
   </div>
 </ion-app>

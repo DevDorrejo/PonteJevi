@@ -1,6 +1,17 @@
+import '@angular/compiler';
+import {
+  createEnvironmentInjector,
+  signal,
+  ɵChangeDetectionScheduler,
+  ɵEffectScheduler,
+} from '@angular/core';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { BarbershopStoreService } from '../src/app/core/services/barbershop-store.service.ts';
+import { NetworkService } from '../src/app/core/services/network.service.ts';
+import { OfflineStorageService } from '../src/app/core/services/offline-storage.service.ts';
+import { SupabaseService } from '../src/app/core/services/supabase.service.ts';
 
 import {
   buildHistoryCsvPreview,
@@ -23,6 +34,7 @@ import {
   composeInternationalPhone,
   formatPhoneForCountry,
   formatPhoneNumber,
+  isValidPhoneNumber,
   normalizePhoneForWhatsApp,
   splitPhoneWithCountry,
 } from '../src/app/core/models/phone.model.ts';
@@ -309,4 +321,103 @@ test('assetlinks.json binds com.pontejevi.app to a valid SHA-256 certificate fin
   assert.equal(parsed[0].target.package_name, 'com.pontejevi.app');
   const fp = parsed[0].target.sha256_cert_fingerprints[0];
   assert.match(fp, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+});
+
+test('isValidPhoneNumber enforces 10 digits for +1 and 7-12 digits for international dials', () => {
+  assert.equal(isValidPhoneNumber('', '+1'), false);
+  assert.equal(isValidPhoneNumber('(809) 555-01', '+1'), false);
+  assert.equal(isValidPhoneNumber('(809) 555-0142', '+1'), true);
+  assert.equal(isValidPhoneNumber('18095550142', '+1'), true);
+  assert.equal(isValidPhoneNumber('123456', '+34'), false);
+  assert.equal(isValidPhoneNumber('612 345 678', '+34'), true);
+});
+
+test('switchSuperAdminMode enforces guard and preserves data across client, barber, and shop_owner', async (t) => {
+  const online = signal(true);
+  const offlineMock = {
+    savedVersion: signal(0),
+    pendingCount: signal(0),
+    initialize: async (initial) => initial,
+    saveAppState: async () => {},
+    syncQueue: async () => 0,
+  };
+  const supabaseMock = {
+    client: null,
+    isConfigured: signal(false),
+    isCloudReady: signal(false),
+  };
+  const injector = createEnvironmentInjector([
+    { provide: ɵChangeDetectionScheduler, useValue: { notify() {} } },
+    { provide: ɵEffectScheduler, useValue: { add() {}, remove() {}, schedule() {}, flush() {} } },
+    { provide: NetworkService, useValue: { isOnline: online, reconnectCount: signal(0) } },
+    { provide: OfflineStorageService, useValue: offlineMock },
+    { provide: SupabaseService, useValue: supabaseMock },
+    { provide: BarbershopStoreService, useClass: BarbershopStoreService },
+  ]);
+  t.after(() => injector.destroy());
+
+  const store = injector.get(BarbershopStoreService);
+  await store.readyPromise;
+
+  // Regular user cannot switch modes
+  store.completeGoogleSignIn({
+    id: '11111111-1111-4111-8111-111111111111',
+    email: 'regular@example.com',
+    name: 'Regular Client',
+    role: 'client',
+    phone: '(809) 555-0100',
+    isSuperAdmin: false,
+  });
+  const denied = store.switchSuperAdminMode('shop_owner', 'shop_pro');
+  assert.equal(denied.ok, false);
+  assert.equal(store.currentRole(), 'client');
+
+  // Super-admin switches client -> barber -> shop_owner -> client -> barber
+  store.completeGoogleSignIn({
+    id: '22222222-2222-4222-8222-222222222222',
+    email: 'admin@example.com',
+    name: 'Super Admin',
+    role: 'client',
+    phone: '(809) 555-0199',
+    isSuperAdmin: true,
+  });
+  assert.equal(store.isSuperAdmin(), true);
+
+  const toBarber = store.switchSuperAdminMode('barber', 'barber_free');
+  assert.equal(toBarber.ok, true);
+  assert.equal(toBarber.route, '/pro/queue');
+  assert.equal(store.currentRole(), 'barber');
+  assert.equal(store.currentPlanTier(), 'barber_free');
+
+  const firstShop = store.shops().find((s) => s.ownerId === '22222222-2222-4222-8222-222222222222');
+  const firstBarber = store.barbers().find((b) => b.ownerId === '22222222-2222-4222-8222-222222222222');
+  assert.ok(firstShop);
+  assert.ok(firstBarber);
+  assert.match(firstShop.id, /^[0-9a-f-]{36}$/i);
+  assert.match(firstBarber.id, /^[0-9a-f-]{36}$/i);
+  assert.match(firstBarber.services[0].id, /^[0-9a-f-]{36}$/i);
+
+  const toShop = store.switchSuperAdminMode('shop_owner', 'shop_multi');
+  assert.equal(toShop.ok, true);
+  assert.equal(toShop.route, '/pro/queue');
+  assert.equal(store.currentRole(), 'shop_owner');
+  assert.equal(store.currentPlanTier(), 'shop_multi');
+
+  const toClient = store.switchSuperAdminMode('client');
+  assert.equal(toClient.ok, true);
+  assert.equal(toClient.route, '/client/home');
+  assert.equal(store.currentRole(), 'client');
+
+  const backToBarber = store.switchSuperAdminMode('barber', 'barber_store');
+  assert.equal(backToBarber.ok, true);
+  assert.equal(store.currentRole(), 'barber');
+  assert.equal(store.currentPlanTier(), 'barber_store');
+
+  // Reuses exact same shop and barber records without duplicating
+  const shopsAfter = store.shops().filter((s) => s.ownerId === '22222222-2222-4222-8222-222222222222');
+  const barbersAfter = store.barbers().filter((b) => b.ownerId === '22222222-2222-4222-8222-222222222222');
+  assert.equal(shopsAfter.length, 1);
+  assert.equal(barbersAfter.length, 1);
+  assert.equal(shopsAfter[0].id, firstShop.id);
+  assert.equal(barbersAfter[0].id, firstBarber.id);
 });

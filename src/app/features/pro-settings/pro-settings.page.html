@@ -26,6 +26,17 @@
         <section class="pj-card-box">
           <span class="pj-kicker">MI PERFIL</span>
           <label class="pj-field"><span>Nombre</span><input type="text" [(ngModel)]="name" /></label>
+          <label class="pj-field">
+            <span>Teléfono *</span>
+            <input
+              type="tel"
+              appPhoneMask
+              [(ngModel)]="phone"
+              placeholder="(809) 555-0000"
+              maxlength="14"
+              required
+            />
+          </label>
           <label class="pj-field"><span>Especialidad</span><input type="text" [(ngModel)]="specialty" /></label>
           <div class="pj-toggle-row">
             <div>
@@ -48,6 +59,7 @@
         </section>
 
         <app-email-change-card></app-email-change-card>
+        <app-super-admin-mode-card></app-super-admin-mode-card>
       </div>
 
       <!-- Right: 6-Tier Plan Switcher -->

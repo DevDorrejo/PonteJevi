@@ -8,6 +8,7 @@ import {
   AlertController,
   IonApp,
   IonIcon,
+  IonModal,
   IonRouterOutlet,
   ModalController,
   Platform,
@@ -100,6 +101,7 @@ import { ChatService } from './core/services/chat.service';
 import { NativeNotificationService } from './core/services/native-notification.service';
 import { NetworkService } from './core/services/network.service';
 import { SupabaseService } from './core/services/supabase.service';
+import { SuperAdminModeCardComponent } from './shared/components/super-admin-mode-card/super-admin-mode-card.component';
 
 interface NavItem {
   label: string;
@@ -139,8 +141,10 @@ const SHOP_TABS: NavItem[] = [
     RouterLink,
     RouterLinkActive,
     IonApp,
+    IonModal,
     IonRouterOutlet,
     IonIcon,
+    SuperAdminModeCardComponent,
   ],
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.scss'],
@@ -161,6 +165,14 @@ export class AppComponent implements OnInit, OnDestroy {
   store = inject(BarbershopStoreService);
 
   currentUrl = signal<string>('/auth');
+  isAdminSwitcherOpen = signal(false);
+
+  superAdminModeLabel = computed(() => {
+    const role = this.store.currentRole();
+    if (role === 'shop_owner') return 'Barbería';
+    if (role === 'barber') return 'Barbero';
+    return 'Cliente';
+  });
 
   showShellNav = computed(() => {
     const url = this.currentUrl();
@@ -508,15 +520,37 @@ export class AppComponent implements OnInit, OnDestroy {
     // Handle Supabase Google OAuth PKCE callback on Android
     if (/^pontejevi:\/\/auth-callback/i.test(rawUrl)) {
       try {
-        const url = new URL(rawUrl);
-        const code = url.searchParams.get('code');
+        const parsedUrl = new URL(rawUrl);
+        const code = parsedUrl.searchParams.get('code');
+        const hashParams = new URLSearchParams(
+          parsedUrl.hash.startsWith('#') ? parsedUrl.hash.slice(1) : parsedUrl.hash
+        );
+        const accessToken = hashParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token');
+
         if (code && this.supabase.client) {
           const { error } = await this.supabase.client.auth.exchangeCodeForSession(code);
-          if (!error) {
-            await this.store.syncFromCloud();
-            await this.router.navigateByUrl(this.homeRouteForRole(), { replaceUrl: true });
+          if (error) {
+            await this.appToast.show('No se pudo completar el inicio de sesión');
             return;
           }
+        } else if (accessToken && refreshToken && this.supabase.client) {
+          const { error } = await this.supabase.client.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          if (error) {
+            await this.appToast.show('No se pudo completar el inicio de sesión');
+            return;
+          }
+        }
+
+        await this.store.syncFromCloud();
+        if (this.store.isAuthenticated()) {
+          await this.router.navigateByUrl(this.homeRouteForRole(), { replaceUrl: true });
+        } else {
+          // Brand-new user: route to /auth so onAuthStateChange opens Step 1 onboarding.
+          await this.router.navigateByUrl('/auth', { replaceUrl: true });
         }
       } catch {
         await this.appToast.show('No se pudo completar el inicio de sesión');

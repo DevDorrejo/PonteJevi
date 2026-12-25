@@ -5,11 +5,18 @@ import { Router, RouterLink } from '@angular/router';
 import { IonContent, IonIcon, IonModal } from '@ionic/angular/standalone';
 import { formatDop } from '../../core/models/analytics.model';
 import { PlanTier, PlanTrack, getPlansByTrack } from '../../core/models/barber.model';
+import {
+  formatPhoneNumber,
+  isValidPhoneNumber,
+  splitPhoneWithCountry,
+} from '../../core/models/phone.model';
 import { buildBarberShareUrl, buildQrSvgDataUrl } from '../../core/models/qr.model';
 import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 import { NativeShareService } from '../../core/services/native-share.service';
 import { EmailChangeCardComponent } from '../../shared/components/email-change-card/email-change-card.component';
+import { SuperAdminModeCardComponent } from '../../shared/components/super-admin-mode-card/super-admin-mode-card.component';
+import { PhoneMaskDirective } from '../../shared/directives/phone-mask.directive';
 
 @Component({
   selector: 'app-pro-settings',
@@ -22,6 +29,8 @@ import { EmailChangeCardComponent } from '../../shared/components/email-change-c
     IonIcon,
     IonModal,
     EmailChangeCardComponent,
+    SuperAdminModeCardComponent,
+    PhoneMaskDirective,
   ],
   templateUrl: './pro-settings.page.html',
   styleUrls: ['./pro-settings.page.scss'],
@@ -36,6 +45,7 @@ export class ProSettingsPage implements OnInit {
   isQrModalOpen = signal(false);
 
   name = '';
+  phone = '';
   specialty = '';
 
   currentPlan = computed(() => this.store.currentPlanDefinition());
@@ -88,17 +98,26 @@ export class ProSettingsPage implements OnInit {
   }
 
   ngOnInit(): void {
+    const user = this.store.currentUser();
     const b = this.barber();
     if (b) {
       this.name = b.name;
       this.specialty = b.specialty;
     } else {
-      this.name = this.store.currentUser()?.name ?? '';
+      this.name = user?.name ?? '';
     }
+    this.phone = formatPhoneNumber(user?.phone ?? '');
     this.planTrack.set(this.currentPlan().track);
   }
 
   async saveSettings(): Promise<void> {
+    const split = splitPhoneWithCountry(this.phone);
+    if (!isValidPhoneNumber(split.localNumber, split.dialCode)) {
+      await this.toast('El teléfono es obligatorio (10 dígitos).');
+      return;
+    }
+    this.phone = formatPhoneNumber(this.phone);
+    this.store.updateClientProfile({ name: this.name, phone: this.phone });
     const b = this.barber();
     if (b) {
       this.store.updateBarberProfile({
