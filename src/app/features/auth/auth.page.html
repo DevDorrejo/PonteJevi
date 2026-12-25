@@ -22,15 +22,34 @@
           Usa la cuenta de Google (Gmail) de tu dispositivo o elige otra cuenta para continuar.
         </p>
 
-        <button
-          type="button"
-          class="pj-google-btn"
-          [disabled]="isBusy()"
-          (click)="startGoogleLogin()"
-        >
-          <span class="pj-g-badge">G</span>
-          <span>{{ isBusy() ? 'Abriendo Google...' : 'Continuar con Google' }}</span>
-        </button>
+        @if (isWebGisEligible) {
+          <div
+            #gisGoogleBtn
+            class="pj-gis-wrap"
+            [class.pj-gis-hidden]="!gisButtonMounted()"
+          ></div>
+        }
+
+        @if (!gisButtonMounted()) {
+          <button
+            type="button"
+            class="pj-google-btn"
+            [disabled]="isBusy()"
+            (click)="startGoogleLogin()"
+          >
+            <span class="pj-g-badge">G</span>
+            <span>{{ isBusy() ? 'Abriendo Google...' : 'Continuar con Google' }}</span>
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="pj-alt-login-btn"
+            [disabled]="isBusy()"
+            (click)="startGoogleOAuthFallback()"
+          >
+            ¿No abre la ventana? Usar acceso alternativo
+          </button>
+        }
 
         <button
           type="button"
@@ -242,6 +261,12 @@
 
     <p class="pj-auth-foot">
       ¿Eres barbero o tienes una barbería? Elige tu plan gratis al entrar con Google.
+    </p>
+    <p class="pj-auth-legal">
+      Al continuar aceptas los
+      <a href="https://pontejevi.com/terms" target="_blank" rel="noopener noreferrer">Términos de Servicio</a>
+      y la
+      <a href="https://pontejevi.com/privacy" target="_blank" rel="noopener noreferrer">Política de Privacidad</a>.
     </p>
   </div>
 

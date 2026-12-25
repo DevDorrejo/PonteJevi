@@ -1,7 +1,17 @@
 import { CommonModule } from '@angular/common';
-import { Component, NgZone, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  NgZone,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { Capacitor } from '@capacitor/core';
 import {
   IonContent,
   IonIcon,
@@ -54,8 +64,33 @@ export class AuthPage implements OnInit, OnDestroy {
   showDevDemo = signal(false);
   isCheckingSession = signal(true);
   isBusy = signal(false);
+  gisButtonMounted = signal(false);
   isSubmittingOnboarding = signal(false);
   authError = signal<string | null>(null);
+
+  private gisContainerEl: HTMLElement | null = null;
+  private gisMountToken = 0;
+
+  @ViewChild('gisGoogleBtn')
+  set gisGoogleBtnRef(ref: ElementRef<HTMLElement> | undefined) {
+    const el = ref?.nativeElement ?? null;
+    if (el === this.gisContainerEl) return;
+    this.gisContainerEl = el;
+    if (el) {
+      void this.mountWebGisButton(el);
+    } else {
+      this.gisButtonMounted.set(false);
+    }
+  }
+
+  get isWebGisEligible(): boolean {
+    return (
+      !Capacitor.isNativePlatform() &&
+      environment.production &&
+      this.authProvider.hasGoogleOAuthClientId &&
+      this.supabase.isCloudReady()
+    );
+  }
 
   // First-time Google account 2-step onboarding state (QA-04)
   onboardingUserId = signal<string | null>(null);
@@ -214,6 +249,53 @@ export class AuthPage implements OnInit, OnDestroy {
       await this.handleGoogleEmailPicked(res.email, res.displayName);
     } finally {
       this.isBusy.set(false);
+    }
+  }
+
+  async startGoogleOAuthFallback(): Promise<void> {
+    this.authError.set(null);
+    this.isBusy.set(true);
+    try {
+      const oauthRes = await this.authProvider.signInWithGoogleOAuth();
+      if (!oauthRes.ok) {
+        this.ngZone.run(() => {
+          this.authError.set(oauthRes.error ?? 'No se pudo iniciar sesión con Google.');
+        });
+      }
+    } finally {
+      this.isBusy.set(false);
+    }
+  }
+
+  private async mountWebGisButton(el: HTMLElement): Promise<void> {
+    if (!this.isWebGisEligible) {
+      this.gisButtonMounted.set(false);
+      return;
+    }
+    const token = ++this.gisMountToken;
+    const mounted = await this.authProvider.renderWebGoogleButton(el, (res) => {
+      this.ngZone.run(() => {
+        if (res.ok && res.userId && res.email) {
+          this.authError.set(null);
+          this.isCheckingSession.set(true);
+          void this.handleCloudSession({
+            id: res.userId,
+            email: res.email,
+            name: res.displayName || 'Usuario Google',
+            isSuperAdmin: res.isSuperAdmin,
+          });
+          return;
+        }
+        if (res.error) {
+          this.authError.set(res.error);
+        }
+        if (this.gisContainerEl && !this.store.isAuthenticated() && !this.onboardingEmail()) {
+          void this.mountWebGisButton(this.gisContainerEl);
+        }
+      });
+    });
+    if (token === this.gisMountToken) {
+      this.ngZone.run(() => this.gisButtonMounted.set(mounted));
     }
   }
 

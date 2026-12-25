@@ -306,3 +306,15 @@ test('Migration 011, admin-auth, admin-api, and routes align MFA and password re
   const routes = fs.readFileSync('src/app/app.routes.ts', 'utf8');
   assert.match(routes, /path:\s*'auth\/recovery'/);
 });
+
+test('Web Google Identity Services headers and nonce-verified ID token sign-in are configured', () => {
+  const headers = fs.readFileSync('src/_headers', 'utf8');
+  assert.match(headers, /Cross-Origin-Opener-Policy:\s*same-origin-allow-popups/);
+  assert.match(headers, /https:\/\/accounts\.google\.com\/gsi\/client/);
+  assert.match(headers, /https:\/\/accounts\.google\.com\/gsi\//);
+
+  const authProvider = fs.readFileSync('src/app/core/services/auth-provider.service.ts', 'utf8');
+  assert.match(authProvider, /renderWebGoogleButton/);
+  assert.match(authProvider, /signInWithIdToken/);
+  assert.match(authProvider, /generateNoncePair/);
+});

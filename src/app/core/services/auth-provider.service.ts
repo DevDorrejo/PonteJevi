@@ -11,6 +11,38 @@ interface GoogleAccountPickerBridge {
   }): Promise<{ idToken: string; email?: string; displayName?: string }>;
 }
 
+interface GoogleIdentityCredentialResponse {
+  credential?: string;
+}
+
+interface GoogleIdentityGlobal {
+  accounts?: {
+    id?: {
+      initialize(config: {
+        client_id: string;
+        nonce?: string;
+        ux_mode?: 'popup' | 'redirect';
+        context?: 'signin' | 'signup' | 'use';
+        auto_select?: boolean;
+        callback: (response: GoogleIdentityCredentialResponse) => void;
+      }): void;
+      renderButton(
+        parent: HTMLElement,
+        options: {
+          type?: 'standard' | 'icon';
+          theme?: 'outline' | 'filled_blue' | 'filled_black';
+          size?: 'large' | 'medium' | 'small';
+          text?: 'signin_with' | 'signup_with' | 'continue_with' | 'signin';
+          shape?: 'rectangular' | 'pill' | 'circle' | 'square';
+          locale?: string;
+          width?: number;
+        }
+      ): void;
+      cancel?(): void;
+    };
+  };
+}
+
 export interface NativeGoogleSignInResult {
   ok: boolean;
   cancelled?: boolean;
@@ -29,6 +61,75 @@ async function generateNoncePair(): Promise<{ raw: string; hashed: string }> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
   const hashed = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
   return { raw, hashed };
+}
+
+const GIS_SCRIPT_ID = 'google-identity-services-sdk';
+const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
+
+let gisLoadPromise: Promise<boolean> | null = null;
+
+function getGoogleIdentityGlobal(): GoogleIdentityGlobal | null {
+  if (typeof window === 'undefined') return null;
+  const candidate = (window as unknown as { google?: GoogleIdentityGlobal }).google;
+  return candidate?.accounts?.id ? candidate : null;
+}
+
+function loadGoogleIdentityScript(): Promise<boolean> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return Promise.resolve(false);
+  }
+  if (getGoogleIdentityGlobal()) {
+    return Promise.resolve(true);
+  }
+  if (gisLoadPromise) {
+    return gisLoadPromise;
+  }
+
+  gisLoadPromise = new Promise<boolean>((resolve) => {
+    const finish = (ok: boolean) => {
+      if (!ok) gisLoadPromise = null;
+      resolve(ok);
+    };
+
+    const timeout = setTimeout(() => finish(Boolean(getGoogleIdentityGlobal())), 5000);
+    const existing = document.getElementById(GIS_SCRIPT_ID) as HTMLScriptElement | null;
+    if (existing) {
+      existing.addEventListener(
+        'load',
+        () => {
+          clearTimeout(timeout);
+          finish(Boolean(getGoogleIdentityGlobal()));
+        },
+        { once: true }
+      );
+      existing.addEventListener(
+        'error',
+        () => {
+          clearTimeout(timeout);
+          finish(false);
+        },
+        { once: true }
+      );
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.id = GIS_SCRIPT_ID;
+    script.src = GIS_SCRIPT_SRC;
+    script.async = true;
+    script.defer = true;
+    script.onload = () => {
+      clearTimeout(timeout);
+      finish(Boolean(getGoogleIdentityGlobal()));
+    };
+    script.onerror = () => {
+      clearTimeout(timeout);
+      finish(false);
+    };
+    document.head.appendChild(script);
+  });
+
+  return gisLoadPromise;
 }
 
 const GoogleAccountPicker =
@@ -64,6 +165,93 @@ export class AuthProviderService {
   readonly appleAuthEnabled = Boolean(environment.appleAuthEnabled);
   readonly showDemoShortcuts = Boolean(environment.showDemoShortcuts);
   readonly hasGoogleOAuthClientId = Boolean(environment.googleWebClientId?.trim());
+
+  async renderWebGoogleButton(
+    container: HTMLElement,
+    onResult: (res: NativeGoogleSignInResult) => void
+  ): Promise<boolean> {
+    const client = this.supabase.client;
+    if (
+      Capacitor.isNativePlatform() ||
+      !this.hasGoogleOAuthClientId ||
+      !client ||
+      !this.supabase.isCloudReady()
+    ) {
+      return false;
+    }
+
+    const loaded = await loadGoogleIdentityScript();
+    const gsi = getGoogleIdentityGlobal()?.accounts?.id;
+    if (!loaded || !gsi) {
+      return false;
+    }
+
+    try {
+      const nonce = await generateNoncePair();
+      container.replaceChildren();
+      gsi.initialize({
+        client_id: environment.googleWebClientId.trim(),
+        nonce: nonce.hashed,
+        ux_mode: 'popup',
+        context: 'signin',
+        auto_select: false,
+        callback: (resp: GoogleIdentityCredentialResponse) => {
+          void this.handleWebGoogleCredential(resp.credential ?? '', nonce.raw).then(onResult);
+        },
+      });
+      const width = Math.min(360, Math.max(240, Math.floor(container.clientWidth || 320)));
+      gsi.renderButton(container, {
+        type: 'standard',
+        theme: 'filled_black',
+        size: 'large',
+        text: 'continue_with',
+        shape: 'rectangular',
+        locale: 'es',
+        width,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async handleWebGoogleCredential(
+    idToken: string,
+    rawNonce: string
+  ): Promise<NativeGoogleSignInResult> {
+    const client = this.supabase.client;
+    if (!client || !idToken) {
+      return { ok: false, error: 'No se recibió credencial de Google.' };
+    }
+
+    const { data, error } = await client.auth.signInWithIdToken({
+      provider: 'google',
+      token: idToken,
+      nonce: rawNonce,
+    });
+    if (error || !data.user) {
+      return {
+        ok: false,
+        error: error?.message ?? 'No se pudo validar la sesión con Google.',
+      };
+    }
+
+    const email = (data.user.email ?? '').trim().toLowerCase();
+    const displayName =
+      typeof data.user.user_metadata?.['full_name'] === 'string'
+        ? data.user.user_metadata['full_name']
+        : typeof data.user.user_metadata?.['name'] === 'string'
+          ? data.user.user_metadata['name']
+          : deriveNameFromEmail(email);
+
+    return {
+      ok: true,
+      userId: data.user.id,
+      email,
+      displayName,
+      isSuperAdmin: Boolean(data.user.app_metadata?.['is_super_admin']),
+    };
+  }
 
   async signInWithNativeGoogle(): Promise<NativeGoogleSignInResult> {
     const client = this.supabase.client;
@@ -161,8 +349,6 @@ export class AuthProviderService {
   }
 
   async pickGoogleAccount(): Promise<GoogleAccountPickResult> {
-    // Future cloud upgrade path: if Supabase + Google Web Client ID are configured on web,
-    // Supabase OAuth redirect can be initiated cleanly here.
     if (!Capacitor.isNativePlatform()) {
       return { email: '', displayName: '', unsupportedOnWeb: true };
     }
