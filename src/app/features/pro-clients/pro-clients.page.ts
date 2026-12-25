@@ -50,6 +50,7 @@ export class ProClientsPage {
   formCountryCode = DEFAULT_COUNTRY_CODE;
   formPhone = '';
   formPreferredCut = '';
+  formCustomPrice: number | null = null;
   formNotes = '';
 
   get formDialCode(): string {
@@ -91,6 +92,7 @@ export class ProClientsPage {
     this.formCountryCode = DEFAULT_COUNTRY_CODE;
     this.formPhone = '';
     this.formPreferredCut = '';
+    this.formCustomPrice = null;
     this.formNotes = '';
     this.isModalOpen.set(true);
   }
@@ -102,6 +104,7 @@ export class ProClientsPage {
     this.formCountryCode = parsed.countryCode;
     this.formPhone = parsed.localNumber;
     this.formPreferredCut = client.preferredCut ?? '';
+    this.formCustomPrice = client.customPriceDop && client.customPriceDop > 0 ? client.customPriceDop : null;
     this.formNotes = client.notes ?? '';
     this.isModalOpen.set(true);
   }
@@ -116,6 +119,10 @@ export class ProClientsPage {
       phone,
       preferredCut: this.formPreferredCut,
       notes: this.formNotes,
+      customPriceDop:
+        this.formCustomPrice !== null && Number(this.formCustomPrice) > 0
+          ? Math.round(Number(this.formCustomPrice))
+          : null,
     });
     if (!res.ok) {
       await this.toast(res.error ?? 'No se pudo guardar el cliente');

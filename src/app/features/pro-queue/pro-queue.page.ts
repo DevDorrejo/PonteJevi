@@ -61,6 +61,7 @@ export class ProQueuePage implements OnInit, OnDestroy {
   checkoutStep = signal<'summary' | 'cash' | 'transfer' | 'card'>('summary');
   checkoutPaymentMethod = signal<PaymentMethod>('cash');
   checkoutTipDop = signal(0);
+  checkoutCutPriceDop = signal(0);
   checkoutApplyReward = signal(false);
   checkoutTransferRef = '';
   checkoutReceiptImage = signal<string | null>(null);
@@ -271,11 +272,22 @@ export class ProQueuePage implements OnInit, OnDestroy {
   checkoutTotalDop = computed(() => {
     const appt = this.checkoutAppointment();
     if (!appt) return 0;
-    const cut = this.checkoutApplyReward() ? 0 : Math.max(0, appt.priceDop || 0);
+    const cut = this.checkoutApplyReward() ? 0 : Math.max(0, Math.round(this.checkoutCutPriceDop() || 0));
     const prods = Math.max(0, appt.productsTotalDop || 0);
     const tip = Math.max(0, Math.round(this.checkoutTipDop() || 0));
     return cut + prods + tip;
   });
+
+  effectiveCutPrice(appt: AppointmentItem): number {
+    if (appt.priceDop > 0) return appt.priceDop;
+    const cli = this.store.getShopClientForAppointment(appt);
+    return cli?.customPriceDop && cli.customPriceDop > 0 ? cli.customPriceDop : 0;
+  }
+
+  onCheckoutCutPriceChange(value: string | number): void {
+    const parsed = Number(value);
+    this.checkoutCutPriceDop.set(Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : 0);
+  }
 
   checkoutShopBankAccounts = computed<BankAccountInfo[]>(() => {
     const appt = this.checkoutAppointment();
@@ -443,6 +455,7 @@ export class ProQueuePage implements OnInit, OnDestroy {
     this.checkoutStep.set('summary');
     this.checkoutPaymentMethod.set('cash');
     this.checkoutTipDop.set(0);
+    this.checkoutCutPriceDop.set(this.effectiveCutPrice(appt));
     this.checkoutTransferRef = '';
     this.checkoutReceiptImage.set(null);
     this.checkoutCardLast4 = '';
@@ -552,6 +565,7 @@ export class ProQueuePage implements OnInit, OnDestroy {
       cashChangeDop: method === 'cash' && changeDop !== null ? Math.max(0, changeDop) : undefined,
       paymentReceiptImage: method === 'transfer' ? (this.checkoutReceiptImage() ?? undefined) : undefined,
       tipDop: this.checkoutTipDop(),
+      cutPriceDop: rewardApplied ? undefined : this.checkoutCutPriceDop(),
     });
     const methodName = method === 'transfer' ? 'Transferencia' : method === 'card' ? 'Tarjeta' : 'Efectivo';
     this.isCheckoutOpen.set(false);

@@ -46,6 +46,9 @@
               }
             </div>
             <p>{{ phoneText(c.phone) }} · {{ c.preferredCut || 'Sin corte favorito' }}</p>
+            @if (c.customPriceDop && c.customPriceDop > 0) {
+              <span class="pj-custom-price-pill">Precio cliente: {{ money(c.customPriceDop) }}</span>
+            }
             <div class="pj-cli-foot">
               <span>{{ c.visitCount }} visitas · {{ money(c.totalSpentDop) }}</span>
               <span [class.pj-inactive]="inactiveIds().has(c.id)">{{ formatLastVisit(c.lastVisitAt) }}</span>
@@ -88,6 +91,9 @@
           <div class="pj-det-info">
             <span class="pj-kicker">CORTE PREFERIDO &amp; NOTAS</span>
             <p>{{ sel.preferredCut || 'Aún sin especificar' }}</p>
+            @if (sel.customPriceDop && sel.customPriceDop > 0) {
+              <span class="pj-custom-price-pill">Precio acordado: {{ money(sel.customPriceDop) }}</span>
+            }
             @if (sel.notes) {
               <small>{{ sel.notes }}</small>
             }
@@ -161,6 +167,15 @@
                 <option [value]="formPreferredCut">{{ formPreferredCut }} (guardado)</option>
               }
             </select>
+          </label>
+          <label class="pj-field">
+            <span>Precio acordado para este cliente (RD$ · opcional)</span>
+            <input
+              type="number"
+              min="0"
+              [(ngModel)]="formCustomPrice"
+              placeholder="Usar precio del corte"
+            />
           </label>
           <label class="pj-field">
             <span>Notas</span>

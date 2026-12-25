@@ -213,7 +213,7 @@
 
             <div class="pj-ticket-strip">
               <div>
-                <strong>Corte: {{ money(det.priceDop) }}</strong>
+                <strong>Corte: {{ effectiveCutPrice(det) > 0 ? money(effectiveCutPrice(det)) : 'A convenir' }}</strong>
                 @if (det.productsTotalDop) {
                   <span> · Productos: {{ money(det.productsTotalDop) }}</span>
                 }
@@ -357,7 +357,7 @@
         <label class="pj-field"><span>Servicio</span>
           <select [(ngModel)]="bookServiceId">
             @for (srv of bookServices(); track srv.id) {
-              <option [value]="srv.id">{{ srv.name }} · {{ money(srv.priceDop) }}</option>
+              <option [value]="srv.id">{{ srv.name }} · {{ srv.priceDop > 0 ? money(srv.priceDop) : 'A convenir' }}</option>
             }
           </select>
         </label>
@@ -506,7 +506,20 @@
           <div class="pj-tabbed-body">
             @if (checkoutStep() === 'summary') {
               <div class="pj-checkout-summary">
-                <div><span>{{ ca.serviceName }}</span><strong>{{ checkoutApplyReward() ? 'GRATIS (9/9)' : money(ca.priceDop) }}</strong></div>
+                <div><span>{{ ca.serviceName }}</span><strong>{{ checkoutApplyReward() ? 'GRATIS (9/9)' : (checkoutCutPriceDop() > 0 ? money(checkoutCutPriceDop()) : 'A convenir') }}</strong></div>
+                @if (!checkoutApplyReward()) {
+                  <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:0.78rem;color:var(--pj-muted)">
+                    <span>Precio del corte (RD$)</span>
+                    <input
+                      type="number"
+                      min="0"
+                      [ngModel]="checkoutCutPriceDop()"
+                      (ngModelChange)="onCheckoutCutPriceChange($event)"
+                      placeholder="0"
+                      style="width:120px;height:36px;padding:0 10px;border-radius:10px;border:1px solid var(--pj-line);background:#1c2029;color:#fff;text-align:right;font-weight:700"
+                    />
+                  </label>
+                }
                 @if (ca.productsTotalDop) {
                   <div><span>Productos</span><strong>{{ money(ca.productsTotalDop) }}</strong></div>
                 }
