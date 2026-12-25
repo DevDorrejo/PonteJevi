@@ -1,5 +1,6 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router, Routes } from '@angular/router';
+import { requireSuperAdminGuard } from './core/guards/admin-access.guard';
 import { BarbershopStoreService } from './core/services/barbershop-store.service';
 
 const requireClientGuard: CanActivateFn = () => {
@@ -30,6 +31,14 @@ const requireIndependentBarberGuard: CanActivateFn = () => {
   if (store.currentRole() === 'barber') return true;
   if (store.currentRole() === 'shop_owner') return inject(Router).createUrlTree(['/pro/manage']);
   return inject(Router).createUrlTree(['/client/home']);
+};
+
+const requireStoreEntitlementGuard: CanActivateFn = () => {
+  const store = inject(BarbershopStoreService);
+  if (!store.isAuthenticated()) return inject(Router).createUrlTree(['/auth']);
+  if (!store.isProUser()) return inject(Router).createUrlTree(['/client/home']);
+  if (store.currentPlanDefinition().hasStore) return true;
+  return inject(Router).createUrlTree(['/pro/queue']);
 };
 
 export const routes: Routes = [
@@ -85,9 +94,15 @@ export const routes: Routes = [
   },
   {
     path: 'pro/store',
-    canActivate: [requireProGuard],
+    canActivate: [requireStoreEntitlementGuard],
     loadComponent: () =>
       import('./features/pro-store/pro-store.page').then((m) => m.ProStorePage),
+  },
+  {
+    path: 'admin',
+    canActivate: [requireSuperAdminGuard],
+    data: { preload: false },
+    loadChildren: () => import('./features/admin/admin.routes').then((m) => m.ADMIN_ROUTES),
   },
   {
     path: 'pro/clients',

@@ -1,0 +1,247 @@
+<ion-content class="pj-adm-content">
+  <div class="pj-adm-wrap">
+    <header class="pj-adm-head">
+      @if (isNativePlatform) {
+        <button type="button" class="pj-adm-icon-btn" (click)="goBack()" aria-label="Volver">
+          <ion-icon name="arrow-back-outline"></ion-icon>
+        </button>
+      }
+      <div>
+        <span class="pj-kicker">SUPER ADMIN · FACTURACIÓN</span>
+        <h1>Suscripciones</h1>
+      </div>
+      <button type="button" class="pj-adm-icon-btn" (click)="refresh()" aria-label="Actualizar">
+        <ion-icon name="refresh-outline"></ion-icon>
+      </button>
+    </header>
+
+    <div class="pj-adm-tabs" role="tablist">
+      <button type="button" [class.active]="activeTab() === 'approvals'" (click)="activeTab.set('approvals')">
+        Por aprobar ({{ subscription.adminPendingCount() }})
+      </button>
+      <button type="button" [class.active]="activeTab() === 'subs'" (click)="activeTab.set('subs')">
+        Suscripciones ({{ subscription.adminSubscriptions().length }})
+      </button>
+      <button type="button" [class.active]="activeTab() === 'promo'" (click)="activeTab.set('promo')">
+        Promo y Cuentas
+      </button>
+    </div>
+
+    @if (activeTab() === 'approvals') {
+      @if (subscription.adminPendingPayments().length === 0) {
+        <div class="pj-empty-box">No hay comprobantes pendientes de aprobación.</div>
+      } @else {
+        <div class="pj-adm-list">
+          @for (pay of subscription.adminPendingPayments(); track pay.id) {
+            <article class="pj-adm-card">
+              <div class="pj-row-between">
+                <div>
+                  <strong>{{ pay.ownerName }}</strong>
+                  <small>{{ pay.ownerEmail }}</small>
+                </div>
+                <span class="pj-gold-pill">{{ usd(pay.amountUsdCents / 100) }}</span>
+              </div>
+              <div class="pj-pay-meta">
+                <span>Plan: <strong>{{ planName(pay.requestedPlanTier) }}</strong> ({{ pay.billingCycle === 'annual' ? 'Anual' : 'Mensual' }})</span>
+                <span>Ref. RD: {{ dop(pay.amountDopReference) }} · Banco: {{ pay.bankName || '—' }} · Ref: {{ pay.referenceCode || '—' }}</span>
+                @if (pay.discountPctApplied > 0) {
+                  <span class="pj-green-txt">Descuento aplicado: {{ pay.discountPctApplied }}% permanente</span>
+                }
+                @if (pay.payerNote) {
+                  <small>Nota: {{ pay.payerNote }}</small>
+                }
+              </div>
+
+              <input
+                type="text"
+                class="pj-adm-input"
+                [(ngModel)]="reviewNotes[pay.id]"
+                placeholder="Nota opcional para el usuario..."
+              />
+
+              <div class="pj-adm-actions">
+                @if (pay.receiptPath) {
+                  <button type="button" class="pj-sec-btn" (click)="openReceipt(pay)">Ver comprobante</button>
+                }
+                <button type="button" class="pj-danger-btn" (click)="review(pay, 'rejected')">Rechazar</button>
+                <button type="button" class="pj-green-btn" (click)="review(pay, 'approved')">Aprobar</button>
+              </div>
+            </article>
+          }
+        </div>
+      }
+    }
+
+    @if (activeTab() === 'subs') {
+      <div class="pj-filter-row">
+        <button type="button" [class.active]="statusFilter() === 'all'" (click)="statusFilter.set('all')">Todas</button>
+        <button type="button" [class.active]="statusFilter() === 'trialing'" (click)="statusFilter.set('trialing')">Prueba</button>
+        <button type="button" [class.active]="statusFilter() === 'active'" (click)="statusFilter.set('active')">Activas</button>
+        <button type="button" [class.active]="statusFilter() === 'grace_period'" (click)="statusFilter.set('grace_period')">Gracia</button>
+        <button type="button" [class.active]="statusFilter() === 'expired'" (click)="statusFilter.set('expired')">Vencidas</button>
+      </div>
+
+      <div class="pj-adm-list">
+        @for (row of filteredSubs(); track row.id) {
+          <article class="pj-adm-card">
+            <div class="pj-row-between">
+              <div>
+                <strong>{{ row.ownerName }}</strong>
+                <small>{{ row.ownerEmail }} @if (row.ownerPhone) { · {{ row.ownerPhone }} }</small>
+              </div>
+              <span class="pj-status-pill" [attr.data-status]="row.status">{{ row.status }}</span>
+            </div>
+            <div class="pj-pay-meta">
+              <span><strong>{{ planName(row.planTier) }}</strong> · {{ row.billingCycle === 'annual' ? 'Anual' : 'Mensual' }} · {{ row.provider }}</span>
+              @if (row.lockedDiscountPct > 0) {
+                <span class="pj-green-txt">Promo Fundadores: {{ row.lockedDiscountPct }}% permanente</span>
+              }
+            </div>
+            <div class="pj-adm-actions">
+              <button type="button" class="pj-sec-btn" (click)="openGrantModal(row)">Cortesía / Extender</button>
+              @if (!isNativePlatform) {
+                <button type="button" class="pj-sec-btn" (click)="inspectUser(row.userId)">Inspeccionar</button>
+              }
+            </div>
+          </article>
+        } @empty {
+          <div class="pj-empty-box">No hay suscripciones en este filtro.</div>
+        }
+      </div>
+    }
+
+    @if (activeTab() === 'promo') {
+      <section class="pj-adm-card">
+        <div class="pj-row-between">
+          <div>
+            <span class="pj-kicker">CAMPAÑA FUNDADORES</span>
+            <strong>50% de descuento permanente (mensual)</strong>
+          </div>
+          <button
+            type="button"
+            class="pj-switch"
+            [class.on]="promoEnabled"
+            (click)="promoEnabled = !promoEnabled"
+            role="switch"
+            [attr.aria-checked]="promoEnabled"
+          >
+            <span class="pj-knob"></span>
+          </button>
+        </div>
+
+        <label class="pj-field"><span>Nombre de campaña</span><input type="text" [(ngModel)]="promoName" /></label>
+        <div class="pj-two-col">
+          <label class="pj-field"><span>Descuento (%)</span><input type="number" [(ngModel)]="promoDiscountPct" min="0" max="90" /></label>
+          <label class="pj-field"><span>Tasa USD → RD$</span><input type="number" [(ngModel)]="usdToDopRate" min="1" step="0.5" /></label>
+        </div>
+        <div class="pj-two-col">
+          <label class="pj-field"><span>Fecha límite (opcional)</span><input type="date" [(ngModel)]="promoEndsAt" /></label>
+          <label class="pj-field"><span>Cupo máx. ({{ subscription.settings().promoClaimedCount }} usados)</span><input type="number" [(ngModel)]="promoMaxSlots" placeholder="Sin límite" /></label>
+        </div>
+        <button type="button" class="pj-gold-btn" (click)="savePromoSettings()">Guardar campaña y tasa</button>
+      </section>
+
+      <section class="pj-adm-card">
+        <div class="pj-row-between">
+          <div>
+            <span class="pj-kicker">CUENTAS BANCARIAS PONTE JEVI</span>
+            <strong>Cuentas receptoras (RD)</strong>
+          </div>
+          <button type="button" class="pj-gold-btn pj-sm" (click)="openBankModal()">+ Cuenta</button>
+        </div>
+
+        @for (bank of subscription.allPlatformBankAccounts(); track bank.id) {
+          <div class="pj-bank-row">
+            <div>
+              <strong>{{ bank.bankName }} · {{ bank.accountType }} ({{ bank.currency }})</strong>
+              <small>{{ bank.accountNumber }} · {{ bank.holderName }}@if (!bank.active) { · Inactiva }</small>
+            </div>
+            <div class="pj-bank-row-btns">
+              <button type="button" class="pj-sec-btn pj-sm" (click)="openBankModal(bank)">Editar</button>
+              <button type="button" class="pj-danger-btn pj-sm" (click)="deleteBank(bank)">Borrar</button>
+            </div>
+          </div>
+        } @empty {
+          <p class="pj-empty-note">Agrega una cuenta bancaria para recibir transferencias de suscripción.</p>
+        }
+      </section>
+    }
+  </div>
+
+  <!-- Receipt Viewer Modal -->
+  <ion-modal [isOpen]="isReceiptOpen()" (didDismiss)="isReceiptOpen.set(false)" cssClass="pj-dialog-modal">
+    <ng-template>
+      <div class="pj-modal-box">
+        <div class="pj-row-between">
+          <h2>Comprobante</h2>
+          <button type="button" class="pj-adm-icon-btn" (click)="isReceiptOpen.set(false)"><ion-icon name="close-outline"></ion-icon></button>
+        </div>
+        @if (receiptUrl(); as url) {
+          <img [src]="url" alt="Comprobante de transferencia" class="pj-receipt-full" />
+        }
+      </div>
+    </ng-template>
+  </ion-modal>
+
+  <!-- Comp Grant Modal -->
+  <ion-modal [isOpen]="isGrantOpen()" (didDismiss)="isGrantOpen.set(false)" cssClass="pj-dialog-compact">
+    <ng-template>
+      <div class="pj-modal-box">
+        <div class="pj-row-between">
+          <h2>Cortesía / Extender</h2>
+          <button type="button" class="pj-adm-icon-btn" (click)="isGrantOpen.set(false)"><ion-icon name="close-outline"></ion-icon></button>
+        </div>
+        <label class="pj-field">
+          <span>Plan</span>
+          <select [(ngModel)]="grantTier">
+            @for (p of allPlans; track p.tier) {
+              <option [value]="p.tier">{{ p.name }}</option>
+            }
+          </select>
+        </label>
+        <div class="pj-two-col">
+          <label class="pj-field"><span>Días a otorgar</span><input type="number" [(ngModel)]="grantDays" min="1" max="730" /></label>
+          <label class="pj-field"><span>% Promo fijada</span><input type="number" [(ngModel)]="grantDiscount" min="0" max="90" /></label>
+        </div>
+        <label class="pj-field"><span>Nota</span><input type="text" [(ngModel)]="grantNote" placeholder="Motivo o referencia" /></label>
+        <button type="button" class="pj-gold-btn" (click)="submitGrant()">Aplicar cortesía</button>
+      </div>
+    </ng-template>
+  </ion-modal>
+
+  <!-- Bank Account Modal -->
+  <ion-modal [isOpen]="isBankModalOpen()" (didDismiss)="isBankModalOpen.set(false)" cssClass="pj-dialog-compact">
+    <ng-template>
+      <div class="pj-modal-box">
+        <div class="pj-row-between">
+          <h2>{{ editingBankId ? 'Editar cuenta' : 'Nueva cuenta' }}</h2>
+          <button type="button" class="pj-adm-icon-btn" (click)="isBankModalOpen.set(false)"><ion-icon name="close-outline"></ion-icon></button>
+        </div>
+        <label class="pj-field"><span>Banco *</span><input type="text" [(ngModel)]="bankName" placeholder="Ej. Banco Popular" /></label>
+        <div class="pj-two-col">
+          <label class="pj-field">
+            <span>Tipo</span>
+            <select [(ngModel)]="bankAccountType">
+              <option value="Ahorro">Ahorro</option>
+              <option value="Corriente">Corriente</option>
+            </select>
+          </label>
+          <label class="pj-field">
+            <span>Moneda</span>
+            <select [(ngModel)]="bankCurrency">
+              <option value="DOP">DOP</option>
+              <option value="USD">USD</option>
+            </select>
+          </label>
+        </div>
+        <label class="pj-field"><span>Número de cuenta *</span><input type="text" [(ngModel)]="bankAccountNumber" /></label>
+        <label class="pj-field"><span>Titular *</span><input type="text" [(ngModel)]="bankHolderName" /></label>
+        <div class="pj-two-col">
+          <label class="pj-field"><span>RNC / Cédula</span><input type="text" [(ngModel)]="bankTaxId" /></label>
+          <label class="pj-field"><span>WhatsApp (opcional)</span><input type="tel" [(ngModel)]="bankWhatsapp" /></label>
+        </div>
+        <button type="button" class="pj-gold-btn" (click)="saveBank()">Guardar cuenta</button>
+      </div>
+    </ng-template>
+  </ion-modal>
+</ion-content>

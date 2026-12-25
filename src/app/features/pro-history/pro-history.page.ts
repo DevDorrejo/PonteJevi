@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AlertController, IonContent, IonIcon, IonModal } from '@ionic/angular/standalone';
@@ -21,6 +21,8 @@ import { toLocalDateKey } from '../../core/models/working-hours.model';
 import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 import { NativeShareService } from '../../core/services/native-share.service';
+import { SubscriptionService } from '../../core/services/subscription.service';
+import { SubscriptionPaywallGateComponent } from '../../shared/components/subscription-paywall-gate/subscription-paywall-gate.component';
 
 export const EXPENSE_CATEGORIES = [
   'Insumos',
@@ -36,7 +38,7 @@ export const EXPENSE_CATEGORIES = [
 @Component({
   selector: 'app-pro-history',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, IonContent, IonIcon, IonModal],
+  imports: [CommonModule, FormsModule, RouterLink, IonContent, IonIcon, IonModal, SubscriptionPaywallGateComponent],
   templateUrl: './pro-history.page.html',
   styleUrls: ['./pro-history.page.scss'],
 })
@@ -45,11 +47,12 @@ export class ProHistoryPage {
   private alertCtrl = inject(AlertController);
   private nativeShare = inject(NativeShareService);
   store = inject(BarbershopStoreService);
+  subscription = inject(SubscriptionService);
 
   readonly expenseCategories = EXPENSE_CATEGORIES;
   readonly savingsPresets = [10, 20, 30, 40];
 
-  period = signal<HistoryPeriod>('30d');
+  period = signal<HistoryPeriod>('7d');
   statusFilter = signal<'all' | 'completed' | 'active' | 'missed'>('all');
   search = signal('');
   expenseLedgerCategory = signal<string>('all');
@@ -69,6 +72,17 @@ export class ProHistoryPage {
   closeNotes = '';
 
   plan = computed(() => this.store.currentPlanDefinition());
+
+  constructor() {
+    effect(() => {
+      if (
+        this.plan().historyDaysLimit !== null &&
+        (this.period() === '30d' || this.period() === 'month')
+      ) {
+        this.period.set('7d');
+      }
+    });
+  }
 
   savingsTargetPct = computed(() => this.store.currentUser()?.monthlySavingsTargetPct ?? 20);
 

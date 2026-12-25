@@ -1,4 +1,7 @@
 <ion-content class="pj-store-content">
+  @if (subscription.isPaywallLocked()) {
+    <div class="pj-store-wrap"><app-subscription-paywall-gate></app-subscription-paywall-gate></div>
+  } @else {
   <div class="pj-store-wrap">
     <header class="pj-page-head">
       <div>
@@ -355,4 +358,5 @@
       }
     </ng-template>
   </ion-modal>
+    }
 </ion-content>

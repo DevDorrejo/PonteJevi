@@ -22,12 +22,14 @@ import {
 } from '../../core/models/phone.model';
 import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
+import { SubscriptionService } from '../../core/services/subscription.service';
+import { SubscriptionPaywallGateComponent } from '../../shared/components/subscription-paywall-gate/subscription-paywall-gate.component';
 import { PhoneMaskDirective } from '../../shared/directives/phone-mask.directive';
 
 @Component({
   selector: 'app-pro-clients',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonContent, IonIcon, IonModal, PhoneMaskDirective],
+  imports: [CommonModule, FormsModule, IonContent, IonIcon, IonModal, SubscriptionPaywallGateComponent, PhoneMaskDirective],
   templateUrl: './pro-clients.page.html',
   styleUrls: ['./pro-clients.page.scss'],
 })
@@ -36,6 +38,7 @@ export class ProClientsPage {
   private appToast = inject(AppToastService);
   private alertCtrl = inject(AlertController);
   store = inject(BarbershopStoreService);
+  subscription = inject(SubscriptionService);
 
   search = signal('');
   selectedClientId = signal<string | null>(null);

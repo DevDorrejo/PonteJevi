@@ -9,12 +9,19 @@ export type PlanTier =
   | 'shop_multi';
 
 export type PlanTrack = 'barber' | 'barbershop';
+export type BillingCycle = 'monthly' | 'annual';
+
+export const ANNUAL_MONTHS_CHARGED = 10;
+export const FREE_TRIAL_DAYS = 30;
+export const GRACE_PERIOD_DAYS = 3;
+export const DEFAULT_USD_TO_DOP_RATE = 60;
 
 export interface PlanDefinition {
   tier: PlanTier;
   track: PlanTrack;
   name: string;
   shortBadge: string;
+  priceUsdMonthly: number;
   priceDopMonthly: number;
   tagline: string;
   maxShops: number | null;
@@ -36,15 +43,16 @@ export const PLAN_CATALOG: PlanDefinition[] = [
   {
     tier: 'barber_free',
     track: 'barber',
-    name: 'Barbero Gratis',
-    shortBadge: 'GRATIS',
+    name: 'Gratis · 1 Mes',
+    shortBadge: 'GRATIS 30D',
+    priceUsdMonthly: 0,
     priceDopMonthly: 0,
-    tagline: 'Para empezar tu estudio personal sin costo.',
+    tagline: 'Prueba gratis por 30 días (hasta 10 clientes).',
     maxShops: 1,
     maxBarbers: 1,
     maxActiveServices: 6,
     maxShopPhotos: 1,
-    maxClients: 25,
+    maxClients: 10,
     historyDaysLimit: 7,
     hasStore: false,
     hasLoyalty: false,
@@ -54,7 +62,7 @@ export const PLAN_CATALOG: PlanDefinition[] = [
     hasCsvExport: false,
     highlights: [
       '1 local o estudio · 1 barbero · máx. 6 cortes activos',
-      '1 foto de portada · hasta 25 clientes · historial 7 días',
+      '1 foto de portada · hasta 10 clientes · historial 7 días',
     ],
   },
   {
@@ -62,7 +70,8 @@ export const PLAN_CATALOG: PlanDefinition[] = [
     track: 'barber',
     name: 'Barbero Pro',
     shortBadge: 'PRO',
-    priceDopMonthly: 490,
+    priceUsdMonthly: 9,
+    priceDopMonthly: 540,
     tagline: 'Fideliza clientes y llena tu agenda sin límites.',
     maxShops: 1,
     maxBarbers: 1,
@@ -86,7 +95,8 @@ export const PLAN_CATALOG: PlanDefinition[] = [
     track: 'barber',
     name: 'Barbero Tienda',
     shortBadge: 'TIENDA',
-    priceDopMonthly: 890,
+    priceUsdMonthly: 15,
+    priceDopMonthly: 900,
     tagline: 'Vende productos y controla tu ganancia neta.',
     maxShops: 1,
     maxBarbers: 1,
@@ -110,7 +120,8 @@ export const PLAN_CATALOG: PlanDefinition[] = [
     track: 'barbershop',
     name: 'Barbería Esencial',
     shortBadge: 'ESENCIAL',
-    priceDopMonthly: 1290,
+    priceUsdMonthly: 22,
+    priceDopMonthly: 1320,
     tagline: 'Organiza tu equipo y cierre de caja diario.',
     maxShops: 1,
     maxBarbers: 5,
@@ -134,7 +145,8 @@ export const PLAN_CATALOG: PlanDefinition[] = [
     track: 'barbershop',
     name: 'Barbería Pro',
     shortBadge: 'BARBERÍA PRO',
-    priceDopMonthly: 1990,
+    priceUsdMonthly: 35,
+    priceDopMonthly: 2100,
     tagline: 'Tienda, fidelidad, gastos y hasta 3 sucursales.',
     maxShops: 3,
     maxBarbers: 15,
@@ -158,7 +170,8 @@ export const PLAN_CATALOG: PlanDefinition[] = [
     track: 'barbershop',
     name: 'Barbería Multi-Local',
     shortBadge: 'MULTI-LOCAL',
-    priceDopMonthly: 2990,
+    priceUsdMonthly: 49,
+    priceDopMonthly: 2940,
     tagline: 'Cadenas y franquicias con analítica consolidada.',
     maxShops: null,
     maxBarbers: null,
@@ -194,4 +207,34 @@ export function getPlanDefinition(tier?: string | null): PlanDefinition {
 
 export function getPlansByTrack(track: PlanTrack): PlanDefinition[] {
   return PLAN_CATALOG.filter((item) => item.track === track);
+}
+
+export function getPlanPriceUsd(
+  planOrTier: PlanDefinition | PlanTier,
+  cycle: BillingCycle,
+  discountPct = 0
+): number {
+  const plan = typeof planOrTier === 'string' ? getPlanDefinition(planOrTier) : planOrTier;
+  if (plan.priceUsdMonthly <= 0) return 0;
+  if (cycle === 'annual') {
+    return plan.priceUsdMonthly * ANNUAL_MONTHS_CHARGED;
+  }
+  const safeDiscount = Math.min(90, Math.max(0, Math.round(discountPct)));
+  return Math.round(plan.priceUsdMonthly * (100 - safeDiscount)) / 100;
+}
+
+export function getAnnualSavingsUsd(planOrTier: PlanDefinition | PlanTier): number {
+  const plan = typeof planOrTier === 'string' ? getPlanDefinition(planOrTier) : planOrTier;
+  return plan.priceUsdMonthly * (12 - ANNUAL_MONTHS_CHARGED);
+}
+
+export function convertUsdToDop(usd: number, rate = DEFAULT_USD_TO_DOP_RATE): number {
+  const safeRate = rate > 0 ? rate : DEFAULT_USD_TO_DOP_RATE;
+  return Math.round(Math.max(0, usd) * safeRate);
+}
+
+export function formatUsd(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.max(0, amount) : 0;
+  const formatted = Number.isInteger(safe) ? String(safe) : safe.toFixed(2);
+  return `US$ ${formatted}`;
 }

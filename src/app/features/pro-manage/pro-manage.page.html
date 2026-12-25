@@ -1,4 +1,7 @@
 <ion-content class="pj-mgr-content">
+  @if (subscription.isPaywallLocked()) {
+    <div class="pj-mgr-wrap"><app-subscription-paywall-gate></app-subscription-paywall-gate></div>
+  } @else {
   <div class="pj-mgr-wrap">
     <header class="pj-mgr-header">
       <div>
@@ -17,10 +20,12 @@
     </div>
 
     @if (activeTab() === 'shops') {
-      <button type="button" class="pj-add-btn" (click)="openShopModal()">
-        <ion-icon name="add-outline"></ion-icon>
-        <span>{{ shops().length >= 1 ? 'Agregar otra sucursal' : 'Nuevo local o sucursal' }}</span>
-      </button>
+      @if (plan().maxShops === null || shops().length < plan().maxShops!) {
+        <button type="button" class="pj-add-btn" (click)="openShopModal()">
+          <ion-icon name="add-outline"></ion-icon>
+          <span>{{ shops().length >= 1 ? 'Agregar otra sucursal' : 'Nuevo local o sucursal' }}</span>
+        </button>
+      }
       <div class="pj-cards-grid">
         @for (shop of shops(); track shop.id; let idx = $index) {
           <article class="pj-row-card">
@@ -60,6 +65,7 @@
         }
       </div>
 
+      @if (plan().hasLoyalty) {
       <section class="pj-row-card pj-loyalty-toggle-card">
         <div>
           <strong>Programa de fidelidad</strong>
@@ -77,6 +83,7 @@
           <span class="pj-knob"></span>
         </button>
       </section>
+      }
     }
 
     @if (activeTab() === 'barbers') {
@@ -452,4 +459,5 @@
       </div>
     </ng-template>
   </ion-modal>
+    }
 </ion-content>

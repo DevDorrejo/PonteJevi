@@ -38,72 +38,158 @@
             />
           </label>
           <label class="pj-field"><span>Especialidad</span><input type="text" [(ngModel)]="specialty" /></label>
-          <div class="pj-toggle-row">
-            <div>
-              <strong>Programa de fidelidad</strong>
-              <small>1 corte gratis cada 9 completados</small>
+          @if (currentPlan().hasLoyalty) {
+            <div class="pj-toggle-row">
+              <div>
+                <strong>Programa de fidelidad</strong>
+                <small>1 corte gratis cada 9 completados</small>
+              </div>
+              <button
+                type="button"
+                class="pj-switch"
+                [class.on]="store.isLoyaltyEnabledForOwner()"
+                (click)="toggleLoyalty()"
+                role="switch"
+                [attr.aria-checked]="store.isLoyaltyEnabledForOwner()"
+                aria-label="Activar programa de fidelidad"
+              >
+                <span class="pj-knob"></span>
+              </button>
             </div>
-            <button
-              type="button"
-              class="pj-switch"
-              [class.on]="store.isLoyaltyEnabledForOwner()"
-              (click)="toggleLoyalty()"
-              role="switch"
-              [attr.aria-checked]="store.isLoyaltyEnabledForOwner()"
-              aria-label="Activar programa de fidelidad"
-            >
-              <span class="pj-knob"></span>
-            </button>
-          </div>
+          }
           <button type="button" class="pj-primary-btn" (click)="saveSettings()">Guardar cambios</button>
         </section>
 
         <app-email-change-card></app-email-change-card>
+        <app-report-issue-card></app-report-issue-card>
         <app-super-admin-mode-card></app-super-admin-mode-card>
       </div>
 
-      <!-- Right: 6-Tier Plan Switcher -->
-      <section class="pj-card-box">
-        <span class="pj-kicker">CONTROL DE FUNCIONES · 6 PLANES</span>
-        <div class="pj-track-seg">
-          <button type="button" [class.active]="planTrack() === 'barber'" (click)="planTrack.set('barber')">
-            Barbero (3)
-          </button>
-          <button type="button" [class.active]="planTrack() === 'barbershop'" (click)="planTrack.set('barbershop')">
-            Barbería (3)
-          </button>
-        </div>
-
-        <div class="pj-plans-list">
-          @for (p of plansForTrack(); track p.tier) {
-            <article class="pj-plan-card" [class.current]="currentPlan().tier === p.tier">
-              <div class="pj-plan-head">
-                <strong>{{ p.name }}</strong>
-                <span class="pj-plan-pill" [class.active]="currentPlan().tier === p.tier">
-                  {{ currentPlan().tier === p.tier ? 'ACTIVO' : p.shortBadge }}
-                </span>
-              </div>
-              <div class="pj-plan-price">
-                {{ p.priceDopMonthly === 0 ? 'RD$ 0' : (money(p.priceDopMonthly) + '/mes') }}
-              </div>
-              <ul class="pj-plan-feats">
-                @for (h of p.highlights; track h) {
-                  <li>✓ {{ h }}</li>
-                }
-              </ul>
-              <button
-                type="button"
-                class="pj-plan-btn"
-                [class.primary]="currentPlan().tier !== p.tier"
-                [disabled]="currentPlan().tier === p.tier"
-                (click)="choosePlan(p.tier)"
-              >
-                {{ currentPlan().tier === p.tier ? 'Plan actual' : ('Activar ' + p.name) }}
-              </button>
-            </article>
+      <!-- Right: USD Subscription Hub -->
+      <div class="pj-col-stack">
+        <section class="pj-card-box pj-sub-status-card" [class.danger]="subHealth().isPaywallLocked || subHealth().isInGracePeriod">
+          <div class="pj-plan-head">
+            <span class="pj-kicker">SUSCRIPCIÓN ACTUAL</span>
+            <span class="pj-status-pill" [attr.data-status]="subHealth().status">{{ statusLabel() }}</span>
+          </div>
+          <div class="pj-sub-status-row">
+            <strong>{{ currentPlan().name }}</strong>
+            @if (subHealth().isInGracePeriod && subHealth().graceDaysRemaining !== null) {
+              <small class="pj-warn-txt">Gracia: {{ subHealth().graceDaysRemaining }} día(s)</small>
+            } @else if (subHealth().daysRemaining !== null && !subHealth().isPaywallLocked) {
+              <small>{{ subHealth().daysRemaining }} día(s) restantes</small>
+            }
+          </div>
+          @if (subHealth().hasLockedFoundingPromo) {
+            <div class="pj-promo-chip">
+              {{ subscription.subscription()?.lockedDiscountPct }}% descuento permanente activo (mensual)
+            </div>
+          } @else if (subHealth().eligibleForFoundingPromo) {
+            <div class="pj-promo-chip">
+              {{ subscription.settings().promoName }} · {{ subscription.settings().promoDiscountPct }}% OFF en planes mensuales
+            </div>
           }
-        </div>
-      </section>
+          @if (subscription.pendingPayment(); as pend) {
+            <p class="pj-pending-note">
+              Tienes un comprobante en revisión ({{ pend.bankName }} · Ref. {{ pend.referenceCode }}).
+            </p>
+          }
+        </section>
+
+        <section class="pj-card-box">
+          <span class="pj-kicker">PLANES EN DÓLARES (USD)</span>
+
+          <div class="pj-track-seg">
+            <button type="button" [class.active]="billingCycle() === 'monthly'" (click)="billingCycle.set('monthly')">
+              Mensual
+              @if (subHealth().effectiveMonthlyDiscountPct > 0) {
+                <span>(-{{ subHealth().effectiveMonthlyDiscountPct }}%)</span>
+              }
+            </button>
+            <button type="button" [class.active]="billingCycle() === 'annual'" (click)="billingCycle.set('annual')">
+              Anual (2 meses gratis)
+            </button>
+          </div>
+
+          <div class="pj-track-seg">
+            <button type="button" [class.active]="planTrack() === 'barber'" (click)="planTrack.set('barber')">
+              Barbero (3)
+            </button>
+            <button type="button" [class.active]="planTrack() === 'barbershop'" (click)="planTrack.set('barbershop')">
+              Barbería (3)
+            </button>
+          </div>
+
+          <div class="pj-plans-list">
+            @for (p of plansForTrack(); track p.tier) {
+              <article class="pj-plan-card" [class.current]="currentPlan().tier === p.tier && !subHealth().isPaywallLocked">
+                <div class="pj-plan-head">
+                  <strong>{{ p.name }}</strong>
+                  <span class="pj-plan-pill" [class.active]="currentPlan().tier === p.tier && !subHealth().isPaywallLocked">
+                    {{ currentPlan().tier === p.tier && !subHealth().isPaywallLocked ? 'ACTUAL' : p.shortBadge }}
+                  </span>
+                </div>
+
+                <div class="pj-plan-price-row">
+                  @if (p.priceUsdMonthly === 0) {
+                    <span class="pj-plan-price">US$ 0 · 30 días</span>
+                  } @else {
+                    @if (hasPromoOn(p)) {
+                      <span class="pj-price-strike">{{ usd(regularPriceUsd(p)) }}</span>
+                    }
+                    <span class="pj-plan-price">
+                      {{ usd(priceUsd(p)) }}/{{ billingCycle() === 'annual' ? 'año' : 'mes' }}
+                    </span>
+                    <small class="pj-dop-ref">≈ {{ dopRefFor(p) }}</small>
+                  }
+                </div>
+
+                @if (hasPromoOn(p)) {
+                  <span class="pj-promo-inline">50% permanente mientras sigas activo</span>
+                } @else if (billingCycle() === 'annual' && p.priceUsdMonthly > 0) {
+                  <span class="pj-promo-inline">Ahorras {{ annualSavings(p) }} al año</span>
+                }
+
+                <ul class="pj-plan-feats">
+                  @for (h of p.highlights; track h) {
+                    <li>✓ {{ h }}</li>
+                  }
+                </ul>
+
+                @if (p.tier !== 'barber_free') {
+                  <button
+                    type="button"
+                    class="pj-plan-btn primary"
+                    (click)="openCheckout(p.tier)"
+                  >
+                    {{ currentPlan().tier === p.tier && subHealth().status === 'active' ? 'Renovar plan' : ('Suscribirme a ' + p.name) }}
+                  </button>
+                }
+              </article>
+            }
+          </div>
+        </section>
+
+        @if (subscription.payments().length > 0) {
+          <section class="pj-card-box">
+            <span class="pj-kicker">HISTORIAL DE PAGOS</span>
+            <div class="pj-pay-history">
+              @for (pay of subscription.payments(); track pay.id) {
+                <article class="pj-pay-row">
+                  <div>
+                    <strong>{{ usd(pay.amountUsdCents / 100) }} · {{ pay.billingCycle === 'annual' ? 'Anual' : 'Mensual' }}</strong>
+                    <small>{{ pay.bankName || 'Transferencia' }} · Ref. {{ pay.referenceCode || '—' }}</small>
+                    @if (pay.reviewNote) {
+                      <small class="pj-review-note">{{ pay.reviewNote }}</small>
+                    }
+                  </div>
+                  <span class="pj-pay-pill" [attr.data-status]="pay.status">{{ paymentStatusLabel(pay.status) }}</span>
+                </article>
+              }
+            </div>
+          </section>
+        }
+      </div>
     </div>
 
     <button type="button" class="pj-logout-btn" (click)="logout()">
@@ -111,6 +197,99 @@
       <span>Cerrar sesión</span>
     </button>
   </div>
+
+  <!-- Checkout Modal -->
+  <ion-modal [isOpen]="isCheckoutOpen()" (didDismiss)="isCheckoutOpen.set(false)" cssClass="pj-dialog-modal">
+    <ng-template>
+      <div class="pj-checkout-modal">
+        <div class="pj-qr-head">
+          <div>
+            <span class="pj-kicker">ACTIVAR SUSCRIPCIÓN</span>
+            <h2>{{ checkoutPlan().name }}</h2>
+          </div>
+          <button type="button" class="pj-close-btn" (click)="isCheckoutOpen.set(false)">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </div>
+
+        <div class="pj-checkout-total">
+          <strong>{{ usd(checkoutPriceUsd()) }} / {{ billingCycle() === 'annual' ? 'año' : 'mes' }}</strong>
+          <span>Referencia RD: {{ dop(checkoutDopRef()) }} (tasa {{ subscription.settings().usdToDopRate }})</span>
+        </div>
+
+        <div class="pj-track-seg">
+          <button type="button" [class.active]="checkoutTab() === 'transfer'" (click)="checkoutTab.set('transfer')">
+            Transferencia RD
+          </button>
+          <button type="button" [class.active]="checkoutTab() === 'card'" (click)="checkoutTab.set('card')">
+            Tarjeta / Play Store
+          </button>
+        </div>
+
+        @if (checkoutTab() === 'transfer') {
+          <div class="pj-bank-list">
+            @for (bank of subscription.platformBankAccounts(); track bank.id) {
+              <div class="pj-bank-card">
+                <div>
+                  <strong>{{ bank.bankName }} · {{ bank.accountType }} ({{ bank.currency }})</strong>
+                  <div class="pj-bank-num">{{ bank.accountNumber }}</div>
+                  <small>{{ bank.holderName }}@if (bank.taxId) { · {{ bank.taxId }} }</small>
+                </div>
+                <div class="pj-bank-btns">
+                  <button type="button" class="pj-copy-mini" (click)="copyAccount(bank.accountNumber)">Copiar</button>
+                  @if (bank.whatsappNumber) {
+                    <a class="pj-copy-mini wa" [href]="whatsappNotifyUrl(bank.whatsappNumber)" target="_blank" rel="noopener">WA</a>
+                  }
+                </div>
+              </div>
+            } @empty {
+              <p class="pj-empty-note">Aún no hay cuentas bancarias configuradas. Contacta soporte para activar tu plan.</p>
+            }
+          </div>
+
+          <label class="pj-field">
+            <span>Banco desde donde transferiste *</span>
+            <input type="text" [(ngModel)]="checkoutBankName" placeholder="Ej. Banco Popular / Banreservas / BHD" />
+          </label>
+          <label class="pj-field">
+            <span>Número de referencia *</span>
+            <input type="text" [(ngModel)]="checkoutRef" placeholder="Ej. 00492817" />
+          </label>
+          <label class="pj-field">
+            <span>Nota (opcional)</span>
+            <input type="text" [(ngModel)]="checkoutNote" placeholder="Nombre del titular o comentario" />
+          </label>
+
+          <label class="pj-receipt-pick">
+            <ion-icon name="camera-outline" aria-hidden="true"></ion-icon>
+            <span>{{ checkoutReceiptPreview() ? 'Cambiar foto del comprobante' : 'Subir foto del comprobante' }}</span>
+            <input type="file" accept="image/jpeg,image/png,image/webp" hidden (change)="onReceiptSelected($event)" />
+          </label>
+          @if (checkoutReceiptPreview(); as preview) {
+            <img [src]="preview" alt="Comprobante de pago" class="pj-receipt-preview" />
+          }
+
+          <button
+            type="button"
+            class="pj-primary-btn"
+            [disabled]="isSubmittingPayment()"
+            (click)="submitTransfer()"
+          >
+            {{ isSubmittingPayment() ? 'Enviando...' : 'Enviar comprobante' }}
+          </button>
+        } @else {
+          <div class="pj-coming-soon-box">
+            <ion-icon name="card-outline" aria-hidden="true"></ion-icon>
+            <strong>Próximamente · Cobro automático</strong>
+            <p>
+              La infraestructura para tarjeta (Stripe) y Google Play Billing ya está lista.
+              Mientras habilitamos las pasarelas automáticas, usa Transferencia RD para activación rápida.
+            </p>
+          </div>
+        }
+      </div>
+    </ng-template>
+  </ion-modal>
 
   <!-- Mi QR de Reservas Modal -->
   <ion-modal [isOpen]="isQrModalOpen()" (didDismiss)="isQrModalOpen.set(false)" cssClass="pj-dialog-compact">

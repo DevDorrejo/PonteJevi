@@ -1,5 +1,19 @@
 <ion-content class="pj-pro-content">
+  @if (subscription.isPaywallLocked()) {
+    <div class="pj-pro-wrap"><app-subscription-paywall-gate></app-subscription-paywall-gate></div>
+  } @else {
   <div class="pj-pro-wrap">
+    @if (subscription.health().showRenewalBanner && subscription.health().bannerMessage) {
+      <a
+        routerLink="/pro/settings"
+        class="pj-sub-banner"
+        [class.warn]="subscription.health().bannerSeverity === 'warn'"
+        [class.danger]="subscription.health().bannerSeverity === 'danger'"
+      >
+        <span>{{ subscription.health().bannerMessage }}</span>
+        <strong>Renovar →</strong>
+      </a>
+    }
     <header class="pj-pro-header">
       <div>
         <span class="pj-kicker">{{ plan().shortBadge }} · {{ isShopOwner() ? 'AGENDA UNIFICADA' : 'MI AGENDA' }}</span>
@@ -149,7 +163,7 @@
                   } @else if (appt.status === 'in_service') {
                     <button type="button" class="pj-act-green" (click)="finishService(appt)">Completar</button>
                   }
-                  @if (appt.clientPhone && appt.status !== 'in_service') {
+                  @if (plan().hasRebookingReminders && appt.clientPhone && appt.status !== 'in_service') {
                     <a
                       class="pj-act-wa"
                       [href]="whatsappReminderUrl(appt)"
@@ -227,7 +241,7 @@
               } @else if (det.status === 'in_service') {
                 <button type="button" class="pj-act-green" (click)="finishService(det)">Completar corte</button>
               }
-              @if (det.clientPhone && det.status !== 'in_service') {
+              @if (plan().hasRebookingReminders && det.clientPhone && det.status !== 'in_service') {
                 <a
                   class="pj-act-wa"
                   [href]="whatsappReminderUrl(det)"
@@ -592,10 +606,12 @@
                       <ion-icon name="copy-outline" aria-hidden="true"></ion-icon>
                       <span>Copiar</span>
                     </button>
-                    <a class="pj-qr-sec-btn" style="text-decoration:none" [href]="whatsappBankDetailsUrl(acc)" target="_blank" rel="noopener">
-                      <ion-icon name="logo-whatsapp" aria-hidden="true"></ion-icon>
-                      <span>WhatsApp</span>
-                    </a>
+                    @if (plan().hasRebookingReminders) {
+                      <a class="pj-qr-sec-btn" style="text-decoration:none" [href]="whatsappBankDetailsUrl(acc)" target="_blank" rel="noopener">
+                        <ion-icon name="logo-whatsapp" aria-hidden="true"></ion-icon>
+                        <span>WhatsApp</span>
+                      </a>
+                    }
                   </div>
                 </div>
               } @empty {
@@ -745,4 +761,5 @@
       </div>
     </ng-template>
   </ion-modal>
+    }
 </ion-content>

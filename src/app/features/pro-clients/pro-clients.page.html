@@ -1,4 +1,7 @@
 <ion-content class="pj-cli-content">
+  @if (subscription.isPaywallLocked()) {
+    <div class="pj-cli-wrap"><app-subscription-paywall-gate></app-subscription-paywall-gate></div>
+  } @else {
   <div class="pj-cli-wrap">
     <header class="pj-page-head">
       <div>
@@ -36,7 +39,7 @@
           >
             <div class="pj-cli-top">
               <strong>{{ c.name }}</strong>
-              @if (store.isLoyaltyEnabledForOwner()) {
+              @if (plan().hasLoyalty && store.isLoyaltyEnabledForOwner()) {
                 <span class="pj-stamp-pill" [class.reward]="c.loyaltyStamps >= maxStamps">
                   {{ c.loyaltyStamps >= maxStamps ? '¡Corte gratis!' : ('Fidelidad: ' + c.loyaltyStamps + '/' + maxStamps) }}
                 </span>
@@ -71,12 +74,12 @@
           <div class="pj-det-stats">
             <div><strong>{{ sel.visitCount }}</strong><span>Visitas</span></div>
             <div><strong>{{ money(sel.totalSpentDop) }}</strong><span>Gastado</span></div>
-            @if (store.isLoyaltyEnabledForOwner()) {
+            @if (plan().hasLoyalty && store.isLoyaltyEnabledForOwner()) {
               <div><strong>{{ sel.loyaltyStamps }}/{{ maxStamps }}</strong><span>Fidelidad</span></div>
             }
           </div>
 
-          @if (store.isLoyaltyEnabledForOwner()) {
+          @if (plan().hasLoyalty && store.isLoyaltyEnabledForOwner()) {
             <p class="pj-loyalty-hint">
               Fidelidad: 1 corte acumulado por visita completada · al llegar a {{ maxStamps }} gana 1 corte gratis.
             </p>
@@ -175,4 +178,5 @@
       </div>
     </ng-template>
   </ion-modal>
+    }
 </ion-content>

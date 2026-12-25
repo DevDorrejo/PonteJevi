@@ -19,6 +19,7 @@ import { environment } from '../../../environments/environment';
 import { AppToastService } from '../../core/services/app-toast.service';
 import { AuthProviderService } from '../../core/services/auth-provider.service';
 import { CloudSyncService } from '../../core/services/cloud-sync.service';
+import { SubscriptionService } from '../../core/services/subscription.service';
 import { SupabaseService } from '../../core/services/supabase.service';
 import {
   BarbershopStoreService,
@@ -39,6 +40,7 @@ export class AuthPage implements OnInit, OnDestroy {
   private appToast = inject(AppToastService);
   private supabase = inject(SupabaseService);
   private cloudSync = inject(CloudSyncService);
+  private subscription = inject(SubscriptionService);
   store = inject(BarbershopStoreService);
   authProvider = inject(AuthProviderService);
 
@@ -266,6 +268,11 @@ export class AuthPage implements OnInit, OnDestroy {
       });
       if (this.supabase.isCloudReady()) {
         await this.cloudSync.upsertProfile(this.store.currentUser() ?? user);
+        if (role === 'barber' || role === 'shop_owner') {
+          await this.subscription.startFreeMonthTrial(
+            role === 'shop_owner' ? 'shop_essential' : 'barber_free'
+          );
+        }
       }
       this.onboardingUserId.set(null);
       this.onboardingEmail.set(null);

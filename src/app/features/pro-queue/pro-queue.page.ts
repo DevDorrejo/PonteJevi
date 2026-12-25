@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AlertController, IonContent, IonIcon, IonModal } from '@ionic/angular/standalone';
 import { buildWhatsAppTurnReminderUrl, formatDop } from '../../core/models/analytics.model';
 import {
@@ -27,12 +27,14 @@ import { BarbershopStoreService } from '../../core/services/barbershop-store.ser
 import { NativeShareService } from '../../core/services/native-share.service';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { ScheduleChatPanelComponent } from '../../shared/components/schedule-chat-panel/schedule-chat-panel.component';
+import { SubscriptionPaywallGateComponent } from '../../shared/components/subscription-paywall-gate/subscription-paywall-gate.component';
 import { PhoneMaskDirective } from '../../shared/directives/phone-mask.directive';
+import { SubscriptionService } from '../../core/services/subscription.service';
 
 @Component({
   selector: 'app-pro-queue',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonContent, IonIcon, IonModal, ScheduleChatPanelComponent, PhoneMaskDirective],
+  imports: [CommonModule, FormsModule, RouterLink, IonContent, IonIcon, IonModal, ScheduleChatPanelComponent, SubscriptionPaywallGateComponent, PhoneMaskDirective],
   templateUrl: './pro-queue.page.html',
   styleUrls: ['./pro-queue.page.scss'],
 })
@@ -45,6 +47,7 @@ export class ProQueuePage implements OnInit, OnDestroy {
   private supabase = inject(SupabaseService);
   private tvClockTimer?: ReturnType<typeof setInterval>;
   store = inject(BarbershopStoreService);
+  subscription = inject(SubscriptionService);
 
   selectedShopId = signal<string>('all');
   selectedBarberId = signal<string>('all');

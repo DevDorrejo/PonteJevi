@@ -21,7 +21,9 @@ import {
 } from '../../core/models/barber.model';
 import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
+import { SubscriptionService } from '../../core/services/subscription.service';
 import { SupabaseService } from '../../core/services/supabase.service';
+import { SubscriptionPaywallGateComponent } from '../../shared/components/subscription-paywall-gate/subscription-paywall-gate.component';
 import {
   ShopLocationChange,
   ShopLocationPickerComponent,
@@ -39,6 +41,7 @@ type ManageTab = 'shops' | 'barbers' | 'cuts';
     IonContent,
     IonIcon,
     IonModal,
+    SubscriptionPaywallGateComponent,
     ShopLocationPickerComponent,
     WorkingHoursPickerComponent,
   ],
@@ -51,6 +54,7 @@ export class ProManagePage {
   private alertCtrl = inject(AlertController);
   private supabase = inject(SupabaseService);
   store = inject(BarbershopStoreService);
+  subscription = inject(SubscriptionService);
 
   presets = CUT_PRESETS;
   activeTab = signal<ManageTab>('shops');

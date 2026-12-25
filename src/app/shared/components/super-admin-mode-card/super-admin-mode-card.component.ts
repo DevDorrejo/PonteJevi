@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Output, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
+import { Capacitor } from '@capacitor/core';
 import { IonIcon } from '@ionic/angular/standalone';
 import {
   PlanDefinition,
@@ -10,6 +11,7 @@ import {
 } from '../../../core/models/barber.model';
 import { AppToastService } from '../../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../../core/services/barbershop-store.service';
+import { SubscriptionService } from '../../../core/services/subscription.service';
 
 @Component({
   selector: 'app-super-admin-mode-card',
@@ -87,6 +89,28 @@ import { BarbershopStoreService } from '../../../core/services/barbershop-store.
             }
           </div>
         </div>
+
+        <button type="button" class="pj-sa-billing-btn" (click)="openAdminBilling()">
+          <span class="pj-sa-billing-left">
+            <ion-icon name="wallet-outline" aria-hidden="true"></ion-icon>
+            <span>Gestionar Suscripciones</span>
+          </span>
+          @if (subscription.adminPendingCount() > 0) {
+            <span class="pj-sa-pending-badge">{{ subscription.adminPendingCount() }}</span>
+          } @else {
+            <ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon>
+          }
+        </button>
+
+        @if (!isNativePlatform) {
+          <button type="button" class="pj-sa-billing-btn" (click)="openAdminConsole()">
+            <span class="pj-sa-billing-left">
+              <ion-icon name="server-outline" aria-hidden="true"></ion-icon>
+              <span>Abrir Consola Admin</span>
+            </span>
+            <ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon>
+          </button>
+        }
       </section>
     }
   `,
@@ -201,6 +225,42 @@ import { BarbershopStoreService } from '../../../core/services/barbershop-store.
         color: #121212;
         font-weight: 800;
       }
+
+      .pj-sa-billing-btn {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        height: 40px;
+        padding: 0 12px;
+        border-radius: 11px;
+        border: 1px solid rgba(218, 185, 120, 0.5);
+        background: rgba(218, 185, 120, 0.14);
+        color: var(--pj-gold);
+        font-size: 0.8rem;
+        font-weight: 800;
+        cursor: pointer;
+      }
+
+      .pj-sa-billing-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .pj-sa-pending-badge {
+        min-width: 20px;
+        height: 20px;
+        padding: 0 6px;
+        border-radius: 999px;
+        background: #ff2d55;
+        color: #fff;
+        font-size: 0.7rem;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
     `,
   ],
 })
@@ -210,6 +270,19 @@ export class SuperAdminModeCardComponent {
   private router = inject(Router);
   private appToast = inject(AppToastService);
   store = inject(BarbershopStoreService);
+  subscription = inject(SubscriptionService);
+
+  readonly isNativePlatform = Capacitor.isNativePlatform();
+
+  async openAdminBilling(): Promise<void> {
+    this.modeSwitched.emit();
+    await this.router.navigateByUrl('/admin/subscriptions');
+  }
+
+  async openAdminConsole(): Promise<void> {
+    this.modeSwitched.emit();
+    await this.router.navigateByUrl('/admin/overview');
+  }
 
   readonly barberPlans = getPlansByTrack('barber');
   readonly shopPlans = getPlansByTrack('barbershop');

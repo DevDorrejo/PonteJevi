@@ -1,4 +1,7 @@
 <ion-content class="pj-hist-content">
+  @if (subscription.isPaywallLocked()) {
+    <div class="pj-hist-wrap"><app-subscription-paywall-gate></app-subscription-paywall-gate></div>
+  } @else {
   <div class="pj-hist-wrap">
     <header class="pj-page-head">
       <div>
@@ -17,8 +20,10 @@
       <div class="pj-period-row" role="group" aria-label="Período de análisis">
         <button type="button" [class.active]="period() === 'today'" (click)="period.set('today')">Hoy</button>
         <button type="button" [class.active]="period() === '7d'" (click)="period.set('7d')">7 días</button>
-        <button type="button" [class.active]="period() === '30d'" (click)="period.set('30d')">30 días</button>
-        <button type="button" [class.active]="period() === 'month'" (click)="period.set('month')">Mes</button>
+        @if (plan().historyDaysLimit === null) {
+          <button type="button" [class.active]="period() === '30d'" (click)="period.set('30d')">30 días</button>
+          <button type="button" [class.active]="period() === 'month'" (click)="period.set('month')">Mes</button>
+        }
       </div>
 
       <div class="pj-head-actions">
@@ -44,18 +49,20 @@
         <strong class="gold">{{ money(stats().totalRevenueDop) }}</strong>
         <small>Promedio por corte {{ money(stats().averageTicketDop) }}</small>
       </article>
-      <article class="pj-kpi-card" [class.accent-green]="stats().netProfitDop >= 0" [class.accent-danger]="stats().netProfitDop < 0">
-        <div class="pj-kpi-top">
-          <span>GANANCIA NETA</span>
-          <span class="pj-kpi-icon" [class.green-bg]="stats().netProfitDop >= 0" [class.danger-bg]="stats().netProfitDop < 0">
-            <ion-icon name="bar-chart-outline" aria-hidden="true"></ion-icon>
-          </span>
-        </div>
-        <strong [class.green]="stats().netProfitDop >= 0" [class.danger]="stats().netProfitDop < 0">
-          {{ money(stats().netProfitDop) }}
-        </strong>
-        <small>Gastos: {{ money(stats().totalExpensesDop) }}</small>
-      </article>
+      @if (plan().hasExpenses) {
+        <article class="pj-kpi-card" [class.accent-green]="stats().netProfitDop >= 0" [class.accent-danger]="stats().netProfitDop < 0">
+          <div class="pj-kpi-top">
+            <span>GANANCIA NETA</span>
+            <span class="pj-kpi-icon" [class.green-bg]="stats().netProfitDop >= 0" [class.danger-bg]="stats().netProfitDop < 0">
+              <ion-icon name="bar-chart-outline" aria-hidden="true"></ion-icon>
+            </span>
+          </div>
+          <strong [class.green]="stats().netProfitDop >= 0" [class.danger]="stats().netProfitDop < 0">
+            {{ money(stats().netProfitDop) }}
+          </strong>
+          <small>Gastos: {{ money(stats().totalExpensesDop) }}</small>
+        </article>
+      }
       <article class="pj-kpi-card accent-neutral">
         <div class="pj-kpi-top">
           <span>CORTES HECHOS</span>
@@ -64,14 +71,16 @@
         <strong>{{ stats().completedCount }}</strong>
         <small>{{ stats().attendanceRate }}% asistencia · {{ stats().noShowCount }} no llegó</small>
       </article>
-      <article class="pj-kpi-card accent-blue">
-        <div class="pj-kpi-top">
-          <span>TIENDA PRODUCTOS</span>
-          <span class="pj-kpi-icon blue-bg"><ion-icon name="bag-handle-outline" aria-hidden="true"></ion-icon></span>
-        </div>
-        <strong class="blue">{{ money(stats().totalProductsRevenueDop) }}</strong>
-        <small>{{ stats().uniqueClientsCount }} clientes únicos</small>
-      </article>
+      @if (plan().hasStore) {
+        <article class="pj-kpi-card accent-blue">
+          <div class="pj-kpi-top">
+            <span>TIENDA PRODUCTOS</span>
+            <span class="pj-kpi-icon blue-bg"><ion-icon name="bag-handle-outline" aria-hidden="true"></ion-icon></span>
+          </div>
+          <strong class="blue">{{ money(stats().totalProductsRevenueDop) }}</strong>
+          <small>{{ stats().uniqueClientsCount }} clientes únicos</small>
+        </article>
+      }
     </div>
 
     <!-- Visual Period Balance Summary -->
@@ -86,18 +95,22 @@
         @if (balanceBars().revenuePct > 0) {
           <span class="seg-rev" [style.width.%]="balanceBars().revenuePct"></span>
         }
-        @if (balanceBars().expensesPct > 0) {
+        @if (balanceBars().expensesPct > 0 && plan().hasExpenses) {
           <span class="seg-exp" [style.width.%]="balanceBars().expensesPct"></span>
         }
-        @if (balanceBars().commissionsPct > 0) {
+        @if (balanceBars().commissionsPct > 0 && plan().hasCommissions) {
           <span class="seg-com" [style.width.%]="balanceBars().commissionsPct"></span>
         }
       </div>
       <div class="pj-balance-legend">
         <div><i class="dot-gold"></i><span>Cortes</span><strong>{{ money(stats().totalCutsRevenueDop) }}</strong></div>
-        <div><i class="dot-blue"></i><span>Tienda</span><strong>{{ money(stats().totalProductsRevenueDop) }}</strong></div>
-        <div><i class="dot-red"></i><span>Gastos</span><strong>-{{ money(stats().totalExpensesDop) }}</strong></div>
-        @if (balanceBars().appliedCommissionsDop > 0) {
+        @if (plan().hasStore) {
+          <div><i class="dot-blue"></i><span>Tienda</span><strong>{{ money(stats().totalProductsRevenueDop) }}</strong></div>
+        }
+        @if (plan().hasExpenses) {
+          <div><i class="dot-red"></i><span>Gastos</span><strong>-{{ money(stats().totalExpensesDop) }}</strong></div>
+        }
+        @if (plan().hasCommissions && balanceBars().appliedCommissionsDop > 0) {
           <div><i class="dot-muted"></i><span>Comisiones</span><strong>-{{ money(balanceBars().appliedCommissionsDop) }}</strong></div>
         }
       </div>
@@ -356,7 +369,7 @@
                   @if (apt.productsTotalDop) {
                     <span class="pj-mini-tag blue">+ Productos {{ money(apt.productsTotalDop) }}</span>
                   }
-                  @if (apt.loyaltyRewardApplied) {
+                  @if (plan().hasLoyalty && apt.loyaltyRewardApplied) {
                     <span class="pj-mini-tag gold">Corte gratis (fidelidad)</span>
                   }
                   @if (apt.status === 'completed') {
@@ -538,4 +551,5 @@
       </div>
     </ng-template>
   </ion-modal>
+    }
 </ion-content>

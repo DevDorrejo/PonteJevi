@@ -849,6 +849,18 @@ export class BarbershopStoreService {
   currentUser = computed(() => this.state().currentUser);
   isAuthenticated = computed(() => this.state().currentUser !== null);
   isSuperAdmin = computed(() => Boolean(this.state().currentUser?.isSuperAdmin));
+  paywallLocked = signal(false);
+
+  setPaywallLocked(locked: boolean): void {
+    this.paywallLocked.set(Boolean(locked));
+  }
+
+  private isOperationalWriteLocked(): boolean {
+    return this.paywallLocked() && !this.isSuperAdmin();
+  }
+
+  private readonly paywallErrorMsg =
+    'Tu suscripción venció. Renueva tu plan en Ajustes para continuar.';
   currentRole = computed<UserRole>(() => this.state().currentUser?.role ?? 'client');
   isProUser = computed(() => {
     const role = this.currentRole();
@@ -1711,9 +1723,23 @@ export class BarbershopStoreService {
     if (user.role === 'client') {
       return { ok: false, error: 'Solo cuentas de barbero o barbería pueden cambiar de plan.' };
     }
+    if (this.supabase?.isCloudReady() && !user.isSuperAdmin && nextTier !== 'barber_free') {
+      return {
+        ok: false,
+        error: 'Activa tu plan desde Ajustes → Suscripción.',
+      };
+    }
 
+    this.applySyncedPlanTier(nextTier, undefined, shopName);
+    return { ok: true };
+  }
+
+  applySyncedPlanTier(nextTier: PlanTier, roleOverride?: UserRole, shopName?: string): void {
+    const user = this.currentUser();
+    if (!user || user.role === 'client') return;
     const def = getPlanDefinition(nextTier);
-    const nextRole: UserRole = def.track === 'barbershop' ? 'shop_owner' : 'barber';
+    const nextRole: UserRole =
+      roleOverride ?? (def.track === 'barbershop' ? 'shop_owner' : 'barber');
     const nextKind: BarberKind = def.track === 'barbershop' ? 'barbershop' : 'independent';
 
     this.updateState((current) => {
@@ -1745,8 +1771,6 @@ export class BarbershopStoreService {
         barbers: updatedBarbers,
       };
     });
-
-    return { ok: true };
   }
 
   upgradeBarberToBarbershop(shopName?: string): { ok: boolean; error?: string } {
@@ -1912,6 +1936,9 @@ export class BarbershopStoreService {
     const user = this.currentUser();
     if (!user || !this.isProUser()) {
       return { ok: false, error: 'No tienes permiso para crear locales.' };
+    }
+    if (this.isOperationalWriteLocked()) {
+      return { ok: false, error: this.paywallErrorMsg };
     }
     const plan = this.currentPlanDefinition();
     const ownerShops = this.shops().filter((s) => s.ownerId === user.id);
@@ -2279,6 +2306,9 @@ export class BarbershopStoreService {
     if (!user || !this.isProUser()) {
       return { ok: false, error: 'No tienes permiso para agregar barberos.' };
     }
+    if (this.isOperationalWriteLocked()) {
+      return { ok: false, error: this.paywallErrorMsg };
+    }
     const plan = this.currentPlanDefinition();
     const existingCount = this.barbers().filter((b) => b.ownerId === user.id).length;
     if (plan.maxBarbers !== null && existingCount >= plan.maxBarbers) {
@@ -2503,6 +2533,9 @@ export class BarbershopStoreService {
   ): { ok: boolean; error?: string; service?: ServiceItem } {
     const barber = this.getBarberById(barberId);
     if (!barber) return { ok: false, error: 'Barbero no encontrado.' };
+    if (this.isOperationalWriteLocked()) {
+      return { ok: false, error: this.paywallErrorMsg };
+    }
     const wantActive = input.active ?? true;
     const plan = getPlanDefinition(barber.planTier ?? this.currentPlanTier());
     const activeCount = barber.services.filter((s) => s.active && !s.deletedAt).length;
@@ -2658,6 +2691,9 @@ export class BarbershopStoreService {
   }): { ok: boolean; error?: string; client?: ShopClientItem } {
     const ownerId = input.ownerId || this.currentUser()?.id;
     if (!ownerId) return { ok: false, error: 'Sesión no válida.' };
+    if (ownerId === this.currentUser()?.id && this.isOperationalWriteLocked()) {
+      return { ok: false, error: this.paywallErrorMsg };
+    }
     const cleanName = input.name.trim();
     if (!cleanName) return { ok: false, error: 'El nombre del cliente es obligatorio.' };
 
@@ -2763,6 +2799,9 @@ export class BarbershopStoreService {
     if (!user || !this.currentPlanDefinition().hasStore) {
       return { ok: false, error: 'Tu plan actual no incluye Tienda de productos.' };
     }
+    if (this.isOperationalWriteLocked()) {
+      return { ok: false, error: this.paywallErrorMsg };
+    }
     const clean = name.trim();
     if (!clean) return { ok: false, error: 'Escribe el nombre de la categoría.' };
     const existing = this.ownerProductCategories().find(
@@ -2805,6 +2844,9 @@ export class BarbershopStoreService {
     const user = this.currentUser();
     if (!user || !this.currentPlanDefinition().hasStore) {
       return { ok: false, error: 'Tu plan actual no incluye Tienda de productos.' };
+    }
+    if (this.isOperationalWriteLocked()) {
+      return { ok: false, error: this.paywallErrorMsg };
     }
     if (!input.name.trim()) return { ok: false, error: 'Escribe el nombre del producto.' };
 
@@ -2908,6 +2950,9 @@ export class BarbershopStoreService {
     if (!this.currentPlanDefinition().hasStore) {
       return { ok: false, error: 'Tu plan actual no incluye ventas de tienda.' };
     }
+    if (this.isOperationalWriteLocked()) {
+      return { ok: false, error: this.paywallErrorMsg };
+    }
     if (product.stockQty < qty) return { ok: false, error: 'Sin stock suficiente.' };
 
     const saleAppt: AppointmentItem = {
@@ -2958,6 +3003,9 @@ export class BarbershopStoreService {
     const user = this.currentUser();
     if (!user || !this.currentPlanDefinition().hasExpenses) {
       return { ok: false, error: 'Tu plan no incluye control de gastos.' };
+    }
+    if (this.isOperationalWriteLocked()) {
+      return { ok: false, error: this.paywallErrorMsg };
     }
     const cleanDesc = input.description.trim();
     if (!cleanDesc || input.amountDop <= 0) {
@@ -3176,6 +3224,9 @@ export class BarbershopStoreService {
     priceDop?: number;
     notes?: string;
   }): AppointmentItem | null {
+    if (this.isOperationalWriteLocked()) {
+      return null;
+    }
     return this.addManualAppointment(input);
   }
 

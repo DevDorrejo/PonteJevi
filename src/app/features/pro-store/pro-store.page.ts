@@ -7,12 +7,14 @@ import { formatDop } from '../../core/models/analytics.model';
 import { MAX_PRODUCT_PHOTOS, ProductItem } from '../../core/models/barber.model';
 import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
+import { SubscriptionService } from '../../core/services/subscription.service';
 import { SupabaseService } from '../../core/services/supabase.service';
+import { SubscriptionPaywallGateComponent } from '../../shared/components/subscription-paywall-gate/subscription-paywall-gate.component';
 
 @Component({
   selector: 'app-pro-store',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, IonContent, IonIcon, IonModal],
+  imports: [CommonModule, FormsModule, RouterLink, IonContent, IonIcon, IonModal, SubscriptionPaywallGateComponent],
   templateUrl: './pro-store.page.html',
   styleUrls: ['./pro-store.page.scss'],
 })
@@ -22,6 +24,7 @@ export class ProStorePage implements OnInit {
   private alertCtrl = inject(AlertController);
   private supabase = inject(SupabaseService);
   store = inject(BarbershopStoreService);
+  subscription = inject(SubscriptionService);
 
   readonly maxProductPhotos = MAX_PRODUCT_PHOTOS;
   selectedCategoryId = signal<string>('uncategorized');
@@ -406,8 +409,7 @@ export class ProStorePage implements OnInit {
 
   async unlockStore(): Promise<void> {
     const nextTier = this.store.currentRole() === 'shop_owner' ? 'shop_pro' : 'barber_store';
-    this.store.switchPlanTier(nextTier);
-    await this.toast(`Plan actualizado a ${this.store.currentPlanDefinition().name}`);
+    await this.router.navigate(['/pro/settings'], { queryParams: { upgrade: nextTier } });
   }
 
   openGallery(product: ProductItem): void {

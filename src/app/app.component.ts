@@ -22,7 +22,9 @@ import {
   arrowBackOutline,
   arrowForwardOutline,
   bagHandleOutline,
+  banOutline,
   barChartOutline,
+  bugOutline,
   businessOutline,
   calendarOutline,
   callOutline,
@@ -41,16 +43,21 @@ import {
   cloudDoneOutline,
   cloudOfflineOutline,
   compassOutline,
+  constructOutline,
   copyOutline,
   createOutline,
   cubeOutline,
   cutOutline,
+  documentTextOutline,
   downloadOutline,
   ellipsisHorizontalOutline,
   flashOutline,
+  folderOpenOutline,
+  helpBuoyOutline,
   homeOutline,
   imageOutline,
   imagesOutline,
+  keyOutline,
   layersOutline,
   locateOutline,
   locationOutline,
@@ -61,14 +68,17 @@ import {
   logoWhatsapp,
   mailOutline,
   mapOutline,
+  megaphoneOutline,
   navigateOutline,
   notificationsOutline,
+  openOutline,
   pauseCircleOutline,
   peopleOutline,
   personAddOutline,
   personOutline,
   playOutline,
   pricetagOutline,
+  pulseOutline,
   qrCodeOutline,
   radioButtonOnOutline,
   receiptOutline,
@@ -76,6 +86,7 @@ import {
   ribbonOutline,
   searchOutline,
   sendOutline,
+  serverOutline,
   settingsOutline,
   shareSocialOutline,
   shieldCheckmarkOutline,
@@ -95,12 +106,15 @@ import {
 } from 'ionicons/icons';
 import { Subscription, filter } from 'rxjs';
 import { parseBookingDeepLink } from './core/models/qr.model';
+import { AppConfigService } from './core/services/app-config.service';
 import { AppToastService } from './core/services/app-toast.service';
 import { BarbershopStoreService } from './core/services/barbershop-store.service';
 import { ChatService } from './core/services/chat.service';
 import { NativeNotificationService } from './core/services/native-notification.service';
 import { NetworkService } from './core/services/network.service';
+import { SubscriptionService } from './core/services/subscription.service';
 import { SupabaseService } from './core/services/supabase.service';
+import { TelemetryService } from './core/services/telemetry.service';
 import { SuperAdminModeCardComponent } from './shared/components/super-admin-mode-card/super-admin-mode-card.component';
 
 interface NavItem {
@@ -162,10 +176,19 @@ export class AppComponent implements OnInit, OnDestroy {
   private chat = inject(ChatService);
   private nativeNotify = inject(NativeNotificationService);
   private appToast = inject(AppToastService);
+  private telemetry = inject(TelemetryService);
+  appConfig = inject(AppConfigService);
   store = inject(BarbershopStoreService);
+  private subscription = inject(SubscriptionService);
 
   currentUrl = signal<string>('/auth');
   isAdminSwitcherOpen = signal(false);
+
+  isAccountBlocked = computed(() => {
+    const user = this.store.currentUser();
+    if (!user || user.isSuperAdmin) return false;
+    return user.accountStatus === 'suspended' || user.accountStatus === 'banned';
+  });
 
   superAdminModeLabel = computed(() => {
     const role = this.store.currentRole();
@@ -176,13 +199,23 @@ export class AppComponent implements OnInit, OnDestroy {
 
   showShellNav = computed(() => {
     const url = this.currentUrl();
-    return this.store.isReady() && this.store.isAuthenticated() && !url.startsWith('/auth');
+    return (
+      this.store.isReady() &&
+      this.store.isAuthenticated() &&
+      !url.startsWith('/auth') &&
+      !url.startsWith('/admin')
+    );
   });
 
   bottomTabs = computed<NavItem[]>(() => {
     const role = this.store.currentRole();
-    if (role === 'shop_owner') return SHOP_TABS;
-    if (role === 'barber') return BARBER_TABS;
+    const hasStore = this.store.currentPlanDefinition().hasStore;
+    if (role === 'shop_owner') {
+      return hasStore ? SHOP_TABS : SHOP_TABS.filter((t) => t.url !== '/pro/store');
+    }
+    if (role === 'barber') {
+      return hasStore ? BARBER_TABS : BARBER_TABS.filter((t) => t.url !== '/pro/store');
+    }
     return CLIENT_TABS;
   });
 
@@ -253,7 +286,9 @@ export class AppComponent implements OnInit, OnDestroy {
       arrowBackOutline,
       arrowForwardOutline,
       bagHandleOutline,
+      banOutline,
       barChartOutline,
+      bugOutline,
       businessOutline,
       calendarOutline,
       callOutline,
@@ -272,16 +307,21 @@ export class AppComponent implements OnInit, OnDestroy {
       cloudDoneOutline,
       cloudOfflineOutline,
       compassOutline,
+      constructOutline,
       copyOutline,
       createOutline,
       cubeOutline,
       cutOutline,
+      documentTextOutline,
       downloadOutline,
       ellipsisHorizontalOutline,
       flashOutline,
+      folderOpenOutline,
+      helpBuoyOutline,
       homeOutline,
       imageOutline,
       imagesOutline,
+      keyOutline,
       layersOutline,
       locateOutline,
       locationOutline,
@@ -292,14 +332,17 @@ export class AppComponent implements OnInit, OnDestroy {
       logoWhatsapp,
       mailOutline,
       mapOutline,
+      megaphoneOutline,
       navigateOutline,
       notificationsOutline,
+      openOutline,
       pauseCircleOutline,
       peopleOutline,
       personAddOutline,
       personOutline,
       playOutline,
       pricetagOutline,
+      pulseOutline,
       qrCodeOutline,
       radioButtonOnOutline,
       receiptOutline,
@@ -307,6 +350,7 @@ export class AppComponent implements OnInit, OnDestroy {
       ribbonOutline,
       searchOutline,
       sendOutline,
+      serverOutline,
       settingsOutline,
       shareSocialOutline,
       shieldCheckmarkOutline,
@@ -399,10 +443,25 @@ export class AppComponent implements OnInit, OnDestroy {
         'Nuevo mensaje'
       );
     });
+
+    // Reconcile server-backed subscription state & super-admin pending badge
+    effect(() => {
+      if (!this.store.isReady() || !this.store.isAuthenticated()) {
+        return;
+      }
+      if (this.store.isProUser()) {
+        void this.subscription.loadMySubscription();
+      }
+      if (this.store.isSuperAdmin()) {
+        void this.subscription.loadAdminPendingCount();
+      }
+    });
   }
 
   async ngOnInit(): Promise<void> {
+    this.telemetry.attachGlobalListeners();
     await this.network.initialize();
+    void this.appConfig.initialize();
     this.currentUrl.set(this.router.url.split('?')[0] || '/auth');
 
     this.routerSub = this.router.events
@@ -449,6 +508,17 @@ export class AppComponent implements OnInit, OnDestroy {
     document.addEventListener('focusin', this.onFocusIn, true);
     window.addEventListener('pj-keyboard-change', this.onKeyboardChange);
     window.visualViewport?.addEventListener('resize', this.onViewportResize);
+  }
+
+  async signOutBlockedAccount(): Promise<void> {
+    await this.supabase.client?.auth.signOut().catch(() => null);
+    this.store.logout();
+    await this.router.navigateByUrl('/auth', { replaceUrl: true });
+  }
+
+  openAndroidUpdateUrl(): void {
+    const url = this.appConfig.config().androidUpdateUrl || 'https://pontejevi.com';
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   private async showLiveNotice(

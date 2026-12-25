@@ -713,3 +713,36 @@
 .pj-today-sub { margin: 0; max-width: 380px; font-size: 0.82rem; color: var(--pj-muted); }
 .pj-today-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
 .pj-today-actions ion-icon { font-size: 1rem; color: currentColor; }
+
+.pj-sub-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  margin-bottom: 12px;
+  background: rgba(218, 185, 120, 0.14);
+  border: 1px solid rgba(218, 185, 120, 0.45);
+  color: var(--pj-gold);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.pj-sub-banner.warn {
+  background: rgba(245, 179, 66, 0.14);
+  border-color: rgba(245, 179, 66, 0.5);
+  color: #f8ca72;
+}
+
+.pj-sub-banner.danger {
+  background: rgba(226, 109, 109, 0.14);
+  border-color: rgba(226, 109, 109, 0.55);
+  color: #f49393;
+}
+
+.pj-sub-banner strong {
+  white-space: nowrap;
+  font-weight: 800;
+}
