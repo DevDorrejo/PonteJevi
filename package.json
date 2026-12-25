@@ -11,23 +11,23 @@
     "cap:sync": "cap sync android"
   },
   "dependencies": {
-    "@angular/animations": "^19.2.0",
-    "@angular/common": "^19.2.0",
-    "@angular/compiler": "^19.2.0",
-    "@angular/core": "^19.2.0",
-    "@angular/forms": "^19.2.0",
-    "@angular/platform-browser": "^19.2.0",
-    "@angular/platform-browser-dynamic": "^19.2.0",
-    "@angular/router": "^19.2.0",
+    "@angular/animations": "^20.3.36",
+    "@angular/common": "^20.3.36",
+    "@angular/compiler": "^20.3.36",
+    "@angular/core": "^20.3.36",
+    "@angular/forms": "^20.3.36",
+    "@angular/platform-browser": "^20.3.36",
+    "@angular/platform-browser-dynamic": "^20.3.36",
+    "@angular/router": "^20.3.36",
     "@capacitor/android": "^7.0.0",
     "@capacitor/app": "^7.0.0",
     "@capacitor/core": "^7.0.0",
     "@capacitor/geolocation": "^7.1.8",
     "@capacitor/network": "^7.0.4",
     "@capacitor/status-bar": "^7.0.0",
-    "@ionic/angular": "^8.5.0",
+    "@ionic/angular": "^8.8.22",
     "@ionic/storage-angular": "^4.0.0",
-    "@supabase/supabase-js": "2.49.4",
+    "@supabase/supabase-js": "^2.121.0",
     "ionicons": "^7.4.0",
     "leaflet": "^1.9.4",
     "rxjs": "~7.8.1",
@@ -35,12 +35,11 @@
     "zone.js": "~0.15.0"
   },
   "devDependencies": {
-    "@angular-devkit/build-angular": "^19.2.0",
-    "@angular/build": "^19.2.0",
-    "@angular/cli": "^19.2.0",
-    "@angular/compiler-cli": "^19.2.0",
+    "@angular/build": "^20.3.43",
+    "@angular/cli": "^20.3.43",
+    "@angular/compiler-cli": "^20.3.36",
     "@capacitor/cli": "^7.0.0",
     "@types/leaflet": "^1.9.23",
-    "typescript": "~5.7.2"
+    "typescript": "~5.8.3"
   }
 }
