@@ -76,6 +76,7 @@ export class ProServicesPage {
   shopLat = 18.4721;
   shopLng = -69.9396;
   shopRadius = DEFAULT_GEOFENCE_ALERT_METERS;
+  shopCardPaymentLink = '';
 
   plan = computed(() => this.store.currentPlanDefinition());
   barber = computed(() => this.store.currentBarberProfile());
@@ -304,13 +305,14 @@ export class ProServicesPage {
     this.shopLat = s?.latitude ?? 18.4721;
     this.shopLng = s?.longitude ?? -69.9396;
     this.shopRadius = s?.geofenceRadiusMeters ?? DEFAULT_GEOFENCE_ALERT_METERS;
+    this.shopCardPaymentLink = s?.cardPaymentLink ?? '';
     this.isShopModalOpen.set(true);
   }
 
   async saveShop(): Promise<void> {
     const s = this.shop();
     if (s) {
-      this.store.updateShop(s.id, {
+      const res = this.store.updateShop(s.id, {
         name: this.shopName,
         district: this.shopDistrict,
         address: this.shopAddress,
@@ -319,7 +321,12 @@ export class ProServicesPage {
         latitude: this.shopLat,
         longitude: this.shopLng,
         geofenceRadiusMeters: this.shopRadius,
+        cardPaymentLink: this.shopCardPaymentLink,
       });
+      if (!res.ok) {
+        await this.toast(res.error ?? 'No se pudo guardar el local');
+        return;
+      }
     }
     this.isShopModalOpen.set(false);
     await this.toast('Ubicación y datos del local guardados');

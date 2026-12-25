@@ -18,6 +18,7 @@ import {
   ShopItem,
   UserAccount,
   UserRole,
+  normalizeHttpsPaymentLink,
   normalizePlanTier,
 } from '../models/barber.model';
 import { SupabaseService } from './supabase.service';
@@ -161,6 +162,9 @@ export class CloudSyncService {
           ? (s['schedule_overrides'] as ScheduleOverride[])
           : [],
         bankAccounts: banksByShop.get(String(s['id'])) ?? [],
+        cardPaymentLink: normalizeHttpsPaymentLink(
+          typeof s['card_payment_link'] === 'string' ? s['card_payment_link'] : undefined
+        ),
       }));
 
       const shopMap = new Map(shops.map((s) => [s.id, s]));
@@ -466,6 +470,7 @@ export class CloudSyncService {
             geofence_radius_meters: s.geofenceRadiusMeters ?? 250,
             chair_count: s.chairCount ?? 4,
             schedule_overrides: s.scheduleOverrides ?? [],
+            card_payment_link: normalizeHttpsPaymentLink(s.cardPaymentLink) ?? null,
           });
         }
       }

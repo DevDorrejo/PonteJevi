@@ -33,6 +33,7 @@ import {
   formatChairLabel,
   getPlanDefinition,
   getPresetImageUrl,
+  normalizeHttpsPaymentLink,
   normalizePlanTier,
   parseChairNumber,
 } from '../models/barber.model';
@@ -1937,6 +1938,7 @@ export class BarbershopStoreService {
     longitude?: number;
     geofenceRadiusMeters?: number;
     chairCount?: number;
+    cardPaymentLink?: string;
   }): { ok: boolean; error?: string; shop?: ShopItem } {
     const user = this.currentUser();
     if (!user || !this.isProUser()) {
@@ -1965,6 +1967,12 @@ export class BarbershopStoreService {
       };
     }
 
+    const rawCardLink = String(input.cardPaymentLink ?? '').trim();
+    const normalizedCardLink = rawCardLink ? normalizeHttpsPaymentLink(rawCardLink) : undefined;
+    if (rawCardLink && !normalizedCardLink) {
+      return { ok: false, error: 'El link de pago AZUL / tarjeta debe iniciar con https://.' };
+    }
+
     const shop: ShopItem = {
       id: `shop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       ownerId: user.id,
@@ -1984,6 +1992,7 @@ export class BarbershopStoreService {
         Math.min(MAX_SHOP_CHAIR_COUNT, Math.round(input.chairCount ?? DEFAULT_SHOP_CHAIR_COUNT))
       ),
       bankAccounts: [],
+      cardPaymentLink: normalizedCardLink,
       photos: [],
       isOpen: true,
     };
@@ -2007,6 +2016,7 @@ export class BarbershopStoreService {
         | 'geofenceRadiusMeters'
         | 'chairCount'
         | 'bankAccounts'
+        | 'cardPaymentLink'
         | 'photos'
         | 'isOpen'
       >
@@ -2035,8 +2045,23 @@ export class BarbershopStoreService {
       }
     }
 
+    let normalizedCardLinkPatch: { cardPaymentLink?: string } = {};
+    if (patch.cardPaymentLink !== undefined) {
+      const rawLink = String(patch.cardPaymentLink ?? '').trim();
+      if (!rawLink) {
+        normalizedCardLinkPatch = { cardPaymentLink: undefined };
+      } else {
+        const safe = normalizeHttpsPaymentLink(rawLink);
+        if (!safe) {
+          return { ok: false, error: 'El link de pago AZUL / tarjeta debe iniciar con https://.' };
+        }
+        normalizedCardLinkPatch = { cardPaymentLink: safe };
+      }
+    }
+
     const sanitizedPatch = {
       ...patch,
+      ...normalizedCardLinkPatch,
       ...(typeof patch.chairCount === 'number'
         ? { chairCount: Math.max(1, Math.min(MAX_SHOP_CHAIR_COUNT, Math.round(patch.chairCount))) }
         : {}),

@@ -83,6 +83,7 @@ export class ProManagePage {
   shopLng = -69.9396;
   shopRadius = DEFAULT_GEOFENCE_ALERT_METERS;
   shopChairCount = DEFAULT_SHOP_CHAIR_COUNT;
+  shopCardPaymentLink = '';
   readonly maxChairCount = MAX_SHOP_CHAIR_COUNT;
 
   // Shop photo lightbox (QA-22)
@@ -152,6 +153,7 @@ export class ProManagePage {
     this.shopLng = shop?.longitude ?? -69.9396;
     this.shopRadius = shop?.geofenceRadiusMeters ?? DEFAULT_GEOFENCE_ALERT_METERS;
     this.shopChairCount = shop?.chairCount ?? DEFAULT_SHOP_CHAIR_COUNT;
+    this.shopCardPaymentLink = shop?.cardPaymentLink ?? '';
     this.newBankNumber = '';
     this.newBankHolder = this.store.currentUser()?.name ?? '';
     this.isShopModalOpen.set(true);
@@ -257,6 +259,7 @@ export class ProManagePage {
           longitude: this.shopLng,
           geofenceRadiusMeters: this.shopRadius,
           chairCount: this.shopChairCount,
+          cardPaymentLink: this.shopCardPaymentLink,
         });
         if (!res.ok) {
           await this.toast(res.error ?? 'No se pudo actualizar el local');
@@ -277,6 +280,7 @@ export class ProManagePage {
         longitude: this.shopLng,
         geofenceRadiusMeters: this.shopRadius,
         chairCount: this.shopChairCount,
+        cardPaymentLink: this.shopCardPaymentLink,
       });
       if (!res.ok) {
         await this.toast(res.error ?? 'No se pudo agregar el local');

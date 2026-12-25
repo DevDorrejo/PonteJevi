@@ -142,9 +142,23 @@ export interface ShopItem {
   geofenceRadiusMeters?: number;
   chairCount?: number;
   bankAccounts?: BankAccountInfo[];
+  cardPaymentLink?: string;
   loyaltyEnabled?: boolean;
   photos?: string[];
   isOpen: boolean;
+}
+
+export function normalizeHttpsPaymentLink(raw: string | null | undefined): string | undefined {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed || trimmed.length > 500) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' || !parsed.hostname) return undefined;
+    if (parsed.username || parsed.password) return undefined;
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
 }
 
 export interface ShopClientItem {

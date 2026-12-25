@@ -10,6 +10,7 @@ export type SubscriptionStatus =
 export type SubscriptionProvider =
   | 'trial'
   | 'bank_transfer'
+  | 'azul'
   | 'stripe'
   | 'google_play'
   | 'apple_iap'

@@ -297,6 +297,14 @@ export class ProQueuePage implements OnInit, OnDestroy {
     return shop?.bankAccounts ?? [];
   });
 
+  checkoutShopCardPaymentLink = computed<string | null>(() => {
+    const appt = this.checkoutAppointment();
+    const shop = appt?.shopId
+      ? this.store.getShopById(appt.shopId)
+      : (this.store.currentOwnerShops()[0] ?? null);
+    return shop?.cardPaymentLink ?? null;
+  });
+
   checkoutCashChangeDop = computed<number | null>(() => {
     const rec = this.checkoutCashReceived();
     if (rec === null || rec === undefined || !Number.isFinite(Number(rec))) return null;
@@ -508,6 +516,28 @@ export class ProQueuePage implements OnInit, OnDestroy {
       `Banco: ${acc.bankName} (${acc.accountType})\n` +
       `Cuenta: ${acc.accountNumber}\n` +
       `Titular: ${acc.holderName}`;
+    const phone = normalizePhoneForWhatsApp(appt?.clientPhone);
+    const encoded = encodeURIComponent(msg);
+    return phone ? `https://wa.me/${phone}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+  }
+
+  async copyCardPaymentLink(link: string): Promise<void> {
+    const total = this.money(this.checkoutTotalDop());
+    const text = `Link de pago con tarjeta / AZUL (${total}):\n${link}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      await this.toast('Link de pago AZUL copiado');
+    } catch {
+      await this.toast(link);
+    }
+  }
+
+  whatsappCardPaymentUrl(link: string): string {
+    const appt = this.checkoutAppointment();
+    const total = this.money(this.checkoutTotalDop());
+    const msg =
+      `Hola ${appt?.clientName ?? ''}, aquí tienes el link de pago AZUL / tarjeta por ${total}:\n` +
+      `${link}`;
     const phone = normalizePhoneForWhatsApp(appt?.clientPhone);
     const encoded = encodeURIComponent(msg);
     return phone ? `https://wa.me/${phone}?text=${encoded}` : `https://wa.me/?text=${encoded}`;

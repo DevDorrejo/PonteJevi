@@ -303,6 +303,15 @@
                 <button type="button" class="pj-edit-mini gold" (click)="addBankAccount()">+ Agregar cuenta bancaria</button>
               </div>
             }
+
+            <label class="pj-field">
+              <span>Link de pago AZUL / Tarjeta (opcional, HTTPS)</span>
+              <input
+                type="url"
+                [(ngModel)]="shopCardPaymentLink"
+                placeholder="https://pagos.azul.com.do/..."
+              />
+            </label>
           } @else {
             <app-working-hours-picker
               [(value)]="shopHours"

@@ -591,8 +591,8 @@
                   <span class="pj-pay-action-left">
                     <ion-icon name="card-outline" aria-hidden="true"></ion-icon>
                     <div>
-                      <strong>Tarjeta</strong>
-                      <small>Cobrar con tarjeta o Verifone</small>
+                      <strong>Tarjeta / Link AZUL</strong>
+                      <small>Cobrar con Verifone, tarjeta o link de pago AZUL</small>
                     </div>
                   </span>
                   <ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon>
@@ -649,10 +649,41 @@
             } @else if (checkoutStep() === 'card') {
               <div class="pj-checkout-summary">
                 <div class="pj-checkout-total">
-                  <span>Total a cobrar con tarjeta</span>
+                  <span>Total a cobrar con tarjeta / link</span>
                   <strong>{{ money(checkoutTotalDop()) }}</strong>
                 </div>
               </div>
+
+              <span class="pj-kicker">LINK DE PAGO AZUL / TARJETA</span>
+              @if (checkoutShopCardPaymentLink(); as payLink) {
+                <div class="pj-bank-card">
+                  <div class="pj-bank-head">
+                    <strong>AZUL · Pago con enlace</strong>
+                  </div>
+                  <span style="word-break:break-all">{{ payLink }}</span>
+                  <small>Abre el enlace o envíalo al cliente para pagar con tarjeta.</small>
+                  <div class="pj-bank-actions">
+                    <a class="pj-qr-sec-btn" style="text-decoration:none" [href]="payLink" target="_blank" rel="noopener noreferrer">
+                      <ion-icon name="open-outline" aria-hidden="true"></ion-icon>
+                      <span>Abrir</span>
+                    </a>
+                    <button type="button" class="pj-qr-sec-btn" (click)="copyCardPaymentLink(payLink)">
+                      <ion-icon name="copy-outline" aria-hidden="true"></ion-icon>
+                      <span>Copiar</span>
+                    </button>
+                    @if (plan().hasRebookingReminders) {
+                      <a class="pj-qr-sec-btn" style="text-decoration:none" [href]="whatsappCardPaymentUrl(payLink)" target="_blank" rel="noopener noreferrer">
+                        <ion-icon name="logo-whatsapp" aria-hidden="true"></ion-icon>
+                        <span>WhatsApp</span>
+                      </a>
+                    }
+                  </div>
+                </div>
+              } @else {
+                <div class="pj-chair-warn" style="border-color:var(--pj-line);background:var(--pj-panel-2);color:var(--pj-muted)">
+                  ¿Cobras con link de pago AZUL? Guárdalo en <strong>Negocio → Editar local</strong> para abrirlo o enviarlo por WhatsApp desde aquí.
+                </div>
+              }
 
               <div class="pj-two-col">
                 <label class="pj-field">
@@ -660,7 +691,7 @@
                   <input type="text" maxlength="4" [(ngModel)]="checkoutCardLast4" placeholder="1234" />
                 </label>
                 <label class="pj-field">
-                  <span>No. aprobación (opcional)</span>
+                  <span>No. aprobación / AZUL (opcional)</span>
                   <input type="text" [(ngModel)]="checkoutCardRef" placeholder="Ej. 849201" />
                 </label>
               </div>
