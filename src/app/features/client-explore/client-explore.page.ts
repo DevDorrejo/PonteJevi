@@ -82,6 +82,7 @@ export class ClientExplorePage implements OnInit, OnDestroy {
   private tileLayer?: L.TileLayer;
   private markersLayer?: L.LayerGroup;
   private userLayer?: L.LayerGroup;
+  private hasFittedMap = false;
 
   hasRealLocation = computed(() => Boolean(this.geo.currentPosition()));
   trustedBarberId = computed(() => this.store.currentUser()?.trustedBarberId ?? null);
@@ -247,6 +248,18 @@ export class ClientExplorePage implements OnInit, OnDestroy {
     return info.queueCount === 0 ? 'Libre' : `~${info.waitMinutes}m`;
   }
 
+  async openShopBooking(item: ShopWithMeta): Promise<void> {
+    if (item.barbers.length === 1) {
+      this.bookBarber(item.barbers[0].id);
+      return;
+    }
+    if (item.barbers.length > 1) {
+      await this.bookFastest(item.shop.id);
+      return;
+    }
+    await this.appToast.show('Esta barbería aún no tiene barberos disponibles.');
+  }
+
   async bookFastest(shopId?: string): Promise<void> {
     const pick = this.store.findFastestAvailableBarber(shopId);
     if (!pick) {
@@ -266,7 +279,7 @@ export class ClientExplorePage implements OnInit, OnDestroy {
       await this.locationPrompt.requestCurrentLocationWithPrompt();
       const pos = this.geo.currentPosition();
       if (this.map && pos) {
-        this.map.setView([pos.latitude, pos.longitude], 15, { animate: true });
+        this.hasFittedMap = false;
         this.renderMapMarkers();
       }
     } finally {
@@ -296,6 +309,7 @@ export class ClientExplorePage implements OnInit, OnDestroy {
     this.tileLayer = undefined;
     this.markersLayer = undefined;
     this.userLayer = undefined;
+    this.hasFittedMap = false;
   }
 
   private initMap(): void {
@@ -337,9 +351,11 @@ export class ClientExplorePage implements OnInit, OnDestroy {
     const shops = this.sortedShops();
     const selectedId = this.selectedShop()?.shop.id ?? null;
     const markers = L.layerGroup().addTo(this.map);
+    const boundsPoints: L.LatLngExpression[] = [];
 
     for (const item of shops) {
       if (!Number.isFinite(item.shop.latitude) || !Number.isFinite(item.shop.longitude)) continue;
+      boundsPoints.push([item.shop.latitude, item.shop.longitude]);
       const isSelected = item.shop.id === selectedId;
       const marker = L.circleMarker([item.shop.latitude, item.shop.longitude], {
         radius: isSelected ? 10 : 7,
@@ -362,6 +378,7 @@ export class ClientExplorePage implements OnInit, OnDestroy {
 
     const live = this.geo.currentPosition();
     if (live) {
+      boundsPoints.push([live.latitude, live.longitude]);
       const userGroup = L.layerGroup().addTo(this.map);
       L.circleMarker([live.latitude, live.longitude], {
         radius: 13,
@@ -378,6 +395,19 @@ export class ClientExplorePage implements OnInit, OnDestroy {
         fillOpacity: 1,
       }).addTo(userGroup);
       this.userLayer = userGroup;
+    }
+
+    if (!this.hasFittedMap && boundsPoints.length > 0) {
+      if (boundsPoints.length === 1) {
+        this.map.setView(boundsPoints[0], 15, { animate: false });
+      } else {
+        this.map.fitBounds(L.latLngBounds(boundsPoints), {
+          padding: [44, 44],
+          maxZoom: 15,
+          animate: false,
+        });
+      }
+      this.hasFittedMap = true;
     }
   }
 }

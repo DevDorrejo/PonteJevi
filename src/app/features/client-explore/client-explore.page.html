@@ -127,7 +127,7 @@
       </div>
 
       @if (selectedShop(); as item) {
-        <article class="pj-exp-card pj-map-selected-card">
+        <article class="pj-exp-card pj-map-selected-card pj-card-tappable" (click)="openShopBooking(item)">
           <div class="pj-card-top">
             <div class="pj-shop-badge">
               @if (item.shop.photos?.length) {
@@ -160,7 +160,7 @@
           @if (item.barbers.length > 0) {
             <div class="pj-shop-barbers">
               @for (b of item.barbers; track b.id) {
-                <button type="button" class="pj-mini-barber-btn" (click)="bookBarber(b.id)">
+                <button type="button" class="pj-mini-barber-btn" (click)="$event.stopPropagation(); bookBarber(b.id)">
                   <span class="pj-mini-av">{{ b.initials }}</span>
                   <span>{{ b.name }}</span>
                   <em class="pj-mini-wait">{{ barberMiniWait(b.id, item.isOpen) }}</em>
@@ -175,7 +175,7 @@
     } @else if (activeTab() === 'shops') {
       <div class="pj-exp-grid">
         @for (item of sortedShops(); track item.shop.id) {
-          <article class="pj-exp-card">
+          <article class="pj-exp-card pj-card-tappable" (click)="openShopBooking(item)">
             <div class="pj-card-top">
               <div class="pj-shop-badge">
                 @if (item.shop.photos?.length) {
@@ -208,14 +208,14 @@
             @if (item.barbers.length > 0) {
               <div class="pj-shop-barbers">
                 @for (b of item.barbers; track b.id) {
-                  <button type="button" class="pj-mini-barber-btn" (click)="bookBarber(b.id)">
+                  <button type="button" class="pj-mini-barber-btn" (click)="$event.stopPropagation(); bookBarber(b.id)">
                     <span class="pj-mini-av">{{ b.initials }}</span>
                     <span>{{ b.name }}</span>
                     <em class="pj-mini-wait">{{ barberMiniWait(b.id, item.isOpen) }}</em>
                   </button>
                 }
                 @if (item.barbers.length > 1) {
-                  <button type="button" class="pj-mini-fastest-btn" (click)="bookFastest(item.shop.id)">
+                  <button type="button" class="pj-mini-fastest-btn" (click)="$event.stopPropagation(); bookFastest(item.shop.id)">
                     <ion-icon name="flash-outline" aria-hidden="true"></ion-icon>
                     <span>Primer disponible</span>
                   </button>
@@ -230,7 +230,7 @@
     } @else {
       <div class="pj-exp-grid">
         @for (item of sortedBarbers(); track item.barber.id) {
-          <article class="pj-exp-card">
+          <article class="pj-exp-card pj-card-tappable" (click)="bookBarber(item.barber.id)">
             <div class="pj-card-top">
               <div class="pj-barber-av">{{ item.barber.initials }}</div>
               <div class="pj-card-info">
@@ -257,7 +257,7 @@
                 type="button"
                 class="pj-fav-btn"
                 [class.active]="trustedBarberId() === item.barber.id"
-                (click)="toggleFavorite(item.barber)"
+                (click)="$event.stopPropagation(); toggleFavorite(item.barber)"
               >
                 <ion-icon
                   [name]="trustedBarberId() === item.barber.id ? 'star' : 'star-outline'"
@@ -265,7 +265,7 @@
                 ></ion-icon>
                 <span>{{ trustedBarberId() === item.barber.id ? 'Favorito' : 'Favorito' }}</span>
               </button>
-              <button type="button" class="pj-book-btn" (click)="bookBarber(item.barber.id)">
+              <button type="button" class="pj-book-btn" (click)="$event.stopPropagation(); bookBarber(item.barber.id)">
                 Ver cortes →
               </button>
             </div>

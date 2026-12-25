@@ -273,7 +273,7 @@
                 <span class="pj-trusted-kicker">DISPONIBLES PARA RESERVAR</span>
                 <h3>Agenda en un toque</h3>
               </div>
-              <span class="pj-discover-count">{{ quickDiscoveryBarbers().length }} disponibles</span>
+              <span class="pj-discover-count">{{ quickDiscoveryBarbers().length === 1 ? '1 disponible' : quickDiscoveryBarbers().length + ' disponibles' }}</span>
             </div>
 
             @if (quickDiscoveryBarbers().length > 0) {

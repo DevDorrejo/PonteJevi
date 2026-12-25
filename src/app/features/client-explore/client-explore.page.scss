@@ -503,13 +503,13 @@
 
 .pj-nearby-map-host {
   width: 100%;
-  height: 360px;
+  height: 300px;
   background: #181a1f;
 }
 
 @media (min-width: 768px) {
   .pj-nearby-map-host {
-    height: 430px;
+    height: 320px;
   }
 }
 
@@ -574,4 +574,14 @@
 
 .pj-map-selected-card {
   margin-top: 2px;
+}
+
+.pj-card-tappable {
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 120ms ease;
+}
+
+.pj-card-tappable:active {
+  border-color: rgba(218, 185, 120, 0.7);
+  transform: scale(0.992);
 }
