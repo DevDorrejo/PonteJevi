@@ -102,7 +102,7 @@ export class AdminSubscriptionsPage implements OnInit {
   }
 
   inspectUser(userId: string): void {
-    void this.router.navigate(['/admin/users', userId]);
+    window.open(`https://admin.pontejevi.app/admin/users/${userId}`, '_blank', 'noopener,noreferrer');
   }
 
   planName(tier: string): string {

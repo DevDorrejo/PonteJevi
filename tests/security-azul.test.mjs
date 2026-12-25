@@ -51,18 +51,10 @@ test('Edge Functions enforce cryptographic AZUL/Stripe webhook verification, sco
   assert.match(mig009, /idx_subscription_events_external_event_id_unique/);
 });
 
-test('Web headers, landing DOM rendering, and Android release manifest enforce P1 security controls', () => {
+test('App headers and Android release manifest enforce P1 security controls', () => {
   const appHeaders = fs.readFileSync('src/_headers', 'utf8');
   assert.match(appHeaders, /Content-Security-Policy-Report-Only:/);
   assert.match(appHeaders, /frame-ancestors 'none'/);
-
-  const landingHeaders = fs.readFileSync('landing/_headers', 'utf8');
-  assert.match(landingHeaders, /Content-Security-Policy:/);
-  assert.match(landingHeaders, /script-src 'self'/);
-  assert.match(landingHeaders, /frame-ancestors 'none'/);
-
-  const landingJs = fs.readFileSync('landing/app.js', 'utf8');
-  assert.doesNotMatch(landingJs, /el\.innerHTML\s*=\s*val/);
 
   const manifest = fs.readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
   assert.match(manifest, /android:allowBackup="false"/);

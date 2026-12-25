@@ -116,10 +116,13 @@ export const routes: Routes = [
       import('./features/pro-store/pro-store.page').then((m) => m.ProStorePage),
   },
   {
-    path: 'admin',
+    path: 'admin/subscriptions',
     canActivate: [requireSuperAdminGuard],
     data: { preload: false },
-    loadChildren: () => import('./features/admin/admin.routes').then((m) => m.ADMIN_ROUTES),
+    loadComponent: () =>
+      import('./features/admin-subscriptions/admin-subscriptions.page').then(
+        (m) => m.AdminSubscriptionsPage
+      ),
   },
   {
     path: 'pro/clients',

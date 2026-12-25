@@ -279,9 +279,9 @@ export class SuperAdminModeCardComponent {
     await this.router.navigateByUrl('/admin/subscriptions');
   }
 
-  async openAdminConsole(): Promise<void> {
+  openAdminConsole(): void {
     this.modeSwitched.emit();
-    await this.router.navigateByUrl('/admin/overview');
+    window.open('https://admin.pontejevi.app', '_blank', 'noopener,noreferrer');
   }
 
   readonly barberPlans = getPlansByTrack('barber');
