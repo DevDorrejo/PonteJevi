@@ -149,3 +149,12 @@ export function normalizePhoneForWhatsApp(raw?: string | null): string {
   }
   return digits.length === 10 ? `1${digits}` : digits;
 }
+
+export function isValidPhoneNumber(localNumber?: string | null, dialCode = '+1'): boolean {
+  const cleanDial = (dialCode || '+1').trim();
+  if (cleanDial === '+1') {
+    return normalizePhoneDigits(localNumber).length === 10;
+  }
+  const digits = (localNumber ?? '').replace(/\D/g, '');
+  return digits.length >= 7 && digits.length <= 12;
+}

@@ -53,13 +53,26 @@ export class CloudSyncService {
   lastCloudSyncAt = signal<string | null>(null);
   lastSyncError = signal<string | null>(null);
 
-  async getSessionUser(): Promise<{ id: string; email: string; name: string } | null> {
+  async getSessionUser(): Promise<{
+    id: string;
+    email: string;
+    name: string;
+    isSuperAdmin: boolean;
+  } | null> {
     const client = this.supabase.client;
     if (!client || !this.supabase.isCloudReady()) return null;
     try {
       const { data, error } = await client.auth.getSession();
       if (error || !data.session?.user) return null;
       const u = data.session.user;
+      let isSuperAdmin = Boolean(u.app_metadata?.['is_super_admin']);
+      if (!isSuperAdmin) {
+        const { data: fresh } = await client.auth.getUser();
+        if (fresh.user?.app_metadata?.['is_super_admin']) {
+          isSuperAdmin = true;
+          await client.auth.refreshSession();
+        }
+      }
       const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
       const rawName = typeof meta['full_name'] === 'string'
         ? meta['full_name']
@@ -70,13 +83,14 @@ export class CloudSyncService {
         id: u.id,
         email: (u.email ?? '').toLowerCase(),
         name: rawName,
+        isSuperAdmin,
       };
     } catch {
       return null;
     }
   }
 
-  async fetchSnapshot(userId: string): Promise<CloudSnapshot | null> {
+  async fetchSnapshot(userId: string, sessionIsSuperAdmin = false): Promise<CloudSnapshot | null> {
     const client = this.supabase.client;
     if (!client || !this.supabase.isCloudReady() || !isUuid(userId)) {
       return null;
@@ -331,6 +345,7 @@ export class CloudSyncService {
           clientGeofenceAlertMeters: Number(pRow['client_geofence_alert_meters'] ?? 250),
           planTier: normalizePlanTier(String(pRow['plan_tier'] ?? 'barber_free')) as PlanTier,
           barberId: ownedBarber?.id,
+          isSuperAdmin: Boolean(sessionIsSuperAdmin),
           homeLocation:
             pRow['home_latitude'] != null && pRow['home_longitude'] != null
               ? {

@@ -268,6 +268,7 @@ export interface UserAccount {
   preferredCutNote?: string;
   monthlySavingsTargetPct?: number;
   password?: string;
+  isSuperAdmin?: boolean;
 }
 
 export interface ServiceItem {

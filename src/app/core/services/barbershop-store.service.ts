@@ -848,6 +848,7 @@ export class BarbershopStoreService {
 
   currentUser = computed(() => this.state().currentUser);
   isAuthenticated = computed(() => this.state().currentUser !== null);
+  isSuperAdmin = computed(() => Boolean(this.state().currentUser?.isSuperAdmin));
   currentRole = computed<UserRole>(() => this.state().currentUser?.role ?? 'client');
   isProUser = computed(() => {
     const role = this.currentRole();
@@ -1309,19 +1310,33 @@ export class BarbershopStoreService {
   }
 
   completeGoogleSignIn(input: {
+    id?: string;
     email: string;
     name: string;
     role: UserRole;
     shopName?: string;
     district?: string;
+    phone?: string;
+    isSuperAdmin?: boolean;
   }): UserAccount {
     const normalized = input.email.trim().toLowerCase();
     const existing = this.state().registeredAccounts.find(
-      (acc) => acc.email.toLowerCase() === normalized
+      (acc) => (input.id && acc.id === input.id) || acc.email.toLowerCase() === normalized
     );
     if (existing) {
-      const user = this.sanitizeUser(existing);
-      this.updateState((current) => ({ ...current, currentUser: user }));
+      const merged: UserAccount = {
+        ...existing,
+        ...(input.isSuperAdmin !== undefined ? { isSuperAdmin: input.isSuperAdmin } : {}),
+        ...(input.phone?.trim() ? { phone: input.phone.trim() } : {}),
+      };
+      const user = this.sanitizeUser(merged);
+      this.updateState((current) => ({
+        ...current,
+        currentUser: user,
+        registeredAccounts: current.registeredAccounts.map((acc) =>
+          acc.id === existing.id ? merged : acc
+        ),
+      }));
       if (user.role === 'client' && user.openTrustedCatalogFirst && user.trustedBarberId) {
         this.pendingAutoOpenTrustedCatalog.set(true);
       }
@@ -1329,12 +1344,15 @@ export class BarbershopStoreService {
     }
 
     const result = this.registerAccount({
+      id: input.id,
       name: input.name.trim() || normalized.split('@')[0],
       email: normalized,
       password: '',
       role: input.role,
       shopName: input.shopName,
       district: input.district,
+      phone: input.phone,
+      isSuperAdmin: input.isSuperAdmin,
       provider: 'google',
     });
     return result.user!;
@@ -1367,6 +1385,7 @@ export class BarbershopStoreService {
   }
 
   registerAccount(input: {
+    id?: string;
     name: string;
     email: string;
     password: string;
@@ -1374,6 +1393,7 @@ export class BarbershopStoreService {
     shopName?: string;
     district?: string;
     phone?: string;
+    isSuperAdmin?: boolean;
     provider?: UserAccount['provider'];
   }): { ok: boolean; error?: string; user?: UserAccount } {
     const cleanName = input.name.trim();
@@ -1388,11 +1408,15 @@ export class BarbershopStoreService {
       return { ok: false, error: 'Ya existe una cuenta registrada con ese correo.' };
     }
 
-    const userId = `user-${Date.now()}`;
+    const genId = (prefix: string): string =>
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${prefix}-${Date.now()}`;
+    const userId = input.id?.trim() || genId('user');
     const planTier: PlanTier = input.role === 'shop_owner' ? 'shop_essential' : 'barber_free';
     const isPro = input.role === 'barber' || input.role === 'shop_owner';
-    const shopId = isPro ? `shop-${Date.now()}` : undefined;
-    const barberId = isPro ? `barber-${Date.now()}` : undefined;
+    const shopId = isPro ? genId('shop') : undefined;
+    const barberId = isPro ? genId('barber') : undefined;
     const shopName =
       input.shopName?.trim() ||
       (input.role === 'shop_owner'
@@ -1410,8 +1434,9 @@ export class BarbershopStoreService {
       provider: input.provider ?? 'password',
       barberId,
       phone: input.phone?.trim(),
+      isSuperAdmin: Boolean(input.isSuperAdmin),
       avatarInitials: computeInitials(cleanName),
-      trustedBarberId: input.role === 'client' ? 'barber-jose' : null,
+      trustedBarberId: input.role === 'client' && !environment.production ? 'barber-jose' : null,
       openTrustedCatalogFirst: input.role === 'client',
       clientGeofenceAlertMeters: DEFAULT_GEOFENCE_ALERT_METERS,
     };
@@ -1455,7 +1480,7 @@ export class BarbershopStoreService {
           workingHours: 'Lun - Sáb · 9:00 AM - 7:30 PM',
           services: [
             {
-              id: `srv-${Date.now()}-1`,
+              id: genId('srv'),
               barberId: barberId!,
               shopId,
               name: 'Skin Fade',
@@ -1491,13 +1516,22 @@ export class BarbershopStoreService {
 
   async syncFromCloud(userId?: string): Promise<boolean> {
     if (!this.cloudSync) return false;
-    const sessionUser = userId ? { id: userId } : await this.cloudSync.getSessionUser();
-    if (!sessionUser?.id) return false;
-    const snap = await this.cloudSync.fetchSnapshot(sessionUser.id);
+    const sessionUser = await this.cloudSync.getSessionUser();
+    const targetId = userId ?? sessionUser?.id;
+    if (!targetId) return false;
+    const sessionIsSuperAdmin = Boolean(sessionUser?.isSuperAdmin);
+    const snap = await this.cloudSync.fetchSnapshot(targetId, sessionIsSuperAdmin);
     if (!snap) return false;
     this.state.update((current) => ({
       ...current,
-      currentUser: snap.profile ?? current.currentUser,
+      currentUser: snap.profile
+        ? snap.profile
+        : current.currentUser
+          ? {
+              ...current.currentUser,
+              isSuperAdmin: sessionIsSuperAdmin || Boolean(current.currentUser.isSuperAdmin),
+            }
+          : null,
       shops: snap.shops.length > 0 || environment.production ? snap.shops : current.shops,
       barbers: snap.barbers.length > 0 || environment.production ? snap.barbers : current.barbers,
       appointments:
@@ -1515,7 +1549,7 @@ export class BarbershopStoreService {
           : current.dailyCashCloses,
     }));
     this.cloudSync.subscribeRealtime(() => {
-      void this.syncFromCloud(sessionUser.id);
+      void this.syncFromCloud(targetId);
     });
     return true;
   }
@@ -1717,6 +1751,147 @@ export class BarbershopStoreService {
 
   upgradeBarberToBarbershop(shopName?: string): { ok: boolean; error?: string } {
     return this.switchPlanTier('shop_pro', shopName);
+  }
+
+  switchSuperAdminMode(
+    role: UserRole,
+    planTier?: PlanTier
+  ): { ok: boolean; error?: string; route?: string } {
+    const user = this.currentUser();
+    if (!user || !user.isSuperAdmin) {
+      return { ok: false, error: 'Solo el super-admin puede cambiar de modo.' };
+    }
+
+    if (role === 'client') {
+      this.updateState((current) => {
+        const updatedUser: UserAccount = { ...user, role: 'client' };
+        const hasExisting = current.registeredAccounts.some((acc) => acc.id === user.id);
+        const updatedAccounts = hasExisting
+          ? current.registeredAccounts.map((acc) =>
+              acc.id === user.id ? { ...acc, role: 'client' as UserRole } : acc
+            )
+          : [...current.registeredAccounts, updatedUser];
+        return {
+          ...current,
+          currentUser: this.sanitizeUser(updatedUser),
+          registeredAccounts: updatedAccounts,
+        };
+      });
+      return { ok: true, route: '/client/home' };
+    }
+
+    const nextTier: PlanTier =
+      planTier ?? (role === 'shop_owner' ? 'shop_pro' : 'barber_free');
+    const def = getPlanDefinition(nextTier);
+    const nextRole: UserRole = def.track === 'barbershop' ? 'shop_owner' : 'barber';
+    const nextKind: BarberKind = def.track === 'barbershop' ? 'barbershop' : 'independent';
+
+    const genId = (prefix: string): string =>
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${prefix}-${Date.now()}`;
+
+    this.updateState((current) => {
+      const existingShop = (current.shops ?? []).find((s) => s.ownerId === user.id);
+      const existingBarber = current.barbers.find(
+        (b) => b.ownerId === user.id || (user.barberId ? b.id === user.barberId : false)
+      );
+
+      const firstName = user.name.trim().split(/\s+/)[0] || 'Jevi';
+      const defaultShopName =
+        nextRole === 'shop_owner' ? `Barbería ${firstName}` : `Studio ${firstName}`;
+      const shopId = existingShop?.id ?? existingBarber?.shopId ?? genId('shop');
+      const barberId = existingBarber?.id ?? genId('barber');
+
+      const ensuredShops = existingShop
+        ? (current.shops ?? [])
+        : [
+            ...(current.shops ?? []),
+            {
+              id: shopId,
+              ownerId: user.id,
+              name: existingBarber?.shopName || defaultShopName,
+              district: existingBarber?.district || 'Santo Domingo',
+              address: existingBarber?.address || 'Santo Domingo',
+              workingHours: existingBarber?.workingHours || 'Lun - Sáb · 9:00 AM - 7:30 PM',
+              latitude: existingBarber?.latitude ?? 18.4721,
+              longitude: existingBarber?.longitude ?? -69.9396,
+              geofenceRadiusMeters: DEFAULT_GEOFENCE_ALERT_METERS,
+              photos: [],
+              isOpen: true,
+            },
+          ];
+
+      const ensuredBarbers = existingBarber
+        ? current.barbers.map((barber) =>
+            barber.id === existingBarber.id
+              ? { ...barber, planTier: nextTier, kind: nextKind, shopId }
+              : barber
+          )
+        : [
+            ...current.barbers,
+            {
+              id: barberId,
+              ownerId: user.id,
+              shopId,
+              planTier: nextTier,
+              commissionPct: nextRole === 'shop_owner' ? 60 : 100,
+              name: user.name,
+              shopName: existingShop?.name || defaultShopName,
+              specialty: 'Cortes modernos y barba',
+              kind: nextKind,
+              district: existingShop?.district || 'Santo Domingo',
+              address: existingShop?.address || 'Santo Domingo',
+              latitude: existingShop?.latitude ?? 18.4721,
+              longitude: existingShop?.longitude ?? -69.9396,
+              rating: 5.0,
+              reviewCount: 0,
+              chairLabel: nextRole === 'shop_owner' ? 'Silla #1' : 'Estudio #1',
+              initials: computeInitials(user.name),
+              isAvailable: true,
+              workingHours: existingShop?.workingHours || 'Lun - Sáb · 9:00 AM - 7:30 PM',
+              services: [
+                {
+                  id: genId('srv'),
+                  barberId,
+                  shopId,
+                  name: 'Skin Fade',
+                  category: 'Corte',
+                  durationMinutes: 35,
+                  priceDop: 500,
+                  presetKey: 'skin-fade',
+                  imageUrl: getPresetImageUrl('skin-fade'),
+                  active: true,
+                },
+              ],
+            },
+          ];
+
+      const updatedUser: UserAccount = {
+        ...user,
+        role: nextRole,
+        planTier: nextTier,
+        barberId,
+      };
+      const hasExisting = current.registeredAccounts.some((acc) => acc.id === user.id);
+      const updatedAccounts = hasExisting
+        ? current.registeredAccounts.map((acc) =>
+            acc.id === user.id
+              ? { ...acc, role: nextRole, planTier: nextTier, barberId }
+              : acc
+          )
+        : [...current.registeredAccounts, updatedUser];
+
+      return {
+        ...current,
+        currentUser: this.sanitizeUser(updatedUser),
+        registeredAccounts: updatedAccounts,
+        shops: ensuredShops,
+        barbers: ensuredBarbers,
+      };
+    });
+
+    return { ok: true, route: '/pro/queue' };
   }
 
   // ---------------------------------------------------------------------------
