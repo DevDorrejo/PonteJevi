@@ -2,6 +2,7 @@ import '@angular/compiler';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  CLEAN_DARK_MAP_TILE_URL,
   OSM_TILE_URL,
   parseNominatimPlace,
   parseNominatimSearchResults,
@@ -91,6 +92,15 @@ test('OSM_TILE_URL usa OpenStreetMap gratuito sin CartoDB ni llaves API', () => 
   assert.match(OSM_TILE_URL, /^https:\/\/tile\.openstreetmap\.org\/\{z\}\/\{x\}\/\{y\}\.png$/);
   assert.ok(!OSM_TILE_URL.includes('cartocdn'));
   assert.ok(!/key=|token=|apikey=/i.test(OSM_TILE_URL));
+});
+
+test('CLEAN_DARK_MAP_TILE_URL usa Esri World Street Map sin CartoDB ni llaves API', () => {
+  assert.equal(
+    CLEAN_DARK_MAP_TILE_URL,
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
+  );
+  assert.ok(!CLEAN_DARK_MAP_TILE_URL.includes('cartocdn'));
+  assert.ok(!/key=|token=|apikey=/i.test(CLEAN_DARK_MAP_TILE_URL));
 });
 
 test('parseNominatimSearchResults extrae dirección y sector en RD y descarta entradas inválidas', () => {

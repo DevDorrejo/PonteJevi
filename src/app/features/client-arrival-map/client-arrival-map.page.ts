@@ -15,7 +15,6 @@ import * as L from 'leaflet';
 import { GeoPoint, formatDistance } from '../../core/models/location.model';
 import {
   CLEAN_DARK_MAP_ATTRIBUTION,
-  CLEAN_DARK_MAP_SUBDOMAINS,
   CLEAN_DARK_MAP_TILE_URL,
   OSM_MAX_ZOOM,
 } from '../../core/models/osm.model';
@@ -294,7 +293,6 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
     L.tileLayer(CLEAN_DARK_MAP_TILE_URL, {
       maxZoom: OSM_MAX_ZOOM,
       attribution: CLEAN_DARK_MAP_ATTRIBUTION,
-      subdomains: CLEAN_DARK_MAP_SUBDOMAINS,
     }).addTo(this.map);
   }
 

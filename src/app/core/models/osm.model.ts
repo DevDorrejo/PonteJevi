@@ -5,9 +5,9 @@ export const OSM_TILE_ATTRIBUTION =
   '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
 export const OSM_MAX_ZOOM = 19;
 export const CLEAN_DARK_MAP_TILE_URL =
-  'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-export const CLEAN_DARK_MAP_ATTRIBUTION = '© OpenStreetMap · © CARTO';
-export const CLEAN_DARK_MAP_SUBDOMAINS = 'abcd';
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+export const CLEAN_DARK_MAP_ATTRIBUTION = 'Tiles © Esri';
+export const CLEAN_DARK_MAP_SUBDOMAINS = '';
 export const ESRI_SATELLITE_TILE_URL =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 export const ESRI_SATELLITE_ATTRIBUTION = 'Imagery © Esri';

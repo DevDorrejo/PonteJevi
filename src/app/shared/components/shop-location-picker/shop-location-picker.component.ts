@@ -247,7 +247,7 @@ export class ShopLocationPickerComponent implements AfterViewInit, OnChanges, On
     const layer = L.tileLayer(isSat ? ESRI_SATELLITE_TILE_URL : CLEAN_DARK_MAP_TILE_URL, {
       maxZoom: isSat ? ESRI_SATELLITE_MAX_ZOOM : OSM_MAX_ZOOM,
       attribution: isSat ? ESRI_SATELLITE_ATTRIBUTION : CLEAN_DARK_MAP_ATTRIBUTION,
-      ...(isSat ? {} : { subdomains: CLEAN_DARK_MAP_SUBDOMAINS }),
+      ...(!isSat && CLEAN_DARK_MAP_SUBDOMAINS ? { subdomains: CLEAN_DARK_MAP_SUBDOMAINS } : {}),
     }).addTo(targetMap);
     layer.bringToBack();
     if (isFull) {
