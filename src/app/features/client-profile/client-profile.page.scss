@@ -5,7 +5,7 @@
 .pj-profile-wrap {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 16px 16px 56px;
+  padding: 16px 16px 108px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -33,7 +33,7 @@
 
 @media (min-width: 768px) {
   .pj-profile-wrap {
-    padding: 22px 24px 56px;
+    padding: 22px 24px 108px;
   }
 
   .pj-profile-grid {

@@ -42,6 +42,43 @@
 
         <app-email-change-card></app-email-change-card>
         <app-report-issue-card></app-report-issue-card>
+
+        <section class="pj-card-box">
+          <div class="pj-history-head">
+            <span class="pj-kicker">MI HISTORIAL DE CORTES</span>
+            <span class="pj-history-count">{{ cutHistory().length }}</span>
+          </div>
+          @if (cutHistory().length === 0) {
+            <p class="pj-helper-text">Aquí aparecerán tus cortes completados, notas y fotos de referencia.</p>
+          } @else {
+            <div class="pj-passport-list">
+              @for (item of cutHistory(); track item.id) {
+                <article class="pj-passport-item">
+                  @if (item.referenceImage) {
+                    <img [src]="item.referenceImage" alt="Referencia" class="pj-passport-thumb" />
+                  } @else {
+                    <div class="pj-passport-icon">
+                      <ion-icon name="cut-outline" aria-hidden="true"></ion-icon>
+                    </div>
+                  }
+                  <div class="pj-passport-meta">
+                    <strong>{{ item.serviceName }}</strong>
+                    <span>{{ item.barberName }} · {{ historyDateText(item) }}</span>
+                    @if (item.notes) {
+                      <small>{{ item.notes }}</small>
+                    }
+                    @if (item.clientRating) {
+                      <small class="pj-passport-stars">★ {{ item.clientRating }}/5</small>
+                    }
+                  </div>
+                  <button type="button" class="pj-repeat-mini-btn" (click)="repeatCutFromHistory(item)">
+                    Repetir
+                  </button>
+                </article>
+              }
+            </div>
+          }
+        </section>
       </div>
 
       <!-- Right column: Trusted Barber & Home Location -->
@@ -78,54 +115,19 @@
         <section class="pj-card-box">
           <span class="pj-kicker">MI UBICACIÓN DE CASA</span>
           <p class="pj-helper-text">
-            Usamos esta ubicación para ordenar tus barberos favoritos y Explorar por cercanía.
+            Ordena tus barberos favoritos y Explorar por cercanía.
           </p>
           <app-shop-location-picker
             [latitude]="homeLat"
             [longitude]="homeLng"
             [showGeofence]="false"
+            [showDirections]="false"
+            [locationLabel]="homeLocationLabel()"
             [title]="''"
             (locationChange)="onHomeLocationChanged($event)"
           ></app-shop-location-picker>
         </section>
       </div>
     </div>
-
-    <section class="pj-card-box">
-      <div class="pj-history-head">
-        <span class="pj-kicker">MI HISTORIAL DE CORTES</span>
-        <span class="pj-history-count">{{ cutHistory().length }}</span>
-      </div>
-      @if (cutHistory().length === 0) {
-        <p class="pj-helper-text">Aquí aparecerán tus cortes completados, notas y fotos de referencia.</p>
-      } @else {
-        <div class="pj-passport-list">
-          @for (item of cutHistory(); track item.id) {
-            <article class="pj-passport-item">
-              @if (item.referenceImage) {
-                <img [src]="item.referenceImage" alt="Referencia" class="pj-passport-thumb" />
-              } @else {
-                <div class="pj-passport-icon">
-                  <ion-icon name="cut-outline" aria-hidden="true"></ion-icon>
-                </div>
-              }
-              <div class="pj-passport-meta">
-                <strong>{{ item.serviceName }}</strong>
-                <span>{{ item.barberName }} · {{ historyDateText(item) }}</span>
-                @if (item.notes) {
-                  <small>{{ item.notes }}</small>
-                }
-                @if (item.clientRating) {
-                  <small class="pj-passport-stars">★ {{ item.clientRating }}/5</small>
-                }
-              </div>
-              <button type="button" class="pj-repeat-mini-btn" (click)="repeatCutFromHistory(item)">
-                Repetir
-              </button>
-            </article>
-          }
-        </div>
-      }
-    </section>
   </div>
 </ion-content>

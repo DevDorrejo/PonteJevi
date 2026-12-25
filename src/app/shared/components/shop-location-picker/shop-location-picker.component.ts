@@ -61,6 +61,8 @@ export class ShopLocationPickerComponent implements AfterViewInit, OnChanges, On
   @Input() longitude = -69.9396;
   @Input() geofenceRadiusMeters = 250;
   @Input() showGeofence = true;
+  @Input() showDirections = true;
+  @Input() locationLabel = '';
   @Input() title = 'UBICACIÓN DEL LOCAL';
   @Output() locationChange = new EventEmitter<ShopLocationChange>();
 
@@ -111,6 +113,10 @@ export class ShopLocationPickerComponent implements AfterViewInit, OnChanges, On
     this.map = undefined;
     this.fullMap?.remove();
     this.fullMap = undefined;
+  }
+
+  displayLocationLabel(): string {
+    return this.resolvedAddress() || this.locationLabel.trim();
   }
 
   openExternalNavigation(): void {

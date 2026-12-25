@@ -1,17 +1,15 @@
 <div class="pj-loc-picker">
-  <div class="pj-loc-head">
-    @if (title) {
+  @if (title) {
+    <div class="pj-loc-head">
       <span class="pj-loc-kicker">{{ title }}</span>
-    }
-    <span class="pj-loc-coords">{{ latitude.toFixed(4) }}, {{ longitude.toFixed(4) }}</span>
-  </div>
+    </div>
+  }
 
   <!-- Promoted primary GPS button at the top (QA-11) -->
   <button type="button" class="pj-gps-hero-btn" (click)="useCurrentGps()" [disabled]="isLocating()">
     <ion-icon name="locate-outline" aria-hidden="true"></ion-icon>
     <span>{{ isLocating() ? 'Buscando tu ubicación...' : 'Usar mi ubicación actual' }}</span>
   </button>
-  <p class="pj-gps-hero-hint">¿No sabes la dirección exacta? Usa tu ubicación y marcamos el punto automáticamente.</p>
 
   @if (gpsError()) {
     <span class="pj-gps-feedback error">{{ gpsError() }}</span>
@@ -72,19 +70,21 @@
       <ion-icon name="map-outline" aria-hidden="true"></ion-icon>
       <span>Ampliar</span>
     </button>
-    <button type="button" class="pj-map-action-pill gold" (click)="openExternalNavigation()">
-      <ion-icon name="navigate-outline" aria-hidden="true"></ion-icon>
-      <span>Cómo llegar</span>
-    </button>
+    @if (showDirections) {
+      <button type="button" class="pj-map-action-pill gold" (click)="openExternalNavigation()">
+        <ion-icon name="navigate-outline" aria-hidden="true"></ion-icon>
+        <span>Cómo llegar</span>
+      </button>
+    }
   </div>
 
   <div #pickerMap class="pj-picker-map" [class.pj-osm-dark]="mapStyle() === 'street'"></div>
-  <small class="pj-osm-hint">Toca el mapa para mover el punto · Usa «Ampliar» para explorar mejor.</small>
+  <small class="pj-osm-hint">Toca el mapa para ajustar el punto.</small>
 
-  @if (resolvedAddress()) {
+  @if (displayLocationLabel()) {
     <div class="pj-osm-resolved">
       <ion-icon name="location-outline" aria-hidden="true"></ion-icon>
-      <span>{{ resolvedAddress() }}</span>
+      <span>{{ displayLocationLabel() }}</span>
     </div>
   }
 
@@ -128,10 +128,12 @@
               <button type="button" [class.active]="mapStyle() === 'street'" (click)="setMapStyle('street')">Mapa</button>
               <button type="button" [class.active]="mapStyle() === 'satellite'" (click)="setMapStyle('satellite')">Satélite</button>
             </div>
-            <button type="button" class="pj-map-action-pill gold" (click)="openExternalNavigation()">
-              <ion-icon name="navigate-outline" aria-hidden="true"></ion-icon>
-              <span>Cómo llegar</span>
-            </button>
+            @if (showDirections) {
+              <button type="button" class="pj-map-action-pill gold" (click)="openExternalNavigation()">
+                <ion-icon name="navigate-outline" aria-hidden="true"></ion-icon>
+                <span>Cómo llegar</span>
+              </button>
+            }
           </div>
         </div>
         <div class="pj-tabbed-body" style="padding:0;overflow:hidden">

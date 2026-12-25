@@ -51,6 +51,12 @@ export class ClientProfilePage implements OnInit {
   homeLat = DEFAULT_HOME_REF.latitude;
   homeLng = DEFAULT_HOME_REF.longitude;
 
+  homeLocationLabel = computed(() => {
+    const h = this.homeLocation();
+    if (!h) return '';
+    return [h.address, h.district].filter(Boolean).join(', ');
+  });
+
   trustedBarber = computed(() => this.store.getBarberById(this.trustedBarberId));
   cutHistory = computed<AppointmentItem[]>(() => this.store.clientCompletedHistory().slice(0, 6));
 
