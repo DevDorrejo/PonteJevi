@@ -306,12 +306,36 @@ export interface SmartTimeSlot {
   isPast: boolean;
 }
 
+export type BookingDayStatus = 'open' | 'closed' | 'holiday' | 'special';
+
+const FULL_MONTHS_ES = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
+
 export interface SmartDaySlot {
   id: string;
   dateKey: string;
   label: string;
   dayShort: string;
   subLabel: string;
+  weekdayShort: string;
+  dayNumber: number;
+  monthShort: string;
+  monthFull: string;
+  year: number;
+  statusKind: BookingDayStatus;
+  availableCount: number;
   isClosed: boolean;
   closedReason?: string;
   overrideLabel?: string;
@@ -463,12 +487,38 @@ export function buildSmartBookingDays(options: {
       }
     }
 
+    const weekdayShort = offset === 0 ? 'Hoy' : offset === 1 ? 'Mañana' : shortDayName;
+    const monthShort = shortMonth
+      ? shortMonth.charAt(0).toUpperCase() + shortMonth.slice(1)
+      : '';
+    const monthFull = FULL_MONTHS_ES[dayDate.getMonth()] ?? monthShort;
+    const year = dayDate.getFullYear();
+
+    const statusKind: BookingDayStatus = override?.isClosed
+      ? override.reason?.trim()
+        ? 'holiday'
+        : 'closed'
+      : override && !override.isClosed
+        ? 'special'
+        : isClosed
+          ? 'closed'
+          : 'open';
+
+    const availableCount = timeSlots.filter((s) => !s.booked && !s.isPast).length;
+
     results.push({
       id: dateKey,
       dateKey,
       label,
       dayShort,
       subLabel,
+      weekdayShort,
+      dayNumber: dayNum,
+      monthShort,
+      monthFull,
+      year,
+      statusKind,
+      availableCount,
       isClosed,
       closedReason,
       overrideLabel,
@@ -477,6 +527,19 @@ export function buildSmartBookingDays(options: {
   }
 
   return results;
+}
+
+export function formatBookingRangeMonth(days: SmartDaySlot[]): string {
+  if (!days.length) return '';
+  const first = days[0];
+  const last = days[days.length - 1];
+  if (first.year === last.year && first.monthFull === last.monthFull) {
+    return `${first.monthFull} ${first.year}`;
+  }
+  if (first.year === last.year) {
+    return `${first.monthShort} – ${last.monthShort} ${first.year}`;
+  }
+  return `${first.monthShort} ${first.year} – ${last.monthShort} ${last.year}`;
 }
 
 export function formatClosedDayMessage(reason?: string | null): string {

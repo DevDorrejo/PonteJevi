@@ -25,6 +25,7 @@ import { evaluateArrivalSync } from '../src/app/core/models/routing.model.ts';
 import {
   buildSmartBookingDays,
   findActiveScheduleOverride,
+  formatBookingRangeMonth,
   formatScheduleOverride,
   formatWorkingHours,
   isOpenNow,
@@ -820,4 +821,36 @@ test('Precio opcional en cortes, precio personal del cliente y precio acordado p
 
   store.setClientCutPrice(barber.id, srvRes.service.id, null);
   assert.equal(store.getClientCutPrice(barber.id, srvRes.service.id), null);
+});
+
+test('Calendario de reserva no repite número de día, clasifica estados y resume mes único o cruce de año', () => {
+  const days = buildSmartBookingDays({
+    workingHours: 'Lun - Sáb · 9:00 AM - 1:00 PM',
+    overrides: [
+      { id: 'h1', startDate: '2026-12-26', endDate: '2026-12-26', isClosed: true, reason: 'Festivo' },
+      { id: 's1', startDate: '2026-12-28', endDate: '2026-12-28', isClosed: false, openTime: '10:00', closeTime: '12:00', reason: 'Extendido' },
+    ],
+    now: new Date(2026, 11, 25, 11, 0, 0),
+    daysCount: 5,
+    stepMinutes: 30,
+  });
+
+  // No duplicate day numbers inside weekdayShort
+  for (const d of days) {
+    assert.ok(!/\d/.test(d.weekdayShort), `weekdayShort should not contain digits: ${d.weekdayShort}`);
+  }
+  assert.equal(days[0].statusKind, 'open');
+  assert.equal(days[1].statusKind, 'holiday');
+  assert.equal(days[2].statusKind, 'closed'); // Sunday off
+  assert.equal(days[3].statusKind, 'special');
+  assert.equal(days[1].availableCount, 0);
+  assert.ok(days[0].availableCount > 0);
+  assert.equal(formatBookingRangeMonth(days), 'Diciembre 2026');
+
+  const crossYear = buildSmartBookingDays({
+    workingHours: 'Lun - Dom · 9:00 AM - 1:00 PM',
+    now: new Date(2026, 11, 29, 9, 0, 0),
+    daysCount: 7,
+  });
+  assert.equal(formatBookingRangeMonth(crossYear), 'Dic 2026 – Ene 2027');
 });

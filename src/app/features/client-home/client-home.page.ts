@@ -15,6 +15,7 @@ import {
   SmartDaySlot,
   SmartTimeSlot,
   buildSmartBookingDays,
+  formatBookingRangeMonth,
   formatClosedDayMessage,
 } from '../../core/models/working-hours.model';
 import { AppToastService } from '../../core/services/app-toast.service';
@@ -220,6 +221,8 @@ export class ClientHomePage implements OnInit {
   availableDaySlots = computed<SmartTimeSlot[]>(() =>
     (this.selectedDaySlots()?.timeSlots ?? []).filter((slot) => !slot.booked && !slot.isPast)
   );
+
+  bookingMonthLabel = computed(() => formatBookingRangeMonth(this.smartDays()));
 
   ngOnInit(): void {
     this.route.queryParamMap.subscribe((params) => {

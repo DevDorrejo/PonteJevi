@@ -417,25 +417,46 @@
               </div>
             }
 
-            <span class="pj-label-sm">DÍA Y HORA (PRÓXIMOS 7 DÍAS)</span>
+            <div class="pj-cal-header">
+              <span class="pj-label-sm">DÍA Y HORA</span>
+              <span class="pj-cal-month">{{ bookingMonthLabel() }}</span>
+            </div>
             <div class="pj-day-row pj-day-strip">
               @for (day of smartDays(); track day.id) {
                 <button
                   type="button"
                   class="pj-day-chip"
                   [class.selected]="selectedDayId() === day.id"
-                  [class.closed]="day.isClosed"
+                  [class.is-open]="day.statusKind === 'open'"
+                  [class.is-closed]="day.statusKind === 'closed'"
+                  [class.is-holiday]="day.statusKind === 'holiday'"
+                  [class.is-special]="day.statusKind === 'special'"
                   (click)="selectDay(day.id)"
                 >
-                  <strong>{{ day.label }}</strong>
-                  <small>{{ day.subLabel }}</small>
+                  <span class="pj-day-name">{{ day.weekdayShort }}</span>
+                  <strong class="pj-day-num">{{ day.dayNumber }}</strong>
+                  @if (day.statusKind === 'holiday') {
+                    <span class="pj-day-tag">Feriado</span>
+                  } @else if (day.statusKind === 'closed') {
+                    <span class="pj-day-tag">Cerrado</span>
+                  } @else if (day.statusKind === 'special') {
+                    <span class="pj-day-tag">Especial</span>
+                  } @else {
+                    <span class="pj-day-dot" aria-hidden="true"></span>
+                  }
                 </button>
               }
+            </div>
+            <div class="pj-cal-legend" aria-label="Estados del calendario">
+              <span><i class="dot open"></i>Disponible</span>
+              <span><i class="dot closed"></i>Cerrado</span>
+              <span><i class="dot holiday"></i>Feriado</span>
+              <span><i class="dot special"></i>Especial</span>
             </div>
 
             @if (selectedDaySlots(); as activeDay) {
               @if (activeDay.isClosed) {
-                <div class="pj-closed-day-box">
+                <div class="pj-closed-day-box" [class.holiday]="activeDay.statusKind === 'holiday'">
                   <ion-icon name="calendar-outline" aria-hidden="true"></ion-icon>
                   <span>{{ closedDayText(activeDay.closedReason) }}</span>
                 </div>
@@ -445,10 +466,21 @@
                   <span>No quedan horas disponibles para este día. Elige otro día.</span>
                 </div>
               } @else {
-                <p class="pj-slots-note">
-                  <ion-icon name="time-outline" aria-hidden="true"></ion-icon>
-                  <span>Solo se muestran las horas disponibles.</span>
-                </p>
+                @if (activeDay.statusKind === 'special') {
+                  <p class="pj-special-day-note">
+                    <ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>
+                    <span>Horario especial{{ activeDay.overrideLabel ? ' · ' + activeDay.overrideLabel : '' }}</span>
+                  </p>
+                }
+                <div class="pj-slots-bar">
+                  <p class="pj-slots-note">
+                    <ion-icon name="time-outline" aria-hidden="true"></ion-icon>
+                    <span>Solo se muestran las horas disponibles.</span>
+                  </p>
+                  <span class="pj-slots-count">
+                    {{ availableDaySlots().length === 1 ? '1 horario' : availableDaySlots().length + ' horarios' }}
+                  </span>
+                </div>
                 <div class="pj-time-grid">
                   @for (slot of availableDaySlots(); track slot.isoAt) {
                     <button
