@@ -64,7 +64,7 @@ export class ProServicesPage {
   cutName = '';
   cutCategory = 'Corte';
   cutDuration = 35;
-  cutPrice = 550;
+  cutPrice: number | null = null;
   cutPresetKey = 'skin-fade';
   cutImageUrl = '';
 
@@ -101,7 +101,7 @@ export class ProServicesPage {
     this.cutName = '';
     this.cutCategory = 'Corte';
     this.cutDuration = 35;
-    this.cutPrice = 550;
+    this.cutPrice = null;
     this.cutPresetKey = 'skin-fade';
     this.cutImageUrl = '';
     this.showTempIcons.set(false);
@@ -113,7 +113,7 @@ export class ProServicesPage {
     this.cutName = srv.name;
     this.cutCategory = srv.category;
     this.cutDuration = srv.durationMinutes;
-    this.cutPrice = srv.priceDop;
+    this.cutPrice = srv.priceDop > 0 ? srv.priceDop : null;
     this.cutPresetKey = srv.presetKey || 'skin-fade';
     this.cutImageUrl = srv.imageUrl || '';
     this.showTempIcons.set(false);
@@ -129,7 +129,6 @@ export class ProServicesPage {
       this.cutName = preset.label;
       this.cutCategory = preset.category;
       this.cutDuration = preset.suggestedDuration;
-      this.cutPrice = preset.suggestedPriceDop;
     }
   }
 
@@ -210,12 +209,14 @@ export class ProServicesPage {
     if (!b || !this.cutName.trim()) return;
     const finalImg = this.cutImageUrl || getPresetImageUrl(this.cutPresetKey);
     const editingId = this.editingServiceId();
+    const resolvedPrice =
+      this.cutPrice !== null && Number(this.cutPrice) > 0 ? Math.round(Number(this.cutPrice)) : 0;
     const res = editingId
       ? this.store.updateBarberService(b.id, editingId, {
           name: this.cutName,
           category: this.cutCategory,
           durationMinutes: this.cutDuration,
-          priceDop: this.cutPrice,
+          priceDop: resolvedPrice,
           presetKey: this.cutPresetKey,
           imageUrl: finalImg,
         })
@@ -223,7 +224,7 @@ export class ProServicesPage {
           name: this.cutName,
           category: this.cutCategory,
           durationMinutes: this.cutDuration,
-          priceDop: this.cutPrice,
+          priceDop: resolvedPrice,
           presetKey: this.cutPresetKey,
           imageUrl: finalImg,
           active: true,

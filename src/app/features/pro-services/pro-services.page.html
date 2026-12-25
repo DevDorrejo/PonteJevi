@@ -72,7 +72,7 @@
               <strong>{{ srv.name }}</strong>
               <span class="pj-cut-state" [class.off]="!srv.active">{{ srv.active ? 'Activo' : 'Pausado' }}</span>
             </div>
-            <span>{{ srv.durationMinutes }} min · {{ money(srv.priceDop) }}</span>
+            <span>{{ srv.durationMinutes }} min · {{ srv.priceDop > 0 ? money(srv.priceDop) : 'Precio a convenir' }}</span>
             <div class="pj-cut-actions">
               <button type="button" class="pj-chip-toggle" (click)="toggleActive(srv)">
                 {{ srv.active ? 'Pausar' : 'Activar' }}
@@ -157,7 +157,7 @@
 
           <label class="pj-field"><span>Nombre del corte</span><input type="text" [(ngModel)]="cutName" placeholder="Ej. Skin Fade + Barba" /></label>
           <div class="pj-two-col">
-            <label class="pj-field"><span>Precio (RD$)</span><input type="number" [(ngModel)]="cutPrice" min="0" /></label>
+            <label class="pj-field"><span>Precio (RD$ · opcional)</span><input type="number" [(ngModel)]="cutPrice" min="0" placeholder="A convenir" /></label>
             <label class="pj-field"><span>Duración (min)</span><input type="number" [(ngModel)]="cutDuration" min="5" /></label>
           </div>
         </div>

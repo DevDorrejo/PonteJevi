@@ -160,7 +160,7 @@
                 <strong>{{ srv.name }}</strong>
                 <span class="pj-cut-state" [class.off]="!srv.active">{{ srv.active ? 'Activo' : 'Pausado' }}</span>
               </div>
-              <span>{{ srv.durationMinutes }} min · {{ money(srv.priceDop) }}</span>
+              <span>{{ srv.durationMinutes }} min · {{ srv.priceDop > 0 ? money(srv.priceDop) : 'Precio a convenir' }}</span>
               <small>{{ srv.barberName }}</small>
               <div class="pj-cut-actions">
                 <button type="button" (click)="toggleService(srv.barberId, srv.id)">
@@ -422,7 +422,7 @@
           </label>
           <label class="pj-field"><span>Nombre</span><input type="text" [(ngModel)]="srvName" /></label>
           <div class="pj-two-col">
-            <label class="pj-field"><span>Precio (RD$)</span><input type="number" [(ngModel)]="srvPrice" /></label>
+            <label class="pj-field"><span>Precio (RD$ · opcional)</span><input type="number" [(ngModel)]="srvPrice" min="0" placeholder="A convenir" /></label>
             <label class="pj-field"><span>Minutos</span><input type="number" [(ngModel)]="srvDuration" /></label>
           </div>
         </div>

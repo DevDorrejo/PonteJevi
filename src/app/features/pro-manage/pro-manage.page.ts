@@ -118,7 +118,7 @@ export class ProManagePage {
   srvName = '';
   srvCategory = 'Corte';
   srvDuration = 35;
-  srvPrice = 550;
+  srvPrice: number | null = null;
   srvPresetKey = 'skin-fade';
   srvImageUrl = '';
 
@@ -523,7 +523,7 @@ export class ProManagePage {
     this.srvName = '';
     this.srvCategory = 'Corte';
     this.srvDuration = 35;
-    this.srvPrice = 550;
+    this.srvPrice = null;
     this.srvPresetKey = 'skin-fade';
     this.srvImageUrl = '';
     this.showTempIcons.set(false);
@@ -537,7 +537,7 @@ export class ProManagePage {
     this.srvName = srv.name;
     this.srvCategory = srv.category || 'Corte';
     this.srvDuration = srv.durationMinutes;
-    this.srvPrice = srv.priceDop;
+    this.srvPrice = srv.priceDop > 0 ? srv.priceDop : null;
     this.srvPresetKey = srv.presetKey || 'skin-fade';
     this.srvImageUrl = srv.imageUrl || '';
     this.showTempIcons.set(false);
@@ -596,7 +596,6 @@ export class ProManagePage {
       this.srvName = p.label;
       this.srvCategory = p.category;
       this.srvDuration = p.suggestedDuration;
-      this.srvPrice = p.suggestedPriceDop;
     }
   }
 
@@ -611,12 +610,14 @@ export class ProManagePage {
     if (!this.srvBarberId || !this.srvName.trim()) return;
     const editId = this.editingServiceId();
     const editBarberId = this.editingServiceBarberId();
+    const resolvedPrice =
+      this.srvPrice !== null && Number(this.srvPrice) > 0 ? Math.round(Number(this.srvPrice)) : 0;
     if (editId && editBarberId) {
       const res = this.store.updateBarberService(editBarberId, editId, {
         name: this.srvName.trim(),
         category: this.srvCategory,
         durationMinutes: this.srvDuration,
-        priceDop: this.srvPrice,
+        priceDop: resolvedPrice,
         presetKey: this.srvPresetKey,
         imageUrl: this.srvImageUrl || getPresetImageUrl(this.srvPresetKey),
       });
@@ -635,7 +636,7 @@ export class ProManagePage {
       name: this.srvName,
       category: this.srvCategory,
       durationMinutes: this.srvDuration,
-      priceDop: this.srvPrice,
+      priceDop: resolvedPrice,
       presetKey: this.srvPresetKey,
       imageUrl: this.srvImageUrl || getPresetImageUrl(this.srvPresetKey),
       active: true,
