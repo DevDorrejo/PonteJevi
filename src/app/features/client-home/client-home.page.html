@@ -427,18 +427,25 @@
                   <ion-icon name="calendar-outline" aria-hidden="true"></ion-icon>
                   <span>{{ closedDayText(activeDay.closedReason) }}</span>
                 </div>
+              } @else if (availableDaySlots().length === 0) {
+                <div class="pj-closed-day-box">
+                  <ion-icon name="time-outline" aria-hidden="true"></ion-icon>
+                  <span>No quedan horas disponibles para este día. Elige otro día.</span>
+                </div>
               } @else {
+                <p class="pj-slots-note">
+                  <ion-icon name="time-outline" aria-hidden="true"></ion-icon>
+                  <span>Solo se muestran las horas disponibles.</span>
+                </p>
                 <div class="pj-time-grid">
-                  @for (slot of activeDay.timeSlots; track slot.isoAt) {
+                  @for (slot of availableDaySlots(); track slot.isoAt) {
                     <button
                       type="button"
                       class="pj-slot-chip"
                       [class.selected]="selectedTimeSlot() === slot.timeLabel"
-                      [class.taken]="slot.booked || slot.isPast"
-                      [disabled]="slot.booked || slot.isPast"
                       (click)="selectTimeSlot(slot)"
                     >
-                      {{ slot.booked ? slot.timeLabel + ' · Ocupado' : slot.timeLabel }}
+                      {{ slot.timeLabel }}
                     </button>
                   }
                 </div>

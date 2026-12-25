@@ -215,6 +215,10 @@ export class ClientHomePage implements OnInit {
     return days.find((d) => d.id === this.selectedDayId()) ?? days[0];
   });
 
+  availableDaySlots = computed<SmartTimeSlot[]>(() =>
+    (this.selectedDaySlots()?.timeSlots ?? []).filter((slot) => !slot.booked && !slot.isPast)
+  );
+
   ngOnInit(): void {
     this.route.queryParamMap.subscribe((params) => {
       const bookBarberId = params.get('bookBarberId');
