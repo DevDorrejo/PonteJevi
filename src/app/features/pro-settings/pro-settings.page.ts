@@ -29,7 +29,6 @@ import { NativeShareService } from '../../core/services/native-share.service';
 import { SubscriptionService } from '../../core/services/subscription.service';
 import { EmailChangeCardComponent } from '../../shared/components/email-change-card/email-change-card.component';
 import { ReportIssueCardComponent } from '../../shared/components/report-issue-modal/report-issue-modal.component';
-import { SuperAdminModeCardComponent } from '../../shared/components/super-admin-mode-card/super-admin-mode-card.component';
 import { PhoneMaskDirective } from '../../shared/directives/phone-mask.directive';
 
 @Component({
@@ -44,7 +43,6 @@ import { PhoneMaskDirective } from '../../shared/directives/phone-mask.directive
     IonModal,
     EmailChangeCardComponent,
     ReportIssueCardComponent,
-    SuperAdminModeCardComponent,
     PhoneMaskDirective,
   ],
   templateUrl: './pro-settings.page.html',

@@ -10,7 +10,7 @@ import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 import { GeolocationService } from '../../core/services/geolocation.service';
 import { EmailChangeCardComponent } from '../../shared/components/email-change-card/email-change-card.component';
-import { SuperAdminModeCardComponent } from '../../shared/components/super-admin-mode-card/super-admin-mode-card.component';
+import { ReportIssueCardComponent } from '../../shared/components/report-issue-modal/report-issue-modal.component';
 import {
   ShopLocationChange,
   ShopLocationPickerComponent,
@@ -29,7 +29,7 @@ const DEFAULT_HOME_REF: GeoPoint = { latitude: 18.4721, longitude: -69.9396 };
     IonIcon,
     ShopLocationPickerComponent,
     EmailChangeCardComponent,
-    SuperAdminModeCardComponent,
+    ReportIssueCardComponent,
     PhoneMaskDirective,
   ],
   templateUrl: './client-profile.page.html',
