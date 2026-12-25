@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, NgZone, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import {
@@ -13,6 +13,7 @@ import {
   DEFAULT_COUNTRY_CODE,
   composeInternationalPhone,
   getCountryOption,
+  isValidPhoneNumber,
 } from '../../core/models/phone.model';
 import { environment } from '../../../environments/environment';
 import { AppToastService } from '../../core/services/app-toast.service';
@@ -32,13 +33,17 @@ import { PhoneMaskDirective } from '../../shared/directives/phone-mask.directive
   templateUrl: './auth.page.html',
   styleUrls: ['./auth.page.scss'],
 })
-export class AuthPage implements OnInit {
+export class AuthPage implements OnInit, OnDestroy {
   private router = inject(Router);
+  private ngZone = inject(NgZone);
   private appToast = inject(AppToastService);
   private supabase = inject(SupabaseService);
   private cloudSync = inject(CloudSyncService);
   store = inject(BarbershopStoreService);
   authProvider = inject(AuthProviderService);
+
+  private authStateSub?: { unsubscribe: () => void };
+  private cloudSessionPromise: Promise<void> | null = null;
 
   readonly countries = COUNTRY_DIAL_OPTIONS;
 
@@ -49,7 +54,9 @@ export class AuthPage implements OnInit {
   authError = signal<string | null>(null);
 
   // First-time Google account 2-step onboarding state (QA-04)
+  onboardingUserId = signal<string | null>(null);
   onboardingEmail = signal<string | null>(null);
+  onboardingIsSuperAdmin = signal(false);
   onboardingStep = signal<1 | 2>(1);
   selectedRole = signal<UserRole | null>(null);
   onboardingName = '';
@@ -75,17 +82,35 @@ export class AuthPage implements OnInit {
       void this.navigateHome();
       return;
     }
-    if (this.supabase.isCloudReady()) {
+    if (this.supabase.isCloudReady() && this.supabase.client) {
+      const { data } = this.supabase.client.auth.onAuthStateChange((event, session) => {
+        if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session?.user) {
+          this.ngZone.run(() => {
+            void this.handleCloudSession({
+              id: session.user.id,
+              email: (session.user.email ?? '').toLowerCase(),
+              name:
+                typeof session.user.user_metadata?.['full_name'] === 'string'
+                  ? session.user.user_metadata['full_name']
+                  : typeof session.user.user_metadata?.['name'] === 'string'
+                    ? session.user.user_metadata['name']
+                    : (session.user.email?.split('@')[0] ?? 'Usuario'),
+              isSuperAdmin: Boolean(session.user.app_metadata?.['is_super_admin']),
+            });
+          });
+        }
+      });
+      this.authStateSub = data.subscription;
+
       const sessionUser = await this.cloudSync.getSessionUser();
       if (sessionUser) {
-        const synced = await this.store.syncFromCloud(sessionUser.id);
-        if (synced && this.store.isAuthenticated()) {
-          await this.navigateHome();
-          return;
-        }
-        await this.handleGoogleEmailPicked(sessionUser.email, sessionUser.name);
+        await this.handleCloudSession(sessionUser);
       }
     }
+  }
+
+  ngOnDestroy(): void {
+    this.authStateSub?.unsubscribe();
   }
 
   async startGoogleLogin(): Promise<void> {
@@ -93,11 +118,35 @@ export class AuthPage implements OnInit {
     this.isBusy.set(true);
     try {
       if (environment.production && this.supabase.isCloudReady()) {
+        // Prefer native Android Credential Manager (no browser redirect popup)
+        const nativeRes = await this.authProvider.signInWithNativeGoogle();
+        if (nativeRes.cancelled) {
+          return;
+        }
+        if (nativeRes.ok && nativeRes.userId && nativeRes.email) {
+          await this.handleCloudSession({
+            id: nativeRes.userId,
+            email: nativeRes.email,
+            name: nativeRes.displayName || 'Usuario Google',
+            isSuperAdmin: nativeRes.isSuperAdmin,
+          });
+          return;
+        }
+        if (!nativeRes.fallbackToBrowser) {
+          this.ngZone.run(() => {
+            this.authError.set(nativeRes.error ?? 'No se pudo iniciar sesión con Google.');
+          });
+          return;
+        }
+
+        // Graceful fallback to browser PKCE OAuth only when native Credential Manager is unavailable
         const oauthRes = await this.authProvider.signInWithGoogleOAuth();
         if (oauthRes.ok) {
           return;
         }
-        this.authError.set(oauthRes.error ?? 'No se pudo iniciar sesión con Google.');
+        this.ngZone.run(() => {
+          this.authError.set(oauthRes.error ?? 'No se pudo iniciar sesión con Google.');
+        });
         return;
       }
 
@@ -180,6 +229,14 @@ export class AuthPage implements OnInit {
       this.authError.set('Escribe tu nombre completo para continuar.');
       return;
     }
+    if (!isValidPhoneNumber(this.onboardingPhone, this.onboardingDialCode)) {
+      this.authError.set(
+        this.onboardingDialCode === '+1'
+          ? 'Escribe un teléfono válido de 10 dígitos para continuar.'
+          : 'Escribe un número de teléfono válido para continuar.'
+      );
+      return;
+    }
     if (role !== 'client' && !this.onboardingShopName.trim()) {
       this.authError.set(
         role === 'shop_owner'
@@ -196,21 +253,23 @@ export class AuthPage implements OnInit {
     this.isSubmittingOnboarding.set(true);
     this.authError.set(null);
     try {
-      const phone =
-        role === 'client' && this.onboardingPhone.trim()
-          ? composeInternationalPhone(this.onboardingDialCode, this.onboardingPhone)
-          : undefined;
-      this.store.completeGoogleSignIn({
+      const phone = composeInternationalPhone(this.onboardingDialCode, this.onboardingPhone);
+      const user = this.store.completeGoogleSignIn({
+        id: this.onboardingUserId() ?? undefined,
         email,
         name: cleanName,
         role,
         shopName: role !== 'client' ? this.onboardingShopName.trim() : undefined,
         district: role !== 'client' ? this.onboardingDistrict.trim() : undefined,
+        phone,
+        isSuperAdmin: this.onboardingIsSuperAdmin(),
       });
-      if (phone) {
-        this.store.updateClientProfile({ phone });
+      if (this.supabase.isCloudReady()) {
+        await this.cloudSync.upsertProfile(this.store.currentUser() ?? user);
       }
+      this.onboardingUserId.set(null);
       this.onboardingEmail.set(null);
+      this.onboardingIsSuperAdmin.set(false);
       this.onboardingStep.set(1);
       this.selectedRole.set(null);
       await this.toast('¡Cuenta lista! Bienvenido a Ponte Jevi');
@@ -220,11 +279,14 @@ export class AuthPage implements OnInit {
     }
   }
 
-  cancelOnboarding(): void {
+  async cancelOnboarding(): Promise<void> {
+    this.onboardingUserId.set(null);
     this.onboardingEmail.set(null);
+    this.onboardingIsSuperAdmin.set(false);
     this.onboardingStep.set(1);
     this.selectedRole.set(null);
     this.authError.set(null);
+    await this.supabase.client?.auth.signOut();
   }
 
   async startAppleLogin(): Promise<void> {
@@ -237,6 +299,36 @@ export class AuthPage implements OnInit {
   async quickDemo(role: UserRole): Promise<void> {
     this.store.loginWithDemo(role);
     await this.navigateHome();
+  }
+
+  private async handleCloudSession(sessionUser: {
+    id: string;
+    email: string;
+    name: string;
+    isSuperAdmin?: boolean;
+  }): Promise<void> {
+    if (this.cloudSessionPromise) {
+      await this.cloudSessionPromise;
+      return;
+    }
+    if (this.onboardingEmail() === sessionUser.email || this.store.isAuthenticated()) {
+      return;
+    }
+    this.cloudSessionPromise = (async () => {
+      const synced = await this.store.syncFromCloud(sessionUser.id);
+      if (synced && this.store.isAuthenticated()) {
+        await this.ngZone.run(() => this.navigateHome());
+        return;
+      }
+      await this.ngZone.run(async () => {
+        this.onboardingUserId.set(sessionUser.id);
+        this.onboardingIsSuperAdmin.set(Boolean(sessionUser.isSuperAdmin));
+        await this.handleGoogleEmailPicked(sessionUser.email, sessionUser.name);
+      });
+    })().finally(() => {
+      this.cloudSessionPromise = null;
+    });
+    await this.cloudSessionPromise;
   }
 
   private async handleGoogleEmailPicked(email: string, suggestedName: string): Promise<void> {

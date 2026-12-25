@@ -172,31 +172,32 @@
           />
         </label>
 
-        @if (selectedRole() === 'client') {
-          <label class="pj-field">
-            <span>Teléfono (opcional)</span>
-            <div class="pj-phone-group">
-              <select
-                class="pj-country-select"
-                name="onboardingCountryCode"
-                [(ngModel)]="onboardingCountryCode"
-                aria-label="Código de país"
-              >
-                @for (c of countries; track c.code) {
-                  <option [value]="c.code">{{ c.flag }} {{ c.dialCode }}</option>
-                }
-              </select>
-              <input
-                type="tel"
-                name="onboardingPhone"
-                appPhoneMask
-                [phoneDialCode]="onboardingDialCode"
-                [(ngModel)]="onboardingPhone"
-                [placeholder]="onboardingPhonePlaceholder"
-              />
-            </div>
-          </label>
-        } @else {
+        <label class="pj-field">
+          <span>Teléfono *</span>
+          <div class="pj-phone-group">
+            <select
+              class="pj-country-select"
+              name="onboardingCountryCode"
+              [(ngModel)]="onboardingCountryCode"
+              aria-label="Código de país"
+            >
+              @for (c of countries; track c.code) {
+                <option [value]="c.code">{{ c.flag }} {{ c.dialCode }}</option>
+              }
+            </select>
+            <input
+              type="tel"
+              name="onboardingPhone"
+              appPhoneMask
+              [phoneDialCode]="onboardingDialCode"
+              [(ngModel)]="onboardingPhone"
+              [placeholder]="onboardingPhonePlaceholder"
+              required
+            />
+          </div>
+        </label>
+
+        @if (selectedRole() !== 'client') {
           <label class="pj-field">
             <span>{{ selectedRole() === 'shop_owner' ? 'Nombre de tu barbería *' : 'Nombre de tu local o estudio *' }}</span>
             <input
