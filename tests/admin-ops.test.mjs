@@ -1,0 +1,240 @@
+import '@angular/compiler';
+import { createEnvironmentInjector } from '@angular/core';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import test from 'node:test';
+import { of } from 'rxjs';
+import {
+  evaluateSuperAdminAccess,
+  evaluateWebSuperAdminAccess,
+} from '../src/app/core/guards/admin-access.guard.ts';
+import {
+  ALL_STORAGE_BUCKETS,
+  buildErrorFingerprint,
+  compareAndroidVersion,
+  formatBytes,
+  generateSupportTicketCode,
+  groupErrorsByFingerprint,
+  sanitizeDiagnosticContext,
+  scrubSensitiveText,
+} from '../src/app/core/models/admin-ops.model.ts';
+import { SelectivePreloadingStrategy } from '../src/app/core/services/selective-preloading.strategy.ts';
+import { SupabaseService } from '../src/app/core/services/supabase.service.ts';
+import { TelemetryService } from '../src/app/core/services/telemetry.service.ts';
+
+test('compareAndroidVersion classifies required, recommended, and none accurately', () => {
+  assert.equal(compareAndroidVersion(1, 2, 3), 'required');
+  assert.equal(compareAndroidVersion(2, 2, 3), 'recommended');
+  assert.equal(compareAndroidVersion(3, 2, 3), 'none');
+  assert.equal(compareAndroidVersion(5, 2, 3), 'none');
+  assert.equal(compareAndroidVersion(1, 1, 1), 'none');
+});
+
+test('scrubSensitiveText redacts JWTs, bearer tokens, query tokens, emails, and phones', () => {
+  const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcDEF1234567890';
+  const raw = `Auth failed for user@example.com phone (809) 555-1234 Bearer secretToken12345 ?access_token=xyz999 ${jwt}`;
+  const scrubbed = scrubSensitiveText(raw);
+
+  assert.equal(scrubbed.includes('user@example.com'), false);
+  assert.equal(scrubbed.includes('555-1234'), false);
+  assert.equal(scrubbed.includes('secretToken12345'), false);
+  assert.equal(scrubbed.includes('xyz999'), false);
+  assert.equal(scrubbed.includes('eyJhbGci'), false);
+  assert.match(scrubbed, /\[REDACTED_EMAIL\]/);
+  assert.match(scrubbed, /\[REDACTED_PHONE\]/);
+  assert.match(scrubbed, /\[REDACTED_TOKEN\]/);
+  assert.match(scrubbed, /\[REDACTED_JWT\]/);
+});
+
+test('buildErrorFingerprint normalizes UUIDs and numbers for stable grouping', () => {
+  const fp1 = buildErrorFingerprint(
+    'sync',
+    'Failed updating shop 123e4567-e89b-12d3-a456-426614174000 after 3 retries',
+    '/pro/manage?tab=1'
+  );
+  const fp2 = buildErrorFingerprint(
+    'sync',
+    'Failed updating shop 999e4567-e89b-12d3-a456-426614174999 after 12 retries',
+    '/pro/manage?tab=2'
+  );
+  assert.equal(fp1, fp2);
+  assert.ok(fp1.startsWith('sync:'));
+});
+
+test('sanitizeDiagnosticContext redacts sensitive keys and truncates arrays', () => {
+  const clean = sanitizeDiagnosticContext({
+    accessToken: 'top-secret',
+    password: '123',
+    route: '/pro/queue',
+    note: 'contact admin@test.com',
+    items: Array.from({ length: 15 }, (_, i) => `item-${i}`),
+  });
+  assert.equal(clean['accessToken'], '[REDACTED]');
+  assert.equal(clean['password'], '[REDACTED]');
+  assert.equal(clean['route'], '/pro/queue');
+  assert.equal(clean['note'], 'contact [REDACTED_EMAIL]');
+  assert.equal(Array.isArray(clean['items']) && clean['items'].length, 10);
+});
+
+test('groupErrorsByFingerprint aggregates counts, affected users, and latest timestamp', () => {
+  const groups = groupErrorsByFingerprint([
+    {
+      id: '1',
+      userId: 'u1',
+      fingerprint: 'sync:aaa',
+      severity: 'error',
+      source: 'sync',
+      message: 'Sync timeout',
+      stack: null,
+      route: '/pro/queue',
+      platform: 'android',
+      appVersion: '1.0.0',
+      context: {},
+      resolvedAt: null,
+      resolvedBy: null,
+      createdAt: '2026-12-24T10:00:00Z',
+    },
+    {
+      id: '2',
+      userId: 'u2',
+      fingerprint: 'sync:aaa',
+      severity: 'error',
+      source: 'sync',
+      message: 'Sync timeout',
+      stack: null,
+      route: '/pro/queue',
+      platform: 'android',
+      appVersion: '1.0.0',
+      context: {},
+      resolvedAt: '2026-12-24T12:00:00Z',
+      resolvedBy: 'admin',
+      createdAt: '2026-12-24T11:00:00Z',
+    },
+  ]);
+
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].count, 2);
+  assert.equal(groups[0].affectedUsers, 2);
+  assert.equal(groups[0].unresolvedCount, 1);
+  assert.equal(groups[0].latestAt, '2026-12-24T11:00:00Z');
+});
+
+test('generateSupportTicketCode and formatBytes produce expected formatting', () => {
+  assert.equal(generateSupportTicketCode(new Date('2026-12-25T00:00:00Z'), 42), 'PJ-2026-0042');
+  assert.equal(formatBytes(0), '0 B');
+  assert.equal(formatBytes(1536), '1.5 KB');
+  assert.equal(formatBytes(2 * 1024 * 1024), '2.0 MB');
+  assert.equal(ALL_STORAGE_BUCKETS.includes('subscription-receipts'), true);
+  assert.equal(ALL_STORAGE_BUCKETS.length, 5);
+});
+
+test('Admin access guards enforce auth, super-admin role, and web-only ops isolation', () => {
+  assert.equal(
+    evaluateSuperAdminAccess({
+      isAuthenticated: false,
+      isSuperAdmin: true,
+      isProUser: true,
+      isNativePlatform: false,
+    }),
+    '/auth'
+  );
+  assert.equal(
+    evaluateSuperAdminAccess({
+      isAuthenticated: true,
+      isSuperAdmin: false,
+      isProUser: false,
+      isNativePlatform: false,
+    }),
+    '/client/home'
+  );
+  assert.equal(
+    evaluateSuperAdminAccess({
+      isAuthenticated: true,
+      isSuperAdmin: true,
+      isProUser: true,
+      isNativePlatform: true,
+    }),
+    true
+  );
+
+  // Desktop ops routes redirect native Android super-admins to /admin/subscriptions
+  assert.equal(
+    evaluateWebSuperAdminAccess({
+      isAuthenticated: true,
+      isSuperAdmin: true,
+      isProUser: true,
+      isNativePlatform: true,
+    }),
+    '/admin/subscriptions'
+  );
+  assert.equal(
+    evaluateWebSuperAdminAccess({
+      isAuthenticated: true,
+      isSuperAdmin: true,
+      isProUser: true,
+      isNativePlatform: false,
+    }),
+    true
+  );
+});
+
+test('SelectivePreloadingStrategy skips routes with data.preload === false', () => {
+  const strategy = new SelectivePreloadingStrategy();
+  let loadedAdmin = false;
+  let loadedClient = false;
+
+  strategy.preload({ path: 'admin', data: { preload: false } }, () => {
+    loadedAdmin = true;
+    return of('admin');
+  });
+  strategy.preload({ path: 'client/home' }, () => {
+    loadedClient = true;
+    return of('client');
+  });
+
+  assert.equal(loadedAdmin, false);
+  assert.equal(loadedClient, true);
+});
+
+test('TelemetryService deduplicates within 60s and rate-limits at 20 events/minute', () => {
+  const injector = createEnvironmentInjector([
+    TelemetryService,
+    { provide: SupabaseService, useValue: { client: null, isCloudReady: () => false } },
+  ]);
+  const telemetry = injector.get(TelemetryService);
+
+  const t0 = 1_700_000_000_000;
+  assert.equal(telemetry.shouldEmit('sync:dup', t0), true);
+  assert.equal(telemetry.shouldEmit('sync:dup', t0 + 10_000), false);
+  assert.equal(telemetry.shouldEmit('sync:dup', t0 + 61_000), true);
+
+  // Fill up the 20/min window starting at t1 (>60s after t0 + 61_000)
+  const t1 = t0 + 130_000;
+  for (let i = 0; i < 20; i += 1) {
+    assert.equal(telemetry.shouldEmit(`angular:fp-${i}`, t1 + i), true);
+  }
+  assert.equal(telemetry.shouldEmit('angular:fp-overflow', t1 + 500), false);
+});
+
+test('Migration 006 and admin-api enforce RLS, audit immutability, and server-side super-admin checks', () => {
+  const sql = fs.readFileSync('supabase/migrations/006_admin_ops_schema.sql', 'utf8');
+  assert.match(sql, /alter table public\.admin_audit_logs enable row level security/i);
+  assert.match(sql, /revoke all on public\.admin_audit_logs from anon, authenticated/i);
+  assert.match(sql, /alter table public\.app_config enable row level security/i);
+  assert.match(sql, /alter table public\.app_error_logs enable row level security/i);
+  assert.match(sql, /alter table public\.support_tickets enable row level security/i);
+  assert.match(sql, /alter table public\.marketing_leads enable row level security/i);
+  assert.match(
+    sql,
+    /revoke execute on function public\.admin_run_ops_maintenance\(\) from public, anon, authenticated/i
+  );
+
+  const adminAuth = fs.readFileSync('supabase/functions/_shared/admin-auth.ts', 'utf8');
+  assert.match(adminAuth, /serviceClient\.auth\.getUser\(jwt\)/);
+  assert.match(adminAuth, /app_metadata\?\.\['is_super_admin'\] === true/);
+
+  const adminApi = fs.readFileSync('supabase/functions/admin-api/index.ts', 'utf8');
+  assert.match(adminApi, /cannot_suspend_self/);
+  assert.match(adminApi, /audit_reason_required/);
+  assert.match(adminApi, /subscription-receipts/);
+});
