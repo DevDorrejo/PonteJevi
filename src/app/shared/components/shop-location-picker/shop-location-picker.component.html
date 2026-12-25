@@ -5,11 +5,7 @@
     </div>
   }
 
-  <!-- Promoted primary GPS button at the top (QA-11) -->
-  <button type="button" class="pj-gps-hero-btn" (click)="useCurrentGps()" [disabled]="isLocating()">
-    <ion-icon name="locate-outline" aria-hidden="true"></ion-icon>
-    <span>{{ isLocating() ? 'Buscando tu ubicación...' : 'Usar mi ubicación actual' }}</span>
-  </button>
+  <!-- Primary GPS button is integrated inside the map canvas -->
 
   @if (gpsError()) {
     <span class="pj-gps-feedback error">{{ gpsError() }}</span>
@@ -78,7 +74,19 @@
     }
   </div>
 
-  <div #pickerMap class="pj-picker-map" [class.pj-osm-dark]="mapStyle() === 'street'"></div>
+  <div class="pj-map-stage-wrap">
+    <div #pickerMap class="pj-picker-map" [class.pj-osm-dark]="mapStyle() === 'street'"></div>
+    <button
+      type="button"
+      class="pj-map-gps-fab"
+      (click)="useCurrentGps()"
+      [disabled]="isLocating()"
+      aria-label="Usar mi ubicación actual"
+    >
+      <ion-icon name="locate-outline" aria-hidden="true"></ion-icon>
+      <span>{{ isLocating() ? 'Ubicando...' : 'Mi ubicación' }}</span>
+    </button>
+  </div>
   <small class="pj-osm-hint">Toca el mapa para ajustar el punto.</small>
 
   @if (displayLocationLabel()) {
@@ -137,7 +145,19 @@
           </div>
         </div>
         <div class="pj-tabbed-body" style="padding:0;overflow:hidden">
-          <div #expandedMap class="pj-expanded-map-host" [class.pj-osm-dark]="mapStyle() === 'street'"></div>
+          <div class="pj-map-stage-wrap pj-map-stage-full">
+            <div #expandedMap class="pj-expanded-map-host" [class.pj-osm-dark]="mapStyle() === 'street'"></div>
+            <button
+              type="button"
+              class="pj-map-gps-fab"
+              (click)="useCurrentGps()"
+              [disabled]="isLocating()"
+              aria-label="Usar mi ubicación actual"
+            >
+              <ion-icon name="locate-outline" aria-hidden="true"></ion-icon>
+              <span>{{ isLocating() ? 'Ubicando...' : 'Mi ubicación' }}</span>
+            </button>
+          </div>
         </div>
         <div class="pj-tabbed-footer">
           <button type="button" class="pj-primary-btn" (click)="closeExpandedMap()">Usar esta ubicación</button>
