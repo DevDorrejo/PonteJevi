@@ -11,6 +11,7 @@ export interface VerifiedAdminActor {
 const ALLOWED_ORIGINS = new Set([
   'https://pontejevi.app',
   'https://www.pontejevi.app',
+  'https://admin.pontejevi.app',
   'https://pontejevi.com',
   'https://www.pontejevi.com',
   'https://pontejevi.do',
