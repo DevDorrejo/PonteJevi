@@ -15,6 +15,10 @@
         <item name="android:background">@null</item>
         <item name="alertDialogTheme">@style/PonteJeviAlertDialog</item>
         <item name="android:alertDialogTheme">@style/PonteJeviAlertDialog</item>
+        <item name="listPopupWindowStyle">@style/PonteJeviPopupMenu</item>
+        <item name="android:listPopupWindowStyle">@style/PonteJeviPopupMenu</item>
+        <item name="popupMenuStyle">@style/PonteJeviPopupMenu</item>
+        <item name="android:popupMenuStyle">@style/PonteJeviPopupMenu</item>
     </style>
 
     <style name="PonteJeviAlertDialog" parent="Theme.AppCompat.Dialog.Alert">
@@ -23,6 +27,10 @@
         <item name="android:textColorAlertDialogListItem">#FFFFFF</item>
         <item name="android:textColorPrimary">#FFFFFF</item>
         <item name="colorAccent">#DAB978</item>
+    </style>
+
+    <style name="PonteJeviPopupMenu" parent="Widget.AppCompat.ListPopupWindow">
+        <item name="android:popupBackground">@drawable/pj_dialog_bg</item>
     </style>
 
 
