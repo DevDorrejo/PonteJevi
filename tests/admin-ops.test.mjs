@@ -232,9 +232,20 @@ test('Migration 006 and admin-api enforce RLS, audit immutability, and server-si
   const adminAuth = fs.readFileSync('supabase/functions/_shared/admin-auth.ts', 'utf8');
   assert.match(adminAuth, /serviceClient\.auth\.getUser\(jwt\)/);
   assert.match(adminAuth, /app_metadata\?\.\['is_super_admin'\] === true/);
+  assert.match(adminAuth, /'https:\/\/localhost'/);
 
   const adminApi = fs.readFileSync('supabase/functions/admin-api/index.ts', 'utf8');
   assert.match(adminApi, /cannot_suspend_self/);
   assert.match(adminApi, /audit_reason_required/);
   assert.match(adminApi, /subscription-receipts/);
+  assert.match(adminApi, /admin_revoke_user_sessions/);
+  assert.doesNotMatch(adminApi, /auth\.admin\.signOut\(targetUserId/);
+
+  const mig010 = fs.readFileSync('supabase/migrations/010_support_session_security_fixes.sql', 'utf8');
+  assert.match(mig010, /revoke select on public\.support_tickets from authenticated/i);
+  assert.doesNotMatch(mig010, /grant select \([^)]*admin_notes/i);
+  assert.match(
+    mig010,
+    /revoke execute on function public\.admin_revoke_user_sessions\(uuid\) from public, anon, authenticated/i
+  );
 });

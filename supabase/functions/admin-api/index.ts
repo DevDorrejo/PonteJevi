@@ -388,8 +388,13 @@ async function handleUserSetStatus(
   });
   if (authErr) throw new Error(authErr.message);
 
+  let revoked: Record<string, unknown> | null = null;
   if (nextStatus !== 'active') {
-    await admin.auth.admin.signOut(targetUserId, 'global').catch(() => null);
+    const { data: revData, error: revErr } = await admin.rpc('admin_revoke_user_sessions', {
+      p_user_id: targetUserId,
+    });
+    if (revErr) throw new Error(`session_revoke_failed: ${revErr.message}`);
+    revoked = (revData as Record<string, unknown>) ?? null;
   }
 
   await writeAdminAuditLog(admin, {
@@ -403,6 +408,7 @@ async function handleUserSetStatus(
       previousStatus: existing?.account_status ?? 'unknown',
       nextStatus,
       targetEmail: existing?.email ?? null,
+      revoked,
     },
   });
 
@@ -426,8 +432,10 @@ async function handleForceSignOut(
 ): Promise<Record<string, unknown>> {
   const targetUserId = requireUuid(payload['userId']);
 
-  const { error } = await admin.auth.admin.signOut(targetUserId, 'global');
-  if (error) throw new Error(error.message);
+  const { data: revoked, error } = await admin.rpc('admin_revoke_user_sessions', {
+    p_user_id: targetUserId,
+  });
+  if (error) throw new Error(`session_revoke_failed: ${error.message}`);
 
   await writeAdminAuditLog(admin, {
     actor,
@@ -436,9 +444,10 @@ async function handleForceSignOut(
     targetId: targetUserId,
     targetUserId,
     reason,
+    metadata: (revoked as Record<string, unknown>) ?? {},
   });
 
-  return { ok: true };
+  return { ok: true, revoked };
 }
 
 async function handleSendPasswordReset(
@@ -484,7 +493,19 @@ async function handleGrantCompSubscription(
   if (!VALID_PLAN_TIERS.has(planTier)) throw new Error('invalid_plan_tier');
 
   const now = new Date();
-  const end = new Date(now.getTime() + days * 86_400_000);
+  const nowMs = now.getTime();
+  const { data: existingSub } = await admin
+    .from('subscriptions')
+    .select('current_period_end, status')
+    .eq('user_id', targetUserId)
+    .maybeSingle();
+
+  const existingEndMs = existingSub?.current_period_end
+    ? Date.parse(String(existingSub.current_period_end))
+    : NaN;
+  const baseMs =
+    Number.isFinite(existingEndMs) && existingEndMs > nowMs ? existingEndMs : nowMs;
+  const end = new Date(baseMs + days * 86_400_000);
   const nowIso = now.toISOString();
   const endIso = end.toISOString();
 

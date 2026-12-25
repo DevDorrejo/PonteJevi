@@ -16,6 +16,7 @@ const ALLOWED_ORIGINS = new Set([
   'https://www.pontejevi.com',
   'https://pontejevi.do',
   'https://www.pontejevi.do',
+  'https://localhost',
   'http://localhost:8100',
   'http://localhost:4200',
   'http://127.0.0.1:8100',
