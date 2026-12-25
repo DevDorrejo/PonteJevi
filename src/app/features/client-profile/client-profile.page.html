@@ -1,14 +1,49 @@
 <ion-content class="pj-profile-content">
   <div class="pj-profile-wrap">
     <section class="pj-user-card">
-      <div class="pj-avatar-lg">{{ store.currentUser()?.avatarInitials || 'WD' }}</div>
-      <div>
+      <div class="pj-avatar-lg">{{ store.currentUser()?.avatarInitials || 'PJ' }}</div>
+      <div class="pj-user-meta">
         <h2>{{ store.currentUser()?.name }}</h2>
         <p>{{ store.currentUser()?.email }}</p>
       </div>
+      <button type="button" class="pj-logout-compact" (click)="logout()">
+        <ion-icon name="log-out-outline" aria-hidden="true"></ion-icon>
+        <span>Cerrar sesión</span>
+      </button>
     </section>
 
     <div class="pj-profile-grid">
+      <!-- Left column: Account & Identity -->
+      <div class="pj-profile-col">
+        <section class="pj-card-box">
+          <span class="pj-kicker">DATOS PERSONALES</span>
+          <label class="pj-field">
+            <span>Nombre</span>
+            <input type="text" [(ngModel)]="name" />
+          </label>
+          <label class="pj-field">
+            <span>Teléfono *</span>
+            <input
+              type="tel"
+              appPhoneMask
+              [(ngModel)]="phone"
+              placeholder="(809) 555-0000"
+              maxlength="14"
+              required
+            />
+          </label>
+          <label class="pj-field">
+            <span>Preferencia de corte</span>
+            <input type="text" [(ngModel)]="preferredCutNote" placeholder="Ej. Skin fade bajo" />
+          </label>
+
+          <button type="button" class="pj-primary-btn" (click)="saveProfile()">Guardar cambios</button>
+        </section>
+
+        <app-email-change-card></app-email-change-card>
+      </div>
+
+      <!-- Right column: Trusted Barber & Home Location -->
       <div class="pj-profile-col">
         <section class="pj-card-box">
           <span class="pj-kicker">MI BARBERO DE CONFIANZA</span>
@@ -40,33 +75,6 @@
         </section>
 
         <section class="pj-card-box">
-          <span class="pj-kicker">DATOS PERSONALES</span>
-          <label class="pj-field">
-            <span>Nombre</span>
-            <input type="text" [(ngModel)]="name" />
-          </label>
-          <label class="pj-field">
-            <span>Teléfono *</span>
-            <input
-              type="tel"
-              appPhoneMask
-              [(ngModel)]="phone"
-              placeholder="(809) 555-0000"
-              maxlength="14"
-              required
-            />
-          </label>
-          <label class="pj-field">
-            <span>Preferencia de corte</span>
-            <input type="text" [(ngModel)]="preferredCutNote" placeholder="Ej. Skin fade bajo" />
-          </label>
-
-          <button type="button" class="pj-primary-btn" (click)="saveProfile()">Guardar cambios</button>
-        </section>
-      </div>
-
-      <div class="pj-profile-col">
-        <section class="pj-card-box">
           <span class="pj-kicker">MI UBICACIÓN DE CASA</span>
           <p class="pj-helper-text">
             Usamos esta ubicación para ordenar tus barberos favoritos y Explorar por cercanía.
@@ -79,9 +87,6 @@
             (locationChange)="onHomeLocationChanged($event)"
           ></app-shop-location-picker>
         </section>
-
-        <app-email-change-card></app-email-change-card>
-        <app-report-issue-card></app-report-issue-card>
       </div>
     </div>
 
@@ -121,10 +126,5 @@
         </div>
       }
     </section>
-
-    <button type="button" class="pj-logout-btn" (click)="logout()">
-      <ion-icon name="log-out-outline"></ion-icon>
-      <span>Cerrar sesión</span>
-    </button>
   </div>
 </ion-content>

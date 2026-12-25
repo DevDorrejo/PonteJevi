@@ -3,41 +3,43 @@
 }
 
 .pj-profile-wrap {
-  max-width: 960px;
+  max-width: 1120px;
   margin: 0 auto;
-  padding: 16px 16px 32px;
+  padding: 16px 16px 56px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .pj-profile-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 14px;
+  gap: 16px;
 }
 
 .pj-profile-col {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
+  min-width: 0;
 }
 
 .pj-helper-text {
   margin: -4px 0 0;
-  font-size: 0.77rem;
+  font-size: 0.78rem;
   color: var(--pj-muted);
-  line-height: 1.4;
+  line-height: 1.42;
 }
 
 @media (min-width: 768px) {
   .pj-profile-wrap {
-    padding: 22px 24px 36px;
+    padding: 22px 24px 56px;
   }
 
   .pj-profile-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
     align-items: start;
+    gap: 18px;
   }
 }
 
@@ -45,43 +47,72 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 16px;
+  padding: 16px 18px;
   background: var(--pj-panel);
   border: 1px solid var(--pj-line);
   border-radius: 16px;
 }
 
+.pj-user-meta {
+  flex: 1;
+  min-width: 0;
+}
+
 .pj-avatar-lg {
-  width: 54px;
-  height: 54px;
+  width: 52px;
+  height: 52px;
   border-radius: 999px;
   border: 2px solid var(--pj-gold);
   background: rgba(218, 185, 120, 0.14);
   color: var(--pj-gold);
   font-weight: 800;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .pj-user-card h2 {
   margin: 0 0 2px;
   font-size: 1.05rem;
   font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pj-user-card p {
   margin: 0;
   font-size: 0.82rem;
   color: var(--pj-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pj-logout-compact {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(226, 109, 109, 0.45);
+  background: rgba(226, 109, 109, 0.1);
+  color: var(--pj-danger);
+  font-size: 0.8rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
 }
 
 .pj-card-box {
   background: var(--pj-panel);
   border: 1px solid var(--pj-line);
   border-radius: 16px;
-  padding: 15px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -110,10 +141,14 @@
   height: 44px;
   padding: 0 12px;
   border-radius: 12px;
-  border: 1px solid var(--pj-line);
-  background-color: #0b0d10;
-  color: var(--pj-light);
+  border: 1.5px solid var(--pj-line);
+  background-color: #1c2029;
+  color: #ffffff;
   font-size: 0.9rem;
+}
+
+.pj-field select {
+  border-color: rgba(218, 185, 120, 0.52);
 }
 
 .pj-toggle-row {
@@ -198,28 +233,27 @@
 .pj-passport-item {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
   padding: 10px 12px;
   border-radius: 12px;
-  border: 1px solid var(--pj-line);
   background: var(--pj-panel-2);
+  border: 1px solid var(--pj-line);
 }
 
 .pj-passport-thumb,
 .pj-passport-icon {
-  width: 46px;
-  height: 46px;
+  width: 44px;
+  height: 44px;
   border-radius: 10px;
   flex-shrink: 0;
 }
 
 .pj-passport-thumb {
   object-fit: cover;
-  border: 1px solid rgba(218, 185, 120, 0.45);
 }
 
 .pj-passport-icon {
-  background: rgba(218, 185, 120, 0.12);
+  background: rgba(218, 185, 120, 0.14);
   color: var(--pj-gold);
   display: inline-flex;
   align-items: center;
@@ -236,17 +270,13 @@
 }
 
 .pj-passport-meta strong {
-  font-size: 0.84rem;
-  color: var(--pj-light);
+  font-size: 0.86rem;
 }
 
 .pj-passport-meta span,
 .pj-passport-meta small {
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   color: var(--pj-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .pj-passport-stars {
@@ -255,29 +285,13 @@
 }
 
 .pj-repeat-mini-btn {
-  height: 30px;
-  padding: 0 11px;
+  height: 32px;
+  padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid var(--pj-gold);
-  background: rgba(218, 185, 120, 0.12);
-  color: var(--pj-gold);
-  font-size: 0.72rem;
+  border: 0;
+  background: var(--pj-gold);
+  color: #101113;
+  font-size: 0.74rem;
   font-weight: 800;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.pj-logout-btn {
-  height: 46px;
-  border-radius: 12px;
-  border: 1px solid rgba(226, 109, 109, 0.45);
-  background: rgba(226, 109, 109, 0.1);
-  color: var(--pj-danger);
-  font-size: 0.9rem;
-  font-weight: 800;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
   cursor: pointer;
 }
