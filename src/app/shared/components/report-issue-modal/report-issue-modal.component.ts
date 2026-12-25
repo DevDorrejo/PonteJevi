@@ -1,0 +1,525 @@
+// Reusable "Reportar un problema" card & modal with auto-attached DiagnosticSnapshot.
+
+import { CommonModule } from '@angular/common';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { IonIcon, IonModal } from '@ionic/angular/standalone';
+import {
+  DiagnosticSnapshot,
+  SupportTicketCategory,
+  generateSupportTicketCode,
+} from '../../../core/models/admin-ops.model';
+import { AppToastService } from '../../../core/services/app-toast.service';
+import { BarbershopStoreService } from '../../../core/services/barbershop-store.service';
+import { DiagnosticsService } from '../../../core/services/diagnostics.service';
+import { SupabaseService } from '../../../core/services/supabase.service';
+
+interface MyTicketSummary {
+  id: string;
+  ticketCode: string;
+  subject: string;
+  status: string;
+  createdAt: string;
+}
+
+@Component({
+  selector: 'app-report-issue-card',
+  standalone: true,
+  imports: [CommonModule, FormsModule, IonIcon, IonModal],
+  template: `
+    <section class="pj-help-card" aria-label="Soporte y reporte de problemas">
+      <div class="pj-help-head">
+        <div>
+          <span class="pj-help-kicker">SOPORTE Y DIAGNÓSTICO</span>
+          <strong>¿Algo no funciona bien?</strong>
+        </div>
+        <button type="button" class="pj-help-btn" (click)="openModal()">
+          <ion-icon name="help-buoy-outline" aria-hidden="true"></ion-icon>
+          <span>Reportar problema</span>
+        </button>
+      </div>
+      <p class="pj-help-sub">
+        Envía un reporte con el estado técnico de tu dispositivo para ayudarte más rápido.
+      </p>
+
+      @if (recentTickets().length > 0) {
+        <div class="pj-ticket-mini-list">
+          @for (t of recentTickets(); track t.id) {
+            <div class="pj-ticket-mini">
+              <div>
+                <strong>{{ t.ticketCode }}</strong>
+                <span>{{ t.subject }}</span>
+              </div>
+              <span class="pj-ticket-pill" [attr.data-status]="t.status">
+                {{ statusLabel(t.status) }}
+              </span>
+            </div>
+          }
+        </div>
+      }
+    </section>
+
+    <ion-modal
+      [isOpen]="isOpen()"
+      (didDismiss)="isOpen.set(false)"
+      cssClass="pj-dialog-compact"
+    >
+      <ng-template>
+        <div class="pj-help-modal">
+          <div class="pj-help-modal-head">
+            <div>
+              <span class="pj-help-kicker">SOPORTE PONTE JEVI</span>
+              <h3>Reportar un problema</h3>
+            </div>
+            <button
+              type="button"
+              class="pj-help-close"
+              (click)="isOpen.set(false)"
+              aria-label="Cerrar"
+            >
+              <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+            </button>
+          </div>
+
+          @if (createdTicketCode()) {
+            <div class="pj-ticket-success">
+              <ion-icon name="checkmark-circle-outline" aria-hidden="true"></ion-icon>
+              <h4>Reporte enviado</h4>
+              <p>Tu código de seguimiento es:</p>
+              <div class="pj-code-box">
+                <code>{{ createdTicketCode() }}</code>
+                <button type="button" (click)="copyCode(createdTicketCode()!)">
+                  <ion-icon name="copy-outline" aria-hidden="true"></ion-icon>
+                  <span>Copiar</span>
+                </button>
+              </div>
+              <button type="button" class="pj-help-submit" (click)="isOpen.set(false)">
+                Entendido
+              </button>
+            </div>
+          } @else {
+            <div class="pj-help-form">
+              <label class="pj-help-field">
+                <span>Categoría</span>
+                <select [(ngModel)]="category">
+                  <option value="bug">Fallo en la app</option>
+                  <option value="sync">Problema de sincronización / datos</option>
+                  <option value="billing">Suscripción o comprobante de pago</option>
+                  <option value="account">Cuenta o acceso</option>
+                  <option value="abuse">Reportar contenido o abuso</option>
+                  <option value="other">Otro</option>
+                </select>
+              </label>
+
+              <label class="pj-help-field">
+                <span>Asunto *</span>
+                <input
+                  type="text"
+                  [(ngModel)]="subject"
+                  maxlength="160"
+                  placeholder="Ej. No cargan mis turnos de hoy"
+                />
+              </label>
+
+              <label class="pj-help-field">
+                <span>Descripción detallada *</span>
+                <textarea
+                  [(ngModel)]="description"
+                  rows="4"
+                  maxlength="2000"
+                  placeholder="Cuéntanos qué estabas haciendo y qué ocurrió..."
+                ></textarea>
+              </label>
+
+              @if (snapshot()) {
+                <details class="pj-diag-preview">
+                  <summary>Diagnóstico técnico adjunto automáticamente</summary>
+                  <pre>{{ snapshotJson() }}</pre>
+                </details>
+              }
+
+              <button
+                type="button"
+                class="pj-help-submit"
+                [disabled]="isSubmitting()"
+                (click)="submitTicket()"
+              >
+                {{ isSubmitting() ? 'Enviando...' : 'Enviar reporte' }}
+              </button>
+            </div>
+          }
+        </div>
+      </ng-template>
+    </ion-modal>
+  `,
+  styles: [
+    `
+      .pj-help-card {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 14px;
+        border-radius: 16px;
+        background: var(--pj-surface, #16181c);
+        border: 1px solid var(--pj-line, rgba(255, 255, 255, 0.08));
+      }
+      .pj-help-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .pj-help-kicker {
+        display: block;
+        font-size: 0.68rem;
+        font-weight: 800;
+        letter-spacing: 0.07em;
+        color: var(--pj-gold, #dab978);
+      }
+      .pj-help-head strong {
+        font-size: 0.96rem;
+        color: var(--pj-text, #f3f4f6);
+      }
+      .pj-help-sub {
+        margin: 0;
+        font-size: 0.8rem;
+        color: var(--pj-muted, #9aa0a6);
+      }
+      .pj-help-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 36px;
+        padding: 0 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(218, 185, 120, 0.45);
+        background: rgba(218, 185, 120, 0.12);
+        color: var(--pj-gold, #dab978);
+        font-size: 0.78rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .pj-ticket-mini-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding-top: 4px;
+        border-top: 1px solid var(--pj-line, rgba(255, 255, 255, 0.08));
+      }
+      .pj-ticket-mini {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 0.78rem;
+      }
+      .pj-ticket-mini > div {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .pj-ticket-mini strong {
+        color: var(--pj-gold, #dab978);
+        font-size: 0.74rem;
+      }
+      .pj-ticket-mini span {
+        color: var(--pj-text, #f3f4f6);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .pj-ticket-pill {
+        flex-shrink: 0;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 0.68rem;
+        font-weight: 700;
+        background: rgba(255, 255, 255, 0.08);
+        color: #d1d5db;
+      }
+      .pj-ticket-pill[data-status='open'] {
+        background: rgba(245, 158, 11, 0.16);
+        color: #fbbf24;
+      }
+      .pj-ticket-pill[data-status='in_progress'] {
+        background: rgba(59, 130, 246, 0.18);
+        color: #60a5fa;
+      }
+      .pj-ticket-pill[data-status='resolved'],
+      .pj-ticket-pill[data-status='closed'] {
+        background: rgba(34, 197, 94, 0.16);
+        color: #4ade80;
+      }
+      .pj-help-modal {
+        padding: 16px;
+        background: #14161a;
+        color: #f3f4f6;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .pj-help-modal-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .pj-help-modal-head h3 {
+        margin: 2px 0 0;
+        font-size: 1.05rem;
+      }
+      .pj-help-close {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(255, 255, 255, 0.05);
+        color: #f3f4f6;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+      .pj-help-form {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .pj-help-field {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        font-size: 0.78rem;
+        color: #9aa0a6;
+      }
+      .pj-help-field input,
+      .pj-help-field select,
+      .pj-help-field textarea {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: #0d0f12;
+        color: #f3f4f6;
+        font-size: 0.88rem;
+      }
+      .pj-diag-preview {
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: #0d0f12;
+        padding: 8px 10px;
+        font-size: 0.74rem;
+        color: #9aa0a6;
+      }
+      .pj-diag-preview summary {
+        cursor: pointer;
+        font-weight: 700;
+        color: var(--pj-gold, #dab978);
+      }
+      .pj-diag-preview pre {
+        margin: 8px 0 0;
+        max-height: 140px;
+        overflow: auto;
+        font-size: 0.7rem;
+        color: #d1d5db;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .pj-help-submit {
+        height: 42px;
+        border-radius: 12px;
+        border: none;
+        background: var(--pj-gold, #dab978);
+        color: #101113;
+        font-weight: 800;
+        font-size: 0.88rem;
+        cursor: pointer;
+      }
+      .pj-help-submit:disabled {
+        opacity: 0.55;
+      }
+      .pj-ticket-success {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 8px;
+        padding: 10px 4px;
+      }
+      .pj-ticket-success ion-icon {
+        font-size: 2.2rem;
+        color: #4ade80;
+      }
+      .pj-ticket-success h4 {
+        margin: 0;
+        font-size: 1.05rem;
+      }
+      .pj-ticket-success p {
+        margin: 0;
+        font-size: 0.82rem;
+        color: #9aa0a6;
+      }
+      .pj-code-box {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 12px;
+        border-radius: 12px;
+        background: #0d0f12;
+        border: 1px solid rgba(218, 185, 120, 0.4);
+      }
+      .pj-code-box code {
+        font-size: 1rem;
+        font-weight: 800;
+        color: var(--pj-gold, #dab978);
+      }
+      .pj-code-box button {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        border: none;
+        background: rgba(218, 185, 120, 0.16);
+        color: var(--pj-gold, #dab978);
+        padding: 4px 8px;
+        border-radius: 8px;
+        font-size: 0.74rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+    `,
+  ],
+})
+export class ReportIssueCardComponent implements OnInit {
+  private supabase = inject(SupabaseService);
+  private store = inject(BarbershopStoreService);
+  private diagnostics = inject(DiagnosticsService);
+  private appToast = inject(AppToastService);
+
+  isOpen = signal(false);
+  isSubmitting = signal(false);
+  snapshot = signal<DiagnosticSnapshot | null>(null);
+  createdTicketCode = signal<string | null>(null);
+  recentTickets = signal<MyTicketSummary[]>([]);
+
+  category: SupportTicketCategory = 'bug';
+  subject = '';
+  description = '';
+
+  async ngOnInit(): Promise<void> {
+    await this.loadMyRecentTickets();
+  }
+
+  async openModal(): Promise<void> {
+    this.createdTicketCode.set(null);
+    this.subject = '';
+    this.description = '';
+    this.category = 'bug';
+    this.snapshot.set(await this.diagnostics.captureSnapshot());
+    this.isOpen.set(true);
+  }
+
+  snapshotJson(): string {
+    const snap = this.snapshot();
+    return snap ? JSON.stringify(snap, null, 2) : '';
+  }
+
+  statusLabel(status: string): string {
+    if (status === 'in_progress') return 'En revisión';
+    if (status === 'resolved') return 'Resuelto';
+    if (status === 'closed') return 'Cerrado';
+    return 'Abierto';
+  }
+
+  async copyCode(code: string): Promise<void> {
+    try {
+      await navigator.clipboard?.writeText(code);
+      await this.appToast.show(`Código ${code} copiado.`);
+    } catch {
+      await this.appToast.show(`Código: ${code}`);
+    }
+  }
+
+  async submitTicket(): Promise<void> {
+    const subject = this.subject.trim();
+    const description = this.description.trim();
+    if (subject.length < 3) {
+      await this.appToast.show('Escribe un asunto breve (mínimo 3 caracteres).');
+      return;
+    }
+    if (description.length < 5) {
+      await this.appToast.show('Describe el problema con al menos 5 caracteres.');
+      return;
+    }
+
+    const client = this.supabase.client;
+    const user = this.store.currentUser();
+    if (!client || !this.supabase.isCloudReady() || !user) {
+      await this.appToast.show('Necesitas conexión a internet para enviar el reporte.');
+      return;
+    }
+
+    this.isSubmitting.set(true);
+    try {
+      const snap = this.snapshot() ?? (await this.diagnostics.captureSnapshot());
+      const ticketCode = generateSupportTicketCode();
+      const { error } = await client.from('support_tickets').insert({
+        ticket_code: ticketCode,
+        user_id: user.id,
+        category: this.category,
+        subject,
+        description,
+        diagnostics: snap,
+      });
+
+      if (error) {
+        await this.appToast.show(`No se pudo enviar el reporte: ${error.message}`);
+        return;
+      }
+
+      // Best-effort non-blocking webhook alert relay
+      void client.functions
+        .invoke('ops-notify', {
+          body: {
+            kind: 'support_ticket',
+            title: `Nuevo ticket ${ticketCode}`,
+            message: `[${this.category}] ${subject} — ${user.email}`,
+            metadata: { ticketCode, userId: user.id, category: this.category },
+          },
+        })
+        .catch(() => null);
+
+      this.createdTicketCode.set(ticketCode);
+      await this.loadMyRecentTickets();
+    } finally {
+      this.isSubmitting.set(false);
+    }
+  }
+
+  private async loadMyRecentTickets(): Promise<void> {
+    const client = this.supabase.client;
+    const user = this.store.currentUser();
+    if (!client || !this.supabase.isCloudReady() || !user) return;
+    try {
+      const { data } = await client
+        .from('support_tickets')
+        .select('id, ticket_code, subject, status, created_at')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(3);
+      if (data) {
+        this.recentTickets.set(
+          (data as Array<Record<string, unknown>>).map((r) => ({
+            id: String(r['id']),
+            ticketCode: String(r['ticket_code'] ?? ''),
+            subject: String(r['subject'] ?? ''),
+            status: String(r['status'] ?? 'open'),
+            createdAt: String(r['created_at'] ?? ''),
+          }))
+        );
+      }
+    } catch {
+      // Ignore offline read failure
+    }
+  }
+}

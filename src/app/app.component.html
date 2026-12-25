@@ -1,12 +1,107 @@
 <ion-app>
   <div class="ion-page pj-app-shell" id="main-content">
-    <div class="pj-outlet-host">
-      @if (store.isReady()) {
-        <ion-router-outlet [animated]="false"></ion-router-outlet>
-      } @else {
-        <p role="status">Preparando los datos locales...</p>
+    @if (appConfig.isMaintenanceWarningForAdmin()) {
+      <div class="pj-ops-banner pj-ops-banner-warning" role="status">
+        <div class="pj-ops-banner-body">
+          <ion-icon name="construct-outline" aria-hidden="true"></ion-icon>
+          <span>Modo mantenimiento ACTIVO (visible solo para Super Admin).</span>
+        </div>
+      </div>
+    } @else {
+      @if (appConfig.visibleBanner(); as banner) {
+        <div [class]="'pj-ops-banner pj-ops-banner-' + banner.tone" role="status">
+          <div class="pj-ops-banner-body">
+            <ion-icon name="megaphone-outline" aria-hidden="true"></ion-icon>
+            <span>{{ banner.text }}</span>
+          </div>
+          <button
+            type="button"
+            class="pj-ops-banner-close"
+            (click)="appConfig.dismissCurrentBanner()"
+            aria-label="Ocultar aviso"
+          >
+            <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+          </button>
+        </div>
       }
-    </div>
+    }
+
+    @if (appConfig.isMaintenanceBlocking()) {
+      <div class="pj-ops-gate" role="alert">
+        <div class="pj-ops-gate-card">
+          <ion-icon name="construct-outline" aria-hidden="true"></ion-icon>
+          <h2>Mantenimiento en curso</h2>
+          <p>{{ appConfig.config().maintenanceMessage }}</p>
+          <button type="button" class="pj-ops-gate-btn" (click)="appConfig.refresh()">
+            Reintentar
+          </button>
+        </div>
+      </div>
+    } @else if (isAccountBlocked()) {
+      <div class="pj-ops-gate" role="alert">
+        <div class="pj-ops-gate-card pj-ops-gate-danger">
+          <ion-icon name="ban-outline" aria-hidden="true"></ion-icon>
+          <h2>
+            {{
+              store.currentUser()?.accountStatus === 'banned'
+                ? 'Cuenta inhabilitada'
+                : 'Cuenta suspendida'
+            }}
+          </h2>
+          <p>
+            {{
+              store.currentUser()?.statusReason ||
+                'Tu cuenta ha sido restringida temporalmente por el equipo de Ponte Jevi.'
+            }}
+          </p>
+          <button type="button" class="pj-ops-gate-btn" (click)="signOutBlockedAccount()">
+            Cerrar sesión
+          </button>
+        </div>
+      </div>
+    } @else {
+      <div class="pj-outlet-host">
+        @if (store.isReady()) {
+          <ion-router-outlet [animated]="false"></ion-router-outlet>
+        } @else {
+          <p role="status">Preparando los datos locales...</p>
+        }
+      </div>
+    }
+
+    @if (appConfig.updateRequirement() !== 'none') {
+      <div class="pj-ops-gate pj-ops-gate-overlay" role="dialog" aria-modal="true">
+        <div class="pj-ops-gate-card">
+          <ion-icon name="download-outline" aria-hidden="true"></ion-icon>
+          <h2>
+            {{
+              appConfig.updateRequirement() === 'required'
+                ? 'Actualización requerida'
+                : 'Nueva versión disponible'
+            }}
+          </h2>
+          <p>
+            {{
+              appConfig.updateRequirement() === 'required'
+                ? 'Tu versión de Ponte Jevi ya no es compatible. Actualiza para continuar.'
+                : 'Hay mejoras de estabilidad y rendimiento listas para descargar.'
+            }}
+          </p>
+          <button type="button" class="pj-ops-gate-btn" (click)="openAndroidUpdateUrl()">
+            Actualizar ahora
+          </button>
+          @if (appConfig.updateRequirement() === 'recommended') {
+            <button
+              type="button"
+              class="pj-ops-gate-secondary"
+              (click)="appConfig.dismissRecommendedUpdate()"
+            >
+              Más tarde
+            </button>
+          }
+        </div>
+      </div>
+    }
 
     @if (showShellNav()) {
       <nav class="pj-bottom-bar" aria-label="Navegación principal">

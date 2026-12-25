@@ -269,6 +269,8 @@ export interface UserAccount {
   monthlySavingsTargetPct?: number;
   password?: string;
   isSuperAdmin?: boolean;
+  accountStatus?: 'active' | 'suspended' | 'banned';
+  statusReason?: string | null;
 }
 
 export interface ServiceItem {

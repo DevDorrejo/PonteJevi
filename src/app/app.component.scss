@@ -181,3 +181,130 @@
   font-size: 1.15rem;
   cursor: pointer;
 }
+
+.pj-ops-banner {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  z-index: 40;
+}
+
+.pj-ops-banner-info {
+  background: rgba(59, 130, 246, 0.18);
+  color: #bfdbfe;
+}
+
+.pj-ops-banner-warning {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+}
+
+.pj-ops-banner-success {
+  background: rgba(34, 197, 94, 0.18);
+  color: #bbf7d0;
+}
+
+.pj-ops-banner-body {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pj-ops-banner-close {
+  border: none;
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  cursor: pointer;
+}
+
+.pj-ops-gate {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #101113;
+}
+
+.pj-ops-gate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  background: rgba(10, 11, 13, 0.88);
+}
+
+.pj-ops-gate-card {
+  width: 100%;
+  max-width: 400px;
+  padding: 24px;
+  border-radius: 18px;
+  background: #16181d;
+  border: 1px solid rgba(218, 185, 120, 0.35);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: #f3f4f6;
+}
+
+.pj-ops-gate-card ion-icon {
+  font-size: 2.4rem;
+  color: var(--pj-gold);
+}
+
+.pj-ops-gate-danger {
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+.pj-ops-gate-danger ion-icon {
+  color: #f87171;
+}
+
+.pj-ops-gate-card h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.pj-ops-gate-card p {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--pj-muted);
+  line-height: 1.45;
+}
+
+.pj-ops-gate-btn {
+  margin-top: 6px;
+  width: 100%;
+  height: 42px;
+  border-radius: 12px;
+  border: none;
+  background: var(--pj-gold);
+  color: #101113;
+  font-weight: 800;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.pj-ops-gate-secondary {
+  width: 100%;
+  height: 38px;
+  border-radius: 12px;
+  border: 1px solid var(--pj-line);
+  background: transparent;
+  color: var(--pj-muted);
+  font-weight: 700;
+  font-size: 0.84rem;
+  cursor: pointer;
+}

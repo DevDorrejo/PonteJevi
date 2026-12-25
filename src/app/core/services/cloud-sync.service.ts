@@ -1,5 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
 import { RealtimeChannel } from '@supabase/supabase-js';
+import { APP_VERSION_NAME } from '../models/admin-ops.model';
 import {
   AppState,
   AppointmentItem,
@@ -19,6 +21,7 @@ import {
   normalizePlanTier,
 } from '../models/barber.model';
 import { SupabaseService } from './supabase.service';
+import { TelemetryService } from './telemetry.service';
 
 export interface CloudSnapshot {
   profile: UserAccount | null;
@@ -46,8 +49,10 @@ function initialsFrom(name: string): string {
 @Injectable({ providedIn: 'root' })
 export class CloudSyncService {
   private supabase = inject(SupabaseService);
+  private telemetry = inject(TelemetryService);
   private channel: RealtimeChannel | null = null;
   private debounceTimer?: ReturnType<typeof setTimeout>;
+  private lastHeartbeatUserId: string | null = null;
 
   isHydrating = signal(false);
   lastCloudSyncAt = signal<string | null>(null);
@@ -346,6 +351,11 @@ export class CloudSyncService {
           planTier: normalizePlanTier(String(pRow['plan_tier'] ?? 'barber_free')) as PlanTier,
           barberId: ownedBarber?.id,
           isSuperAdmin: Boolean(sessionIsSuperAdmin),
+          accountStatus:
+            pRow['account_status'] === 'suspended' || pRow['account_status'] === 'banned'
+              ? pRow['account_status']
+              : 'active',
+          statusReason: pRow['status_reason'] ? String(pRow['status_reason']) : null,
           homeLocation:
             pRow['home_latitude'] != null && pRow['home_longitude'] != null
               ? {
@@ -358,6 +368,7 @@ export class CloudSyncService {
       }
 
       this.lastCloudSyncAt.set(new Date().toISOString());
+      this.touchClientHeartbeat(userId);
       return {
         profile,
         shops,
@@ -370,11 +381,37 @@ export class CloudSyncService {
         dailyCashCloses,
       };
     } catch (err) {
-      this.lastSyncError.set(err instanceof Error ? err.message : 'Error al sincronizar con Supabase');
+      const msg = err instanceof Error ? err.message : 'Error al sincronizar con Supabase';
+      this.lastSyncError.set(msg);
+      void this.telemetry.captureError(err, {
+        source: 'sync',
+        severity: 'error',
+        userId,
+        context: { operation: 'fetchSnapshot' },
+      });
       return null;
     } finally {
       this.isHydrating.set(false);
     }
+  }
+
+  private touchClientHeartbeat(userId: string): void {
+    if (this.lastHeartbeatUserId === userId) return;
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady() || !isUuid(userId)) return;
+    this.lastHeartbeatUserId = userId;
+    const rawPlatform = Capacitor.getPlatform();
+    const platform = rawPlatform === 'android' || rawPlatform === 'ios' ? rawPlatform : 'web';
+    void Promise.resolve(
+      client
+        .from('profiles')
+        .update({
+          last_seen_at: new Date().toISOString(),
+          last_app_version: APP_VERSION_NAME,
+          last_platform: platform,
+        })
+        .eq('id', userId)
+    ).catch(() => null);
   }
 
   async upsertProfile(user: UserAccount): Promise<void> {
