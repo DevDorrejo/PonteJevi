@@ -115,6 +115,7 @@ import { NetworkService } from './core/services/network.service';
 import { SubscriptionService } from './core/services/subscription.service';
 import { SupabaseService } from './core/services/supabase.service';
 import { TelemetryService } from './core/services/telemetry.service';
+import { PjSelectOverlayComponent } from './shared/components/pj-select-overlay/pj-select-overlay.component';
 import { SuperAdminModeCardComponent } from './shared/components/super-admin-mode-card/super-admin-mode-card.component';
 
 interface NavItem {
@@ -158,6 +159,7 @@ const SHOP_TABS: NavItem[] = [
     IonModal,
     IonRouterOutlet,
     IonIcon,
+    PjSelectOverlayComponent,
     SuperAdminModeCardComponent,
   ],
   templateUrl: './app.component.html',
