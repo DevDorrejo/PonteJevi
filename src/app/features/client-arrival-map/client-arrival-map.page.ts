@@ -14,9 +14,10 @@ import { IonContent, IonIcon } from '@ionic/angular/standalone';
 import * as L from 'leaflet';
 import { GeoPoint, formatDistance } from '../../core/models/location.model';
 import {
+  CLEAN_DARK_MAP_ATTRIBUTION,
+  CLEAN_DARK_MAP_SUBDOMAINS,
+  CLEAN_DARK_MAP_TILE_URL,
   OSM_MAX_ZOOM,
-  OSM_TILE_ATTRIBUTION,
-  OSM_TILE_URL,
 } from '../../core/models/osm.model';
 import { ArrivalSyncEvaluation, TravelMode } from '../../core/models/routing.model';
 import { AppToastService } from '../../core/services/app-toast.service';
@@ -290,9 +291,10 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
     });
     this.map.attributionControl.setPrefix(false);
 
-    L.tileLayer(OSM_TILE_URL, {
+    L.tileLayer(CLEAN_DARK_MAP_TILE_URL, {
       maxZoom: OSM_MAX_ZOOM,
-      attribution: OSM_TILE_ATTRIBUTION,
+      attribution: CLEAN_DARK_MAP_ATTRIBUTION,
+      subdomains: CLEAN_DARK_MAP_SUBDOMAINS,
     }).addTo(this.map);
   }
 

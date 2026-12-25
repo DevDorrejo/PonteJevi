@@ -199,11 +199,7 @@ ion-fab[vertical='bottom'] {
   border: 1px solid rgba(218, 185, 120, 0.45);
 }
 
-/* OpenStreetMap dark-theme tile filter and compact attribution */
-.pj-osm-dark .leaflet-tile-pane {
-  filter: invert(100%) hue-rotate(180deg) brightness(88%) contrast(92%) grayscale(18%);
-}
-
+/* Clean dark map attribution (native dark tiles without external business POIs) */
 .pj-osm-dark .leaflet-control-attribution {
   background: rgba(16, 17, 19, 0.78);
   color: rgba(247, 244, 236, 0.7);

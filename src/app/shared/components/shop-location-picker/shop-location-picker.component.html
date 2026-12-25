@@ -88,25 +88,6 @@
     </div>
   }
 
-  <!-- Nearby Landmarks / Buildings / Houses strip (QA-22) -->
-  <div class="pj-landmarks-block">
-    <span class="pj-loc-kicker">
-      REFERENCIAS CERCANAS {{ isLoadingLandmarks() ? '(buscando...)' : '(' + nearbyLandmarks().length + ')' }}
-    </span>
-    @if (nearbyLandmarks().length > 0) {
-      <div class="pj-landmarks-strip">
-        @for (lm of nearbyLandmarks(); track lm.name + lm.distanceMeters) {
-          <button type="button" class="pj-landmark-chip" (click)="focusLandmark(lm)">
-            <strong>{{ lm.name }}</strong>
-            <small>{{ lm.kind }} · {{ lm.distanceMeters }} m</small>
-          </button>
-        }
-      </div>
-    } @else if (!isLoadingLandmarks()) {
-      <span class="pj-osm-hint">Toca «Satélite» o «Ampliar» para ver casas y referencias alrededor del local.</span>
-    }
-  </div>
-
   @if (showGeofence) {
     <div class="pj-geo-block">
       <div class="pj-geo-top">
