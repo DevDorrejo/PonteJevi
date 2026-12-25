@@ -81,7 +81,28 @@ test('classifyLocationError categoriza permisos, GPS apagado, sin señal, timeou
     'PERMISSION_DENIED'
   );
   assert.equal(
+    classifyLocationError({
+      code: 1,
+      message: 'Location permission denied. Review app permissions in settings.',
+    }).code,
+    'PERMISSION_DENIED'
+  );
+  assert.equal(
+    classifyLocationError(
+      new Error('Location permission denied. Review app permissions in settings.')
+    ).code,
+    'PERMISSION_DENIED'
+  );
+  assert.equal(
+    classifyLocationError('Location permission denied. Review app permissions in settings.').code,
+    'PERMISSION_DENIED'
+  );
+  assert.equal(
     classifyLocationError(new Error('Location services are not enabled')).code,
+    'GPS_DISABLED'
+  );
+  assert.equal(
+    classifyLocationError(new Error('Location settings error.')).code,
     'GPS_DISABLED'
   );
   assert.equal(

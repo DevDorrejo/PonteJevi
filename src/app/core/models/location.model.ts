@@ -167,14 +167,18 @@ export function classifyLocationError(error: unknown, now = Date.now()): Locatio
     };
   }
 
+  const isPermissionMessage =
+    lower.includes('denied') ||
+    lower.includes('permission') ||
+    lower.includes('permiso');
+
   if (
     lower.includes('location services are not enabled') ||
     lower.includes('location disabled') ||
     lower.includes('gps disabled') ||
     lower.includes('gps is disabled') ||
     lower.includes('gps desactivado') ||
-    lower.includes('disabled') ||
-    lower.includes('settings')
+    (!isPermissionMessage && (lower.includes('disabled') || lower.includes('settings')))
   ) {
     return {
       code: 'GPS_DISABLED',
@@ -186,12 +190,7 @@ export function classifyLocationError(error: unknown, now = Date.now()): Locatio
     };
   }
 
-  if (
-    rawCode === 1 ||
-    lower.includes('denied') ||
-    lower.includes('permission') ||
-    lower.includes('permiso')
-  ) {
+  if (rawCode === 1 || isPermissionMessage) {
     return {
       code: 'PERMISSION_DENIED',
       title: 'Permiso de ubicación denegado',
