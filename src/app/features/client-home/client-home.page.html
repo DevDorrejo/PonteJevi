@@ -10,10 +10,12 @@
         </div>
       </div>
 
-      <button type="button" class="pj-header-cta" (click)="openBookingModal()">
-        <ion-icon name="add-outline" aria-hidden="true"></ion-icon>
-        <span>Agendar corte</span>
-      </button>
+      @if (activeAppointment()) {
+        <button type="button" class="pj-header-cta" (click)="openBookingModal()">
+          <ion-icon name="add-outline" aria-hidden="true"></ion-icon>
+          <span>Agendar corte</span>
+        </button>
+      }
     </header>
 
     <div class="pj-home-grid">
@@ -98,21 +100,48 @@
             </div>
           }
 
-          <section class="pj-empty-turn">
-            <ion-icon name="calendar-outline" aria-hidden="true"></ion-icon>
-            <h2>Sin turno activo ahora</h2>
-            <p>Agenda tu próximo corte con tu barbero de confianza en dos toques.</p>
-            <div class="pj-quick-book-row">
+          <section class="pj-empty-hero">
+            <span class="pj-empty-pill">
+              <span class="pj-dot"></span>
+              SIN TURNO ACTIVO
+            </span>
+            <h2>
+              {{
+                clientFirstName()
+                  ? ('¿Listo para tu corte, ' + clientFirstName() + '?')
+                  : 'Tu próximo corte, sin esperar en fila'
+              }}
+            </h2>
+            <p>Reserva en segundos, sigue tu turno en vivo y llega justo cuando te toca.</p>
+
+            <div class="pj-steps-strip" aria-label="Cómo funciona">
+              <span class="pj-step-pill"><strong>1</strong> Elige corte</span>
+              <span class="pj-step-pill"><strong>2</strong> Reserva hora</span>
+              <span class="pj-step-pill"><strong>3</strong> Llega a tiempo</span>
+            </div>
+
+            <div class="pj-hero-actions">
               @if (lastCompleted(); as last) {
                 <button type="button" class="pj-repeat-btn" (click)="repeatLastCut()">
                   <ion-icon name="refresh-outline" aria-hidden="true"></ion-icon>
-                  <span>Repetir: {{ last.serviceName }} · {{ last.barberName }}</span>
+                  <span>Repetir: {{ last.serviceName }}</span>
+                </button>
+                <button type="button" class="pj-fastest-inline-btn" (click)="openBookingModal()">
+                  <ion-icon name="cut-outline" aria-hidden="true"></ion-icon>
+                  <span>Elegir otro corte</span>
+                </button>
+              } @else {
+                <button type="button" class="pj-repeat-btn" (click)="openBookingModal()">
+                  <ion-icon name="add-outline" aria-hidden="true"></ion-icon>
+                  <span>Agendar mi corte</span>
                 </button>
               }
-              <button type="button" class="pj-fastest-inline-btn" (click)="bookFastestAvailable()">
-                <ion-icon name="flash-outline" aria-hidden="true"></ion-icon>
-                <span>Primer barbero disponible</span>
-              </button>
+              @if (store.barbers().length > 0) {
+                <button type="button" class="pj-fastest-inline-btn" (click)="bookFastestAvailable()">
+                  <ion-icon name="flash-outline" aria-hidden="true"></ion-icon>
+                  <span>Primer barbero disponible</span>
+                </button>
+              }
             </div>
           </section>
         }
@@ -149,11 +178,13 @@
           </section>
         }
 
-        <!-- Mobile-only full-width CTA (tablet uses compact header button) -->
-        <button type="button" class="pj-primary-cta pj-mobile-cta" (click)="openBookingModal()">
-          <ion-icon name="add-outline" aria-hidden="true"></ion-icon>
-          <span>Agendar nuevo corte</span>
-        </button>
+        <!-- Mobile-only full-width CTA only when active turn exists -->
+        @if (activeAppointment()) {
+          <button type="button" class="pj-primary-cta pj-mobile-cta" (click)="openBookingModal()">
+            <ion-icon name="add-outline" aria-hidden="true"></ion-icon>
+            <span>Agendar nuevo corte</span>
+          </button>
+        }
 
         <!-- Mi Barbero de Confianza Card -->
         @if (trustedBarber(); as trusted) {
@@ -200,15 +231,23 @@
             </button>
           </section>
         } @else {
-          <button type="button" class="pj-trusted-empty" (click)="goToExplore()">
-            <ion-icon name="star-outline"></ion-icon>
-            <span>Elegir mi barbero de confianza</span>
-          </button>
+          <section class="pj-trusted-card pj-trusted-prompt">
+            <div class="pj-trusted-body">
+              <div class="pj-trusted-avatar"><ion-icon name="star-outline" aria-hidden="true"></ion-icon></div>
+              <div class="pj-trusted-info">
+                <strong>Fija tu barbero de confianza</strong>
+                <span>Abre su catálogo directo al entrar a la app</span>
+              </div>
+              <button type="button" class="pj-gold-mini-btn" (click)="goToExplore()">
+                Elegir →
+              </button>
+            </div>
+          </section>
         }
       </div>
 
-      <!-- Right Column (Tablet): Dedicated Full-Height Live Chat Panel -->
-      <div class="pj-home-right">
+      <!-- Right Column: Live Chat when active, Quick Discovery when empty -->
+      <div class="pj-home-right" [class.pj-discover-visible]="!activeAppointment()">
         @if (activeAppointment(); as appt) {
           <section class="pj-tablet-chat-card">
             <app-schedule-chat-panel
@@ -222,14 +261,68 @@
             ></app-schedule-chat-panel>
           </section>
         } @else {
-          <section class="pj-tablet-chat-card pj-chat-placeholder">
-            <ion-icon name="chatbubble-outline" aria-hidden="true"></ion-icon>
-            <h3>Chat en vivo con tu barbero</h3>
-            <p>Cuando agendes tu turno podrás coordinar tu llegada aquí mismo.</p>
-            <button type="button" class="pj-explore-inline-btn" (click)="goToExplore()">
-              <ion-icon name="compass-outline" aria-hidden="true"></ion-icon>
-              <span>Explorar barberías</span>
-            </button>
+          <section class="pj-discover-panel">
+            <div class="pj-discover-head">
+              <div>
+                <span class="pj-trusted-kicker">DISPONIBLES PARA RESERVAR</span>
+                <h3>Agenda en un toque</h3>
+              </div>
+              <button type="button" class="pj-text-action" (click)="goToExplore()">
+                Ver todos →
+              </button>
+            </div>
+
+            @if (quickDiscoveryBarbers().length > 0) {
+              <div class="pj-discover-list">
+                @for (item of quickDiscoveryBarbers(); track item.barber.id) {
+                  <article class="pj-discover-item">
+                    <div class="pj-discover-av">{{ item.barber.initials }}</div>
+                    <div class="pj-discover-meta">
+                      <div class="pj-discover-title-row">
+                        <strong>{{ item.barber.name }}</strong>
+                        <span class="pj-avail-badge" [class.off]="!item.barber.isAvailable">
+                          <span class="pj-dot"></span>
+                          {{ item.barber.isAvailable ? 'Disponible' : 'En pausa' }}
+                        </span>
+                      </div>
+                      <span class="pj-discover-sub">
+                        {{ item.barber.shopName }} · {{ item.barber.district }}
+                        @if (item.distanceLabel) {
+                          · {{ item.distanceLabel }}
+                        }
+                      </span>
+                      @if (item.minPriceDop !== null) {
+                        <small class="pj-discover-price">
+                          Desde RD$ {{ item.minPriceDop }} · {{ item.activeServiceCount === 1 ? '1 corte' : item.activeServiceCount + ' cortes' }}
+                        </small>
+                      }
+                    </div>
+                    <button
+                      type="button"
+                      class="pj-gold-mini-btn"
+                      (click)="openBookingModal(item.barber.id)"
+                    >
+                      Agendar
+                    </button>
+                  </article>
+                }
+              </div>
+            } @else {
+              <div class="pj-discover-empty">
+                <div class="pj-discover-empty-icon">
+                  <ion-icon name="compass-outline" aria-hidden="true"></ion-icon>
+                </div>
+                <h4>Explora barberías y barberos</h4>
+                <p>
+                  Cuando haya barberías activas en tu zona aparecerán aquí para reservar directo
+                  y seguir tu turno en vivo.
+                </p>
+                <button type="button" class="pj-explore-inline-btn" (click)="goToExplore()">
+                  <ion-icon name="compass-outline" aria-hidden="true"></ion-icon>
+                  <span>Abrir Explorar</span>
+                </button>
+              </div>
+            }
           </section>
         }
       </div>

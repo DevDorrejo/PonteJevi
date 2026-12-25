@@ -9,7 +9,7 @@ import {
   IonModal,
 } from '@ionic/angular/standalone';
 import { BarberProfile, ServiceItem, getPresetImageUrl } from '../../core/models/barber.model';
-import { GeoPoint } from '../../core/models/location.model';
+import { GeoPoint, formatDistance } from '../../core/models/location.model';
 import { estimateFallbackRoute, estimateTurnReadyMinutes } from '../../core/models/routing.model';
 import {
   SmartDaySlot,
@@ -79,6 +79,58 @@ export class ClientHomePage implements OnInit {
   trustedBarber = computed(() => this.store.trustedBarber());
   trustedLoyalty = computed(() => this.store.trustedBarberLoyalty());
   loyaltySlots = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+  clientFirstName = computed(
+    () => (this.store.currentUser()?.name ?? '').trim().split(/\s+/)[0] || ''
+  );
+
+  quickDiscoveryBarbers = computed<
+    Array<{
+      barber: BarberProfile;
+      distanceLabel: string;
+      minPriceDop: number | null;
+      activeServiceCount: number;
+    }>
+  >(() => {
+    const home = this.store.currentUser()?.homeLocation;
+    const live = this.geo.currentPosition();
+    const ref: GeoPoint | null = home
+      ? { latitude: home.latitude, longitude: home.longitude }
+      : live
+        ? { latitude: live.latitude, longitude: live.longitude }
+        : null;
+
+    return this.store
+      .barbers()
+      .map((barber) => {
+        const activeServices = barber.services.filter((s) => s.active && !s.deletedAt);
+        const minPriceDop =
+          activeServices.length > 0
+            ? Math.min(...activeServices.map((s) => s.priceDop))
+            : null;
+        const meters = ref
+          ? this.store.getDistanceToBarberMeters(barber.id, ref)
+          : null;
+        return {
+          barber,
+          distanceMeters: meters,
+          distanceLabel: meters !== null ? formatDistance(meters) : '',
+          minPriceDop,
+          activeServiceCount: activeServices.length,
+        };
+      })
+      .sort((a, b) => {
+        if (a.barber.isAvailable !== b.barber.isAvailable) {
+          return a.barber.isAvailable ? -1 : 1;
+        }
+        const da = a.distanceMeters ?? 999_999;
+        const db = b.distanceMeters ?? 999_999;
+        if (da !== db) return da - db;
+        return (b.barber.rating ?? 0) - (a.barber.rating ?? 0);
+      })
+      .slice(0, 4)
+      .map(({ distanceMeters: _m, ...rest }) => rest);
+  });
 
   turnReadyMinutes = computed(() => {
     const appt = this.activeAppointment();
