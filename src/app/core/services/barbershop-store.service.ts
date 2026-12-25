@@ -829,9 +829,10 @@ export class BarbershopStoreService {
     seq: number;
   } | null>(null);
   private pendingSave: Promise<boolean> = Promise.resolve(true);
+  private readonly readyPromise: Promise<void>;
 
   constructor() {
-    void this.bootstrapOfflineStorage();
+    this.readyPromise = this.bootstrapOfflineStorage();
 
     effect(() => {
       const ready = this.isReady();
@@ -844,6 +845,10 @@ export class BarbershopStoreService {
         });
       }
     });
+  }
+
+  waitUntilReady(): Promise<void> {
+    return this.readyPromise;
   }
 
   currentUser = computed(() => this.state().currentUser);

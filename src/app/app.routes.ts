@@ -41,10 +41,27 @@ const requireStoreEntitlementGuard: CanActivateFn = () => {
   return inject(Router).createUrlTree(['/pro/queue']);
 };
 
+const requireGuestGuard: CanActivateFn = () => {
+  const store = inject(BarbershopStoreService);
+  if (!store.isAuthenticated()) return true;
+  const pendingLink = store.consumePendingDeepLink();
+  if (pendingLink && !store.isProUser()) {
+    return inject(Router).createUrlTree(['/client/home'], {
+      queryParams: {
+        bookBarberId: pendingLink.barberId,
+        trusted: pendingLink.trusted ? '1' : null,
+        checkin: pendingLink.checkin ? '1' : null,
+      },
+    });
+  }
+  return inject(Router).createUrlTree([store.isProUser() ? '/pro/queue' : '/client/home']);
+};
+
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'auth' },
   {
     path: 'auth',
+    canActivate: [requireGuestGuard],
     loadComponent: () => import('./features/auth/auth.page').then((m) => m.AuthPage),
   },
   {

@@ -46,11 +46,13 @@ export class AuthPage implements OnInit, OnDestroy {
 
   private authStateSub?: { unsubscribe: () => void };
   private cloudSessionPromise: Promise<void> | null = null;
+  private oauthFallbackTimer?: ReturnType<typeof setTimeout>;
 
   readonly countries = COUNTRY_DIAL_OPTIONS;
 
   isWebGoogleModalOpen = signal(false);
   showDevDemo = signal(false);
+  isCheckingSession = signal(true);
   isBusy = signal(false);
   isSubmittingOnboarding = signal(false);
   authError = signal<string | null>(null);
@@ -81,13 +83,30 @@ export class AuthPage implements OnInit, OnDestroy {
 
   async ngOnInit(): Promise<void> {
     if (this.store.isAuthenticated()) {
+      this.isCheckingSession.set(true);
       void this.navigateHome();
       return;
     }
+
+    const hasOAuthCallback =
+      typeof window !== 'undefined' &&
+      (window.location.search.includes('code=') ||
+        window.location.hash.includes('access_token='));
+
     if (this.supabase.isCloudReady() && this.supabase.client) {
+      this.isCheckingSession.set(true);
+      if (hasOAuthCallback) {
+        this.oauthFallbackTimer = setTimeout(() => {
+          if (!this.store.isAuthenticated() && !this.onboardingEmail()) {
+            this.isCheckingSession.set(false);
+          }
+        }, 6000);
+      }
+
       const { data } = this.supabase.client.auth.onAuthStateChange((event, session) => {
         if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session?.user) {
           this.ngZone.run(() => {
+            this.isCheckingSession.set(true);
             void this.handleCloudSession({
               id: session.user.id,
               email: (session.user.email ?? '').toLowerCase(),
@@ -100,6 +119,10 @@ export class AuthPage implements OnInit, OnDestroy {
               isSuperAdmin: Boolean(session.user.app_metadata?.['is_super_admin']),
             });
           });
+        } else if (event === 'INITIAL_SESSION' && !session && !hasOAuthCallback) {
+          this.ngZone.run(() => {
+            this.isCheckingSession.set(false);
+          });
         }
       });
       this.authStateSub = data.subscription;
@@ -107,12 +130,21 @@ export class AuthPage implements OnInit, OnDestroy {
       const sessionUser = await this.cloudSync.getSessionUser();
       if (sessionUser) {
         await this.handleCloudSession(sessionUser);
+      } else if (!hasOAuthCallback) {
+        this.isCheckingSession.set(false);
       }
+      return;
     }
+
+    this.isCheckingSession.set(false);
   }
 
   ngOnDestroy(): void {
     this.authStateSub?.unsubscribe();
+    if (this.oauthFallbackTimer) {
+      clearTimeout(this.oauthFallbackTimer);
+      this.oauthFallbackTimer = undefined;
+    }
   }
 
   async startGoogleLogin(): Promise<void> {
@@ -126,6 +158,7 @@ export class AuthPage implements OnInit, OnDestroy {
           return;
         }
         if (nativeRes.ok && nativeRes.userId && nativeRes.email) {
+          this.isCheckingSession.set(true);
           await this.handleCloudSession({
             id: nativeRes.userId,
             email: nativeRes.email,
@@ -331,9 +364,16 @@ export class AuthPage implements OnInit, OnDestroy {
         this.onboardingUserId.set(sessionUser.id);
         this.onboardingIsSuperAdmin.set(Boolean(sessionUser.isSuperAdmin));
         await this.handleGoogleEmailPicked(sessionUser.email, sessionUser.name);
+        if (!this.store.isAuthenticated()) {
+          this.isCheckingSession.set(false);
+        }
       });
     })().finally(() => {
       this.cloudSessionPromise = null;
+      if (this.oauthFallbackTimer) {
+        clearTimeout(this.oauthFallbackTimer);
+        this.oauthFallbackTimer = undefined;
+      }
     });
     await this.cloudSessionPromise;
   }

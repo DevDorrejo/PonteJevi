@@ -10,7 +10,12 @@
       <p>Tu corte al punto, sin esperar en fila.</p>
     </div>
 
-    @if (!onboardingEmail()) {
+    @if (isCheckingSession() || store.isAuthenticated()) {
+      <section class="pj-auth-card pj-session-splash" role="status" aria-live="polite">
+        <span class="pj-session-spinner" aria-hidden="true"></span>
+        <span>Entrando a Ponte Jevi...</span>
+      </section>
+    } @else if (!onboardingEmail()) {
       <section class="pj-auth-card pj-provider-card">
         <span class="pj-section-label">ACCESO RÁPIDO Y SEGURO</span>
         <p class="pj-provider-copy">
