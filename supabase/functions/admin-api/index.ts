@@ -3,7 +3,7 @@
 // Note: JWT verification + app_metadata.is_super_admin check is enforced inside
 // verifySuperAdminRequest() against Supabase Auth on every request.
 
-import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.121.0';
 import { sendOptionalOpsAlert } from '../_shared/admin-alerts.ts';
 import { validateAuditReason, writeAdminAuditLog } from '../_shared/admin-audit.ts';
 import {
@@ -13,6 +13,15 @@ import {
   jsonResponse,
   verifySuperAdminRequest,
 } from '../_shared/admin-auth.ts';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function requireUuid(value: unknown, missingError = 'missing_user_id'): string {
+  const id = String(value ?? '').trim();
+  if (!id) throw new Error(missingError);
+  if (!UUID_RE.test(id)) throw new Error('invalid_user_id');
+  return id;
+}
 
 const VALID_BUCKETS = new Set([
   'shop-images',
@@ -238,8 +247,7 @@ async function handleUserInspect(
   admin: SupabaseClient,
   payload: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
-  const targetUserId = String(payload['userId'] ?? '').trim();
-  if (!targetUserId) throw new Error('missing_user_id');
+  const targetUserId = requireUuid(payload['userId']);
 
   const [
     authRes,
@@ -349,9 +357,8 @@ async function handleUserSetStatus(
   payload: Record<string, unknown>,
   reason: string
 ): Promise<Record<string, unknown>> {
-  const targetUserId = String(payload['userId'] ?? '').trim();
+  const targetUserId = requireUuid(payload['userId']);
   const nextStatus = String(payload['accountStatus'] ?? '').trim();
-  if (!targetUserId) throw new Error('missing_user_id');
   if (!VALID_ACCOUNT_STATUSES.has(nextStatus)) throw new Error('invalid_account_status');
   if (targetUserId === actor.id && nextStatus !== 'active') {
     throw new Error('cannot_suspend_self');
@@ -417,8 +424,7 @@ async function handleForceSignOut(
   payload: Record<string, unknown>,
   reason: string
 ): Promise<Record<string, unknown>> {
-  const targetUserId = String(payload['userId'] ?? '').trim();
-  if (!targetUserId) throw new Error('missing_user_id');
+  const targetUserId = requireUuid(payload['userId']);
 
   const { error } = await admin.auth.admin.signOut(targetUserId, 'global');
   if (error) throw new Error(error.message);
@@ -441,9 +447,9 @@ async function handleSendPasswordReset(
   payload: Record<string, unknown>,
   reason: string
 ): Promise<Record<string, unknown>> {
-  const targetUserId = String(payload['userId'] ?? '').trim();
+  const targetUserId = requireUuid(payload['userId'], 'missing_user_id_or_email');
   const email = String(payload['email'] ?? '').trim().toLowerCase();
-  if (!targetUserId || !email) throw new Error('missing_user_id_or_email');
+  if (!email) throw new Error('missing_user_id_or_email');
 
   const redirectTo =
     Deno.env.get('PASSWORD_RESET_REDIRECT_URL')?.trim() || 'https://pontejevi.app/auth';
@@ -469,13 +475,12 @@ async function handleGrantCompSubscription(
   payload: Record<string, unknown>,
   reason: string
 ): Promise<Record<string, unknown>> {
-  const targetUserId = String(payload['userId'] ?? '').trim();
+  const targetUserId = requireUuid(payload['userId']);
   const planTier = String(payload['planTier'] ?? '').trim();
   const billingCycle = payload['billingCycle'] === 'annual' ? 'annual' : 'monthly';
   const days = clampInt(payload['days'], 30, 1, 3650);
   const lockedDiscountPct = clampInt(payload['lockedDiscountPct'], 50, 0, 90);
 
-  if (!targetUserId) throw new Error('missing_user_id');
   if (!VALID_PLAN_TIERS.has(planTier)) throw new Error('invalid_plan_tier');
 
   const now = new Date();

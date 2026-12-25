@@ -4,7 +4,7 @@
 // Required secrets (set via `supabase secrets set`):
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, STRIPE_WEBHOOK_SECRET, PLAY_WEBHOOK_TOKEN
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.121.0';
 
 interface NormalizedSubscriptionEvent {
   provider: 'stripe' | 'google_play';

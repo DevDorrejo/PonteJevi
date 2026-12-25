@@ -1,6 +1,6 @@
 // Immutable audit logging helper for admin-api mutations.
 
-import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.121.0';
 import { VerifiedAdminActor } from './admin-auth.ts';
 
 export interface AuditEntryInput {
