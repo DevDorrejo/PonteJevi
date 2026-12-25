@@ -6,6 +6,7 @@ export interface VerifiedAdminActor {
   id: string;
   email: string;
   role: 'super_admin';
+  aal: string | null;
 }
 
 const ALLOWED_ORIGINS = new Set([
@@ -101,12 +102,24 @@ export async function verifySuperAdminRequest(
     return { errorStatus: 403, errorCode: 'super_admin_required' };
   }
 
-  // Optional strict MFA gate: set REQUIRE_ADMIN_MFA=true via `supabase secrets set` after enrolling TOTP
-  if (Deno.env.get('REQUIRE_ADMIN_MFA')?.trim().toLowerCase() === 'true') {
-    const aal = decodeJwtAalClaim(jwt);
-    if (aal !== 'aal2') {
-      return { errorStatus: 403, errorCode: 'mfa_aal2_required' };
-    }
+  // MFA gate: enforced when env REQUIRE_ADMIN_MFA=true, app_config.require_admin_mfa=true,
+  // or whenever the admin account already has a verified MFA factor enrolled.
+  // Fails closed if app_config lookup errors.
+  const aal = decodeJwtAalClaim(jwt);
+  const envRequiresMfa = Deno.env.get('REQUIRE_ADMIN_MFA')?.trim().toLowerCase() === 'true';
+  const { data: cfg, error: cfgErr } = await serviceClient
+    .from('app_config')
+    .select('require_admin_mfa')
+    .eq('id', 1)
+    .maybeSingle();
+  if (cfgErr) {
+    return { errorStatus: 503, errorCode: 'mfa_config_unavailable' };
+  }
+  const hasVerifiedFactor =
+    Array.isArray(user.factors) && user.factors.some((f) => f.status === 'verified');
+
+  if ((envRequiresMfa || Boolean(cfg?.require_admin_mfa) || hasVerifiedFactor) && aal !== 'aal2') {
+    return { errorStatus: 403, errorCode: 'mfa_aal2_required' };
   }
 
   return {
@@ -114,6 +127,7 @@ export async function verifySuperAdminRequest(
       id: user.id,
       email: (user.email ?? 'admin@pontejevi.app').toLowerCase(),
       role: 'super_admin',
+      aal,
     },
   };
 }

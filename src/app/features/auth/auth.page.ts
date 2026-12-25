@@ -82,6 +82,17 @@ export class AuthPage implements OnInit, OnDestroy {
   }
 
   async ngOnInit(): Promise<void> {
+    if (typeof window !== 'undefined') {
+      const combined = `${window.location.search}&${window.location.hash}`;
+      if (/(?:^|[?&#])type=recovery(?:&|$)/i.test(combined)) {
+        await this.router.navigateByUrl(
+          `/auth/recovery${window.location.search}${window.location.hash}`,
+          { replaceUrl: true }
+        );
+        return;
+      }
+    }
+
     if (this.store.isAuthenticated()) {
       this.isCheckingSession.set(true);
       void this.navigateHome();
@@ -104,6 +115,12 @@ export class AuthPage implements OnInit, OnDestroy {
       }
 
       const { data } = this.supabase.client.auth.onAuthStateChange((event, session) => {
+        if (event === 'PASSWORD_RECOVERY') {
+          this.ngZone.run(() => {
+            void this.router.navigateByUrl('/auth/recovery', { replaceUrl: true });
+          });
+          return;
+        }
         if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session?.user) {
           this.ngZone.run(() => {
             this.isCheckingSession.set(true);

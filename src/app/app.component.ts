@@ -51,6 +51,8 @@ import {
   documentTextOutline,
   downloadOutline,
   ellipsisHorizontalOutline,
+  eyeOffOutline,
+  eyeOutline,
   flashOutline,
   folderOpenOutline,
   helpBuoyOutline,
@@ -317,6 +319,8 @@ export class AppComponent implements OnInit, OnDestroy {
       documentTextOutline,
       downloadOutline,
       ellipsisHorizontalOutline,
+      eyeOffOutline,
+      eyeOutline,
       flashOutline,
       folderOpenOutline,
       helpBuoyOutline,
@@ -600,6 +604,20 @@ export class AppComponent implements OnInit, OnDestroy {
         const accessToken = hashParams.get('access_token');
         const refreshToken = hashParams.get('refresh_token');
 
+        const isRecovery =
+          parsedUrl.searchParams.get('type') === 'recovery' ||
+          hashParams.get('type') === 'recovery';
+        const tokenHash =
+          parsedUrl.searchParams.get('token_hash') || hashParams.get('token_hash');
+
+        if (isRecovery && tokenHash) {
+          await this.router.navigate(['/auth/recovery'], {
+            queryParams: { token_hash: tokenHash, type: 'recovery' },
+            replaceUrl: true,
+          });
+          return;
+        }
+
         if (code && this.supabase.client) {
           const { error } = await this.supabase.client.auth.exchangeCodeForSession(code);
           if (error) {
@@ -615,6 +633,14 @@ export class AppComponent implements OnInit, OnDestroy {
             await this.appToast.show('No se pudo completar el inicio de sesión');
             return;
           }
+        }
+
+        if (isRecovery) {
+          await this.router.navigate(['/auth/recovery'], {
+            state: { recoveryVerified: Boolean(code || (accessToken && refreshToken)) },
+            replaceUrl: true,
+          });
+          return;
         }
 
         await this.store.syncFromCloud();

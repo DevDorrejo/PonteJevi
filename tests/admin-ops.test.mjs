@@ -9,6 +9,11 @@ import {
   evaluateWebSuperAdminAccess,
 } from '../src/app/core/guards/admin-access.guard.ts';
 import {
+  hasRecoveryParams,
+  mapRecoveryErrorMessage,
+  validateRecoveryPassword,
+} from '../src/app/features/auth/auth-recovery.helpers.ts';
+import {
   ALL_STORAGE_BUCKETS,
   buildErrorFingerprint,
   compareAndroidVersion,
@@ -248,4 +253,56 @@ test('Migration 006 and admin-api enforce RLS, audit immutability, and server-si
     mig010,
     /revoke execute on function public\.admin_revoke_user_sessions\(uuid\) from public, anon, authenticated/i
   );
+});
+
+test('Password recovery helpers validate passwords, params, and error messages', () => {
+  assert.equal(validateRecoveryPassword('short', 'short'), 'La nueva contraseña debe tener al menos 8 caracteres.');
+  assert.equal(validateRecoveryPassword('password123', 'password456'), 'Las contraseñas no coinciden.');
+  assert.equal(validateRecoveryPassword('password123', 'password123'), null);
+
+  assert.equal(hasRecoveryParams('?code=abc123', ''), true);
+  assert.equal(hasRecoveryParams('', '#access_token=tok&type=recovery'), true);
+  assert.equal(hasRecoveryParams('?token_hash=xyz&type=recovery', ''), true);
+  assert.equal(hasRecoveryParams('?foo=bar', '#section'), false);
+
+  assert.match(mapRecoveryErrorMessage('New password should be different from the old password'), /distinta/i);
+  assert.match(mapRecoveryErrorMessage('weak_password'), /débil/i);
+  assert.match(mapRecoveryErrorMessage('OTP expired'), /expiró/i);
+});
+
+test('Migration 011, admin-auth, admin-api, and routes align MFA and password recovery', () => {
+  const mig011 = fs.readFileSync('supabase/migrations/011_admin_mfa_billing_alignment.sql', 'utf8');
+  assert.match(mig011, /add column if not exists require_admin_mfa boolean not null default false/i);
+  assert.match(mig011, /create or replace function private\.is_admin_mfa_satisfied\(\)/i);
+  assert.match(
+    mig011,
+    /revoke all on function private\.is_admin_mfa_satisfied\(\) from public, anon/i
+  );
+  assert.match(mig011, /mfa_aal2_required/i);
+  assert.match(mig011, /platform_billing_settings_update_admin/i);
+  assert.match(mig011, /platform_bank_accounts_insert_admin/i);
+  assert.match(mig011, /subscription_payments_update_admin/i);
+
+  const adminAuth = fs.readFileSync('supabase/functions/_shared/admin-auth.ts', 'utf8');
+  assert.match(adminAuth, /require_admin_mfa/);
+  assert.match(adminAuth, /hasVerifiedFactor/);
+  assert.match(adminAuth, /mfa_aal2_required/);
+  assert.match(adminAuth, /mfa_config_unavailable/);
+
+  const mig012 = fs.readFileSync('supabase/migrations/012_admin_mfa_read_alignment.sql', 'utf8');
+  assert.match(mig012, /subscriptions_select_scoped/i);
+  assert.match(mig012, /subscription_payments_select_scoped/i);
+  assert.match(mig012, /sub_receipts_select_scoped/i);
+
+  const recoveryPage = fs.readFileSync('src/app/features/auth/auth-recovery.page.ts', 'utf8');
+  assert.match(recoveryPage, /setSession/);
+  assert.match(recoveryPage, /challengeAndVerify/);
+  assert.match(recoveryPage, /isNativeVerified/);
+
+  const adminApi = fs.readFileSync('supabase/functions/admin-api/index.ts', 'utf8');
+  assert.match(adminApi, /https:\/\/pontejevi\.app\/auth\/recovery/);
+  assert.match(adminApi, /mfa_aal2_required_to_enable/);
+
+  const routes = fs.readFileSync('src/app/app.routes.ts', 'utf8');
+  assert.match(routes, /path:\s*'auth\/recovery'/);
 });

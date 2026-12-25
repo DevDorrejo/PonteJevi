@@ -135,7 +135,10 @@ export class AdminSubscriptionsPage implements OnInit {
     const note = this.reviewNotes[pay.id] ?? '';
     const res = await this.subscription.reviewPayment(pay.id, decision, note);
     if (!res.ok) {
-      await this.appToast.show(res.error ?? 'No se pudo procesar el pago.');
+      const msg = res.error?.includes('mfa_aal2_required')
+        ? 'Requiere verificación 2FA. Completa esta acción desde admin.pontejevi.app.'
+        : (res.error ?? 'No se pudo procesar el pago.');
+      await this.appToast.show(msg);
       return;
     }
     await this.appToast.show(decision === 'approved' ? 'Pago aprobado y plan activado' : 'Pago rechazado');
@@ -163,7 +166,10 @@ export class AdminSubscriptionsPage implements OnInit {
       note: this.grantNote,
     });
     if (!res.ok) {
-      await this.appToast.show(res.error ?? 'No se pudo otorgar cortesía.');
+      const msg = res.error?.includes('mfa_aal2_required')
+        ? 'Requiere verificación 2FA. Completa esta acción desde admin.pontejevi.app.'
+        : (res.error ?? 'No se pudo otorgar cortesía.');
+      await this.appToast.show(msg);
       return;
     }
     this.isGrantOpen.set(false);

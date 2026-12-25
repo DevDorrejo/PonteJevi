@@ -60,6 +60,12 @@ const requireGuestGuard: CanActivateFn = () => {
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'auth' },
   {
+    path: 'auth/recovery',
+    data: { preload: false },
+    loadComponent: () =>
+      import('./features/auth/auth-recovery.page').then((m) => m.AuthRecoveryPage),
+  },
+  {
     path: 'auth',
     canActivate: [requireGuestGuard],
     loadComponent: () => import('./features/auth/auth.page').then((m) => m.AuthPage),

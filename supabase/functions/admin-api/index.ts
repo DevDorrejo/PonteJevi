@@ -461,7 +461,7 @@ async function handleSendPasswordReset(
   if (!email) throw new Error('missing_user_id_or_email');
 
   const redirectTo =
-    Deno.env.get('PASSWORD_RESET_REDIRECT_URL')?.trim() || 'https://pontejevi.app/auth';
+    Deno.env.get('PASSWORD_RESET_REDIRECT_URL')?.trim() || 'https://pontejevi.app/auth/recovery';
   const { error } = await admin.auth.resetPasswordForEmail(email, { redirectTo });
   if (error) throw new Error(error.message);
 
@@ -472,7 +472,7 @@ async function handleSendPasswordReset(
     targetId: targetUserId,
     targetUserId,
     reason,
-    metadata: { email },
+    metadata: { email, redirectTo },
   });
 
   return { ok: true, email };
@@ -603,6 +603,14 @@ async function handleConfigUpdate(
         : {},
     updated_by: actor.id,
   };
+
+  if (payload['require_admin_mfa'] !== undefined) {
+    const nextRequireMfa = Boolean(payload['require_admin_mfa']);
+    if (nextRequireMfa && actor.aal !== 'aal2') {
+      throw new Error('mfa_aal2_required_to_enable');
+    }
+    patch['require_admin_mfa'] = nextRequireMfa;
+  }
 
   const { data: updated, error } = await admin
     .from('app_config')
