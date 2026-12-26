@@ -5,6 +5,7 @@ import {
   BarberProfile,
   ShopClientItem,
   ShopExpenseItem,
+  StoreOrderItem,
 } from './barber.model';
 import { normalizePhoneForWhatsApp } from './phone.model';
 
@@ -109,10 +110,33 @@ export function filterExpensesByPeriod(
   });
 }
 
+export function filterStoreOrdersByPeriod(
+  orders: StoreOrderItem[],
+  period: HistoryPeriod,
+  historyDaysLimit: number | null = null,
+  nowMs = Date.now()
+): StoreOrderItem[] {
+  let startMs = getPeriodStartMs(period, nowMs);
+  if (typeof historyDaysLimit === 'number' && historyDaysLimit > 0) {
+    startMs = Math.max(startMs, nowMs - historyDaysLimit * 86_400_000);
+  }
+  return orders
+    .filter((order) => {
+      const ts = resolveTimestampMs(order.completedAt || order.createdAt);
+      return ts >= startMs && ts <= nowMs + 86_400_000;
+    })
+    .sort(
+      (a, b) =>
+        resolveTimestampMs(b.completedAt || b.createdAt) -
+        resolveTimestampMs(a.completedAt || a.createdAt)
+    );
+}
+
 export function computeBusinessStats(
   appointments: AppointmentItem[],
   barbers: BarberProfile[],
-  expenses: ShopExpenseItem[] = []
+  expenses: ShopExpenseItem[] = [],
+  storeOrders: StoreOrderItem[] = []
 ): BusinessStats {
   const completed = appointments.filter((a) => a.status === 'completed');
   const noShowCount = appointments.filter((a) => a.status === 'no_show').length;
@@ -171,6 +195,26 @@ export function computeBusinessStats(
     bEntry.count += 1;
     bEntry.gross += cutPrice;
     barberGrossMap.set(apt.barberId, bEntry);
+  }
+
+  for (const order of storeOrders) {
+    if (order.status !== 'completed') continue;
+    const orderTotal = Math.max(0, order.totalDop || 0);
+    totalProductsRevenueDop += orderTotal;
+    const method = order.paymentMethod ?? 'cash';
+    if (method === 'transfer') {
+      paymentBreakdown.transferDop += orderTotal;
+    } else if (method === 'card') {
+      paymentBreakdown.cardDop += orderTotal;
+    } else {
+      paymentBreakdown.cashDop += orderTotal;
+    }
+    for (const line of order.items ?? []) {
+      const pRow = prodMap.get(line.name) ?? { name: line.name, count: 0, revenueDop: 0 };
+      pRow.count += line.qty;
+      pRow.revenueDop += line.qty * line.unitPriceDop;
+      prodMap.set(line.name, pRow);
+    }
   }
 
   const barberCommissions: BarberCommissionRow[] = [];
@@ -308,7 +352,8 @@ function toLocalDateKey(iso?: string | null): string {
 export function computeDailyCashSummary(
   appointments: AppointmentItem[],
   expenses: ShopExpenseItem[],
-  dateKey: string
+  dateKey: string,
+  storeOrders: StoreOrderItem[] = []
 ): DailyCashSummary {
   let systemCashDop = 0;
   let systemTransferDop = 0;
@@ -331,6 +376,19 @@ export function computeDailyCashSummary(
       systemCardDop += collected;
     } else {
       systemCashDop += collected;
+    }
+  }
+
+  for (const order of storeOrders) {
+    if (order.status !== 'completed') continue;
+    if (toLocalDateKey(order.completedAt || order.createdAt) !== dateKey) continue;
+    const total = Math.max(0, order.totalDop || 0);
+    if (order.paymentMethod === 'transfer') {
+      systemTransferDop += total;
+    } else if (order.paymentMethod === 'card') {
+      systemCardDop += total;
+    } else {
+      systemCashDop += total;
     }
   }
 

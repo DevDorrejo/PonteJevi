@@ -7,10 +7,12 @@ import {
   BankAccountInfo,
   BarberKind,
   BarberProfile,
+  BusinessType,
   CUT_TRASH_RETENTION_DAYS,
   ChairSlotStatus,
   ChatMessage,
   DEFAULT_GEOFENCE_ALERT_METERS,
+  DEFAULT_SALON_PRODUCT_CATEGORIES,
   DEFAULT_SHOP_CHAIR_COUNT,
   DailyCashCloseItem,
   DaySlot,
@@ -22,19 +24,28 @@ import {
   PlanTier,
   ProductCategoryItem,
   ProductItem,
+  PublicShopReview,
   ScheduleOverride,
   ServiceItem,
+  ServicePriceType,
   ShopClientItem,
   ShopExpenseItem,
   ShopItem,
+  StoreOrderItem,
+  StoreOrderStatus,
+  StorefrontSummaryItem,
   UserAccount,
   UserRole,
+  VerticalCopy,
   computeShopChairSlots,
   formatChairLabel,
   getPlanDefinition,
   getPresetImageUrl,
+  getVerticalCopy,
+  normalizeBusinessType,
   normalizeHttpsPaymentLink,
   normalizePlanTier,
+  normalizeServicePriceType,
   parseChairNumber,
 } from '../models/barber.model';
 import { GeoPoint, haversineDistanceMeters } from '../models/location.model';
@@ -779,6 +790,7 @@ export function buildEmptyProductionState(): AppState {
     clients: [],
     productCategories: [],
     products: [],
+    storeOrders: [],
     expenses: [],
     dailyCashCloses: [],
   };
@@ -899,8 +911,49 @@ export class BarbershopStoreService {
   clients = computed<ShopClientItem[]>(() => this.state().clients ?? []);
   productCategories = computed<ProductCategoryItem[]>(() => this.state().productCategories ?? []);
   products = computed<ProductItem[]>(() => this.state().products ?? []);
+  storeOrders = computed<StoreOrderItem[]>(() => this.state().storeOrders ?? []);
   expenses = computed<ShopExpenseItem[]>(() => this.state().expenses ?? []);
   dailyCashCloses = computed<DailyCashCloseItem[]>(() => this.state().dailyCashCloses ?? []);
+
+  readonly storefrontSummaries = signal<StorefrontSummaryItem[]>([]);
+  readonly storefrontCatalogByShop = signal<Record<string, { categories: ProductCategoryItem[]; products: ProductItem[] }>>({});
+  readonly shopReviewsByShop = signal<Record<string, PublicShopReview[]>>({});
+  readonly bankAccountsByShop = signal<Record<string, BankAccountInfo[]>>({});
+
+  clientActiveStoreOrders = computed<StoreOrderItem[]>(() => {
+    const user = this.currentUser();
+    if (!user) return [];
+    return this.storeOrders()
+      .filter((o) => o.clientId === user.id && (o.status === 'pending' || o.status === 'confirmed' || o.status === 'ready'))
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  });
+
+  clientStoreOrderHistory = computed<StoreOrderItem[]>(() => {
+    const user = this.currentUser();
+    if (!user) return [];
+    return this.storeOrders()
+      .filter((o) => o.clientId === user.id && (o.status === 'completed' || o.status === 'cancelled' || o.status === 'expired'))
+      .sort((a, b) => Date.parse(b.completedAt || b.cancelledAt || b.createdAt) - Date.parse(a.completedAt || a.cancelledAt || a.createdAt));
+  });
+
+  ownerStoreOrders = computed<StoreOrderItem[]>(() => {
+    const user = this.currentUser();
+    if (!user) return [];
+    return this.storeOrders()
+      .filter((o) => o.ownerId === user.id)
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  });
+
+  ownerPendingStoreOrdersCount = computed<number>(() =>
+    this.ownerStoreOrders().filter((o) => o.status === 'pending' || o.status === 'confirmed').length
+  );
+
+  ownerBusinessType = computed<BusinessType>(() => {
+    const primary = this.currentOwnerShops()[0];
+    return normalizeBusinessType(primary?.businessType);
+  });
+
+  ownerVerticalCopy = computed<VerticalCopy>(() => getVerticalCopy(this.ownerBusinessType()));
 
   currentOwnerShops = computed<ShopItem[]>(() => {
     const user = this.currentUser();
@@ -1413,6 +1466,7 @@ export class BarbershopStoreService {
     email: string;
     password: string;
     role: UserRole;
+    businessType?: BusinessType;
     shopName?: string;
     district?: string;
     phone?: string;
@@ -1438,12 +1492,14 @@ export class BarbershopStoreService {
     const userId = input.id?.trim() || genId('user');
     const planTier: PlanTier = input.role === 'shop_owner' ? 'shop_essential' : 'barber_free';
     const isPro = input.role === 'barber' || input.role === 'shop_owner';
+    const businessType = normalizeBusinessType(input.businessType);
+    const vCopy = getVerticalCopy(businessType);
     const shopId = isPro ? genId('shop') : undefined;
     const barberId = isPro ? genId('barber') : undefined;
     const shopName =
       input.shopName?.trim() ||
       (input.role === 'shop_owner'
-        ? `Barbería ${cleanName.split(' ')[0]}`
+        ? `${vCopy.businessNoun} ${cleanName.split(' ')[0]}`
         : `Studio ${cleanName.split(' ')[0]}`);
     const district = input.district?.trim() || 'Santo Domingo';
 
@@ -1469,6 +1525,7 @@ export class BarbershopStoreService {
           id: shopId!,
           ownerId: userId,
           name: shopName,
+          businessType,
           district,
           address: district,
           workingHours: 'Lun - Sáb · 9:00 AM - 7:30 PM',
@@ -1489,7 +1546,8 @@ export class BarbershopStoreService {
           commissionPct: input.role === 'shop_owner' ? 60 : 100,
           name: cleanName,
           shopName,
-          specialty: 'Cortes modernos y barba',
+          specialty: vCopy.placeholderSpecialty,
+          roleTitle: vCopy.specialistNoun,
           kind: input.role === 'shop_owner' ? 'barbershop' : 'independent',
           district,
           address: district,
@@ -1497,23 +1555,38 @@ export class BarbershopStoreService {
           longitude: -69.9396,
           rating: 5.0,
           reviewCount: 0,
-          chairLabel: input.role === 'shop_owner' ? 'Silla #1' : 'Estudio #1',
+          chairLabel: input.role === 'shop_owner' ? `${vCopy.stationNoun} #1` : 'Estudio #1',
           initials: computeInitials(cleanName),
           isAvailable: true,
           workingHours: 'Lun - Sáb · 9:00 AM - 7:30 PM',
           services: [
-            {
-              id: genId('srv'),
-              barberId: barberId!,
-              shopId,
-              name: 'Skin Fade',
-              category: 'Corte',
-              durationMinutes: 35,
-              priceDop: 500,
-              presetKey: 'skin-fade',
-              imageUrl: getPresetImageUrl('skin-fade'),
-              active: true,
-            },
+            businessType === 'salon'
+              ? {
+                  id: genId('srv'),
+                  barberId: barberId!,
+                  shopId,
+                  name: 'Lavado y Blower',
+                  category: 'Peinado',
+                  durationMinutes: 60,
+                  priceDop: 800,
+                  priceType: 'fixed',
+                  presetKey: 'lavado-blower',
+                  imageUrl: 'assets/cuts/salon-blower.svg',
+                  active: true,
+                }
+              : {
+                  id: genId('srv'),
+                  barberId: barberId!,
+                  shopId,
+                  name: 'Skin Fade',
+                  category: 'Corte',
+                  durationMinutes: 35,
+                  priceDop: 500,
+                  priceType: 'fixed',
+                  presetKey: 'skin-fade',
+                  imageUrl: getPresetImageUrl('skin-fade'),
+                  active: true,
+                },
           ],
         }
       : null;
@@ -2069,6 +2142,7 @@ export class BarbershopStoreService {
 
   addShop(input: {
     name: string;
+    businessType?: BusinessType;
     district: string;
     address: string;
     workingHours?: string;
@@ -2116,6 +2190,7 @@ export class BarbershopStoreService {
       id: crypto.randomUUID(),
       ownerId: user.id,
       name: input.name.trim() || 'Nuevo Local',
+      businessType: normalizeBusinessType(input.businessType),
       district: input.district.trim() || 'Santo Domingo',
       address: input.address.trim() || input.district.trim() || 'Santo Domingo',
       workingHours: input.workingHours?.trim() || 'Lun - Sáb · 9:00 AM - 7:30 PM',
@@ -2146,6 +2221,7 @@ export class BarbershopStoreService {
       Pick<
         ShopItem,
         | 'name'
+        | 'businessType'
         | 'district'
         | 'address'
         | 'workingHours'
@@ -2695,6 +2771,7 @@ export class BarbershopStoreService {
       category: string;
       durationMinutes: number;
       priceDop?: number | null;
+      priceType?: ServicePriceType;
       presetKey?: string;
       imageUrl?: string;
       active?: boolean;
@@ -2722,8 +2799,9 @@ export class BarbershopStoreService {
       shopId: barber.shopId,
       name: input.name.trim(),
       category: input.category.trim() || 'Corte',
-      durationMinutes: Math.max(5, Math.round(input.durationMinutes || 30)),
+      durationMinutes: Math.min(600, Math.max(5, Math.round(input.durationMinutes || 30))),
       priceDop: Math.max(0, Math.round(Number(input.priceDop) || 0)),
+      priceType: normalizeServicePriceType(input.priceType),
       presetKey: input.presetKey,
       imageUrl: input.imageUrl || getPresetImageUrl(input.presetKey),
       active: wantActive,
@@ -3205,6 +3283,377 @@ export class BarbershopStoreService {
       appointments: [...current.appointments, saleAppt],
     }));
     return { ok: true };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Client Storefront, Public Reviews & Pickup Store Orders
+  // ---------------------------------------------------------------------------
+
+  shopHasActiveStore(shopId?: string | null): boolean {
+    if (!shopId) return false;
+    const summary = this.storefrontSummaries().find((item) => item.shopId === shopId);
+    if (summary && summary.productCount > 0) return true;
+    const shop = this.getShopById(shopId);
+    if (!shop) return false;
+    return this.products().some(
+      (p) =>
+        p.ownerId === shop.ownerId &&
+        p.active &&
+        p.stockQty > 0 &&
+        (!p.shopId || p.shopId === shopId)
+    );
+  }
+
+  barberHasActiveStore(barberId?: string | null): boolean {
+    const barber = this.getBarberById(barberId);
+    return this.shopHasActiveStore(barber?.shopId);
+  }
+
+  getActiveProductsForShop(shopId?: string | null): ProductItem[] {
+    if (!shopId) return [];
+    const cached = this.storefrontCatalogByShop()[shopId];
+    if (cached?.products) return cached.products;
+    const shop = this.getShopById(shopId);
+    if (!shop) return [];
+    return this.products().filter(
+      (p) => p.ownerId === shop.ownerId && p.active && (!p.shopId || p.shopId === shopId)
+    );
+  }
+
+  getCategoriesForShop(shopId?: string | null): ProductCategoryItem[] {
+    if (!shopId) return [];
+    const cached = this.storefrontCatalogByShop()[shopId];
+    if (cached?.categories) return cached.categories;
+    const shop = this.getShopById(shopId);
+    if (!shop) return [];
+    return this.productCategories()
+      .filter((c) => c.ownerId === shop.ownerId && (!c.shopId || c.shopId === shopId))
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+
+  getBankAccountsForShop(shopId?: string | null): BankAccountInfo[] {
+    if (!shopId) return [];
+    const loaded = this.bankAccountsByShop()[shopId];
+    if (loaded?.length) return loaded;
+    return this.getShopById(shopId)?.bankAccounts ?? [];
+  }
+
+  async loadStorefrontSummaries(): Promise<void> {
+    if (this.cloudSync && this.supabase?.isCloudReady() && this.network.isOnline()) {
+      const summaries = await this.cloudSync.fetchStorefrontSummaries();
+      if (summaries) {
+        this.storefrontSummaries.set(summaries);
+      }
+      return;
+    }
+    const map = new Map<string, StorefrontSummaryItem>();
+    for (const shop of this.shops()) {
+      const count = this.products().filter(
+        (p) => p.ownerId === shop.ownerId && p.active && p.stockQty > 0 && (!p.shopId || p.shopId === shop.id)
+      ).length;
+      if (count > 0) map.set(shop.id, { shopId: shop.id, ownerId: shop.ownerId, productCount: count });
+    }
+    this.storefrontSummaries.set([...map.values()]);
+  }
+
+  async loadShopStorefront(shopId: string): Promise<{ categories: ProductCategoryItem[]; products: ProductItem[] }> {
+    const shop = this.getShopById(shopId);
+    if (!shop) return { categories: [], products: [] };
+    if (this.cloudSync && this.supabase?.isCloudReady() && this.network.isOnline() && isUuid(shop.ownerId)) {
+      const catalog = await this.cloudSync.fetchShopStorefrontCatalog(shopId, shop.ownerId);
+      if (catalog) {
+        this.storefrontCatalogByShop.update((prev) => ({ ...prev, [shopId]: catalog }));
+        return catalog;
+      }
+    }
+    const local = {
+      categories: this.productCategories()
+        .filter((c) => c.ownerId === shop.ownerId && (!c.shopId || c.shopId === shopId))
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+      products: this.products().filter(
+        (p) => p.ownerId === shop.ownerId && p.active && (!p.shopId || p.shopId === shopId)
+      ),
+    };
+    this.storefrontCatalogByShop.update((prev) => ({ ...prev, [shopId]: local }));
+    return local;
+  }
+
+  async loadShopPublicReviews(shopId: string): Promise<PublicShopReview[]> {
+    if (this.cloudSync && this.supabase?.isCloudReady() && this.network.isOnline() && isUuid(shopId)) {
+      const reviews = await this.cloudSync.fetchShopPublicReviews(shopId);
+      if (reviews) {
+        this.shopReviewsByShop.update((prev) => ({ ...prev, [shopId]: reviews }));
+        return reviews;
+      }
+    }
+    const local: PublicShopReview[] = this.appointments()
+      .filter((a) => a.shopId === shopId && a.status === 'completed' && a.clientRating)
+      .sort((a, b) => Date.parse(b.completedAt || b.createdAt) - Date.parse(a.completedAt || a.createdAt))
+      .slice(0, 20)
+      .map((a) => ({
+        id: a.id,
+        barberId: a.barberId,
+        barberName: a.barberName,
+        serviceName: a.serviceName,
+        reviewerName: (a.clientName || 'Cliente').trim().split(/\s+/)[0] || 'Cliente',
+        rating: a.clientRating!,
+        reviewNote: a.clientReviewNote?.trim() || undefined,
+        completedAt: a.completedAt || a.createdAt,
+      }));
+    this.shopReviewsByShop.update((prev) => ({ ...prev, [shopId]: local }));
+    return local;
+  }
+
+  async loadShopBankAccounts(shopId: string): Promise<BankAccountInfo[]> {
+    if (this.cloudSync && this.supabase?.isCloudReady() && this.network.isOnline() && isUuid(shopId)) {
+      const accounts = await this.cloudSync.fetchShopBankAccountsForShop(shopId);
+      if (accounts) {
+        this.bankAccountsByShop.update((prev) => ({ ...prev, [shopId]: accounts }));
+        return accounts;
+      }
+    }
+    return this.getShopById(shopId)?.bankAccounts ?? [];
+  }
+
+  async refreshStoreOrders(): Promise<void> {
+    const user = this.currentUser();
+    if (!user || !this.cloudSync || !this.supabase?.isCloudReady() || !isUuid(user.id)) return;
+    if (!this.network.isOnline()) return;
+    const remote = await this.cloudSync.fetchStoreOrders(user.id, user.role);
+    if (!remote || this.currentUser()?.id !== user.id) return;
+    const current = this.state();
+    this.persistCloudView({ ...current, storeOrders: remote });
+  }
+
+  async createStoreOrder(input: {
+    shopId: string;
+    items: Array<{ productId: string; qty: number }>;
+    paymentMethod: PaymentMethod;
+    clientNote?: string;
+  }): Promise<{ ok: boolean; order?: StoreOrderItem; error?: string }> {
+    const user = this.currentUser();
+    const shop = this.getShopById(input.shopId);
+    if (!user || !shop) return { ok: false, error: 'Local o sesión no disponible.' };
+    if (!input.items.length) return { ok: false, error: 'Agrega al menos un producto.' };
+
+    if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(shop.id) && isUuid(user.id)) {
+      if (!this.network.isOnline()) {
+        return { ok: false, error: 'Necesitas conexión para reservar stock en la tienda.' };
+      }
+      const res = await this.cloudSync.createStoreOrderRpc(input);
+      if (!res.ok || !res.order) return { ok: false, error: res.error || 'No se pudo crear el pedido.' };
+      const order = res.order;
+      this.updateState((current) => ({
+        ...current,
+        storeOrders: [order, ...(current.storeOrders ?? []).filter((o) => o.id !== order.id)],
+      }));
+      void this.loadShopStorefront(shop.id);
+      if (order.paymentMethod === 'transfer') {
+        void this.loadShopBankAccounts(shop.id);
+      }
+      return { ok: true, order };
+    }
+
+    // Local fallback (non-production demo mode).
+    const catalog = this.getActiveProductsForShop(shop.id);
+    const lines: StoreOrderItem['items'] = [];
+    const qtyById = new Map<string, number>();
+    for (const item of input.items) {
+      const qty = Math.max(0, Math.round(item.qty));
+      if (qty < 1) continue;
+      qtyById.set(item.productId, (qtyById.get(item.productId) ?? 0) + qty);
+    }
+    let total = 0;
+    for (const [productId, qty] of qtyById.entries()) {
+      const prod = catalog.find((p) => p.id === productId);
+      if (!prod || !prod.active) return { ok: false, error: 'Uno o más productos no están disponibles.' };
+      if (prod.stockQty < qty) return { ok: false, error: `Stock insuficiente para ${prod.name}.` };
+      lines.push({
+        productId: prod.id,
+        name: prod.name,
+        qty,
+        unitPriceDop: prod.priceDop,
+        imageUrl: prod.photos?.[0] || prod.imageUrl,
+      });
+      total += prod.priceDop * qty;
+    }
+    if (!lines.length) return { ok: false, error: 'Agrega al menos un producto.' };
+
+    const nowIso = new Date().toISOString();
+    const order: StoreOrderItem = {
+      id: crypto.randomUUID(),
+      orderCode: `PJ-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+      clientId: user.id,
+      ownerId: shop.ownerId,
+      shopId: shop.id,
+      clientName: user.name,
+      clientPhone: user.phone,
+      shopName: shop.name,
+      items: lines,
+      totalDop: total,
+      status: 'pending',
+      stockReserved: true,
+      paymentMethod: input.paymentMethod,
+      paymentVerified: false,
+      clientNote: input.clientNote?.trim() || undefined,
+      expiresAt: new Date(Date.now() + 48 * 3_600_000).toISOString(),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    this.updateState((current) => ({
+      ...current,
+      products: (current.products ?? []).map((p) => {
+        const deduct = qtyById.get(p.id) ?? 0;
+        return deduct > 0 ? { ...p, stockQty: Math.max(0, p.stockQty - deduct) } : p;
+      }),
+      storeOrders: [order, ...(current.storeOrders ?? [])],
+    }));
+    this.storefrontCatalogByShop.update((prev) => {
+      const existing = prev[shop.id];
+      if (!existing) return prev;
+      return {
+        ...prev,
+        [shop.id]: {
+          ...existing,
+          products: existing.products.map((p) => {
+            const deduct = qtyById.get(p.id) ?? 0;
+            return deduct > 0 ? { ...p, stockQty: Math.max(0, p.stockQty - deduct) } : p;
+          }),
+        },
+      };
+    });
+    return { ok: true, order };
+  }
+
+  async attachStoreOrderPaymentProof(input: {
+    orderId: string;
+    paymentMethod: PaymentMethod;
+    paymentReference?: string;
+    paymentReceiptImage?: string;
+  }): Promise<{ ok: boolean; order?: StoreOrderItem; error?: string }> {
+    if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(input.orderId)) {
+      const res = await this.cloudSync.updateStoreOrderPaymentProofRpc(input);
+      if (!res.ok || !res.order) return { ok: false, error: res.error || 'No se pudo actualizar el pago.' };
+      const order = res.order;
+      this.updateState((current) => ({
+        ...current,
+        storeOrders: (current.storeOrders ?? []).map((o) => (o.id === order.id ? order : o)),
+      }));
+      return { ok: true, order };
+    }
+    let updated: StoreOrderItem | undefined;
+    this.updateState((current) => ({
+      ...current,
+      storeOrders: (current.storeOrders ?? []).map((o) => {
+        if (o.id !== input.orderId) return o;
+        updated = {
+          ...o,
+          paymentMethod: input.paymentMethod,
+          paymentReference: input.paymentReference?.trim() || o.paymentReference,
+          paymentReceiptImage: input.paymentReceiptImage || o.paymentReceiptImage,
+          updatedAt: new Date().toISOString(),
+        };
+        return updated;
+      }),
+    }));
+    return updated ? { ok: true, order: updated } : { ok: false, error: 'Pedido no encontrado.' };
+  }
+
+  async transitionStoreOrderStatus(input: {
+    orderId: string;
+    nextStatus: Exclude<StoreOrderStatus, 'expired'>;
+    paymentMethod?: PaymentMethod;
+    paymentReference?: string;
+    paymentVerified?: boolean;
+    cancelReason?: string;
+  }): Promise<{ ok: boolean; order?: StoreOrderItem; error?: string }> {
+    if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(input.orderId)) {
+      const res = await this.cloudSync.transitionStoreOrderStatusRpc(input);
+      if (!res.ok || !res.order) return { ok: false, error: res.error || 'No se pudo actualizar el pedido.' };
+      const order = res.order;
+      this.updateState((current) => ({
+        ...current,
+        storeOrders: (current.storeOrders ?? []).map((o) => (o.id === order.id ? order : o)),
+      }));
+      if (input.nextStatus === 'cancelled') {
+        void this.loadShopStorefront(order.shopId);
+      }
+      return { ok: true, order };
+    }
+
+    const existing = this.storeOrders().find((o) => o.id === input.orderId);
+    if (!existing) return { ok: false, error: 'Pedido no encontrado.' };
+    const shouldRestore = input.nextStatus === 'cancelled' && existing.stockReserved;
+    const nowIso = new Date().toISOString();
+    const restoreMap = new Map<string, number>();
+    if (shouldRestore) {
+      for (const line of existing.items) {
+        restoreMap.set(line.productId, (restoreMap.get(line.productId) ?? 0) + line.qty);
+      }
+    }
+    const nextOrder: StoreOrderItem = {
+      ...existing,
+      status: input.nextStatus,
+      paymentMethod: input.paymentMethod ?? existing.paymentMethod,
+      paymentReference: input.paymentReference ?? existing.paymentReference,
+      paymentVerified: input.paymentVerified ?? existing.paymentVerified,
+      stockReserved: input.nextStatus === 'cancelled' || input.nextStatus === 'completed' ? false : existing.stockReserved,
+      readyAt: input.nextStatus === 'ready' ? (existing.readyAt || nowIso) : existing.readyAt,
+      expiresAt: input.nextStatus === 'ready'
+        ? new Date(Math.max(Date.parse(existing.expiresAt), Date.now() + 48 * 3_600_000)).toISOString()
+        : existing.expiresAt,
+      completedAt: input.nextStatus === 'completed' ? nowIso : existing.completedAt,
+      cancelledAt: input.nextStatus === 'cancelled' ? nowIso : existing.cancelledAt,
+      cancelReason: input.nextStatus === 'cancelled' ? (input.cancelReason || existing.cancelReason) : existing.cancelReason,
+      updatedAt: nowIso,
+    };
+    this.updateState((current) => ({
+      ...current,
+      products: shouldRestore
+        ? (current.products ?? []).map((p) => {
+            const add = restoreMap.get(p.id) ?? 0;
+            return add > 0 ? { ...p, stockQty: p.stockQty + add } : p;
+          })
+        : current.products,
+      storeOrders: (current.storeOrders ?? []).map((o) => (o.id === existing.id ? nextOrder : o)),
+    }));
+    return { ok: true, order: nextOrder };
+  }
+
+  async reserveProductsForAppointment(
+    appointmentId: string,
+    items: Array<{ productId: string; qty: number }>
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (!items.length) return { ok: true };
+    if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(appointmentId)) {
+      const res = await this.cloudSync.reserveAppointmentProductsRpc(appointmentId, items);
+      if (!res.ok || !res.row) return { ok: false, error: res.error || 'No se pudieron reservar los productos.' };
+      const current = this.state();
+      const updatedAppt = this.cloudSync.appointmentFromRow(
+        res.row,
+        current.barbers.find((b) => b.id === res.row!['barber_id']),
+        current.shops ?? []
+      );
+      this.persistCloudView({
+        ...current,
+        appointments: current.appointments.map((a) => (a.id === updatedAppt.id ? updatedAppt : a)),
+      });
+      return { ok: true };
+    }
+    for (const item of items) {
+      const res = this.attachProductToAppointment(appointmentId, item.productId, item.qty);
+      if (!res.ok) return res;
+    }
+    return { ok: true };
+  }
+
+  seedSalonProductCategoriesIfEmpty(shopId?: string): void {
+    const existing = this.ownerProductCategories();
+    if (existing.length > 0) return;
+    for (const name of DEFAULT_SALON_PRODUCT_CATEGORIES) {
+      this.addProductCategory(name, shopId);
+    }
   }
 
   // ---------------------------------------------------------------------------

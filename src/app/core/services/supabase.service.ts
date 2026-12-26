@@ -55,6 +55,37 @@ export class SupabaseService {
     return this.uploadPrivateToBucket('payment-receipts', ownerId, file);
   }
 
+  async uploadClientOrderReceipt(clientId: string, file: File): Promise<string> {
+    const processedFile = await this.compressImageFile(file);
+    const supabase = this.client;
+    if (supabase && this.network.isOnline()) {
+      const ext = processedFile.name.split('.').pop()?.toLowerCase() || 'jpg';
+      const safeExt = ['jpg', 'jpeg', 'png', 'webp'].includes(ext) ? ext : 'jpg';
+      const filePath = `${clientId}/${crypto.randomUUID()}.${safeExt}`;
+      const { error } = await supabase.storage.from('payment-receipts').upload(filePath, processedFile, {
+        upsert: true,
+        contentType: processedFile.type || 'image/jpeg',
+      });
+      if (!error) {
+        return filePath;
+      }
+    }
+    return this.readFileAsDataUrl(processedFile);
+  }
+
+  async getSignedPaymentReceiptUrl(pathOrUrl: string, expiresInSeconds = 3600): Promise<string | null> {
+    const clean = (pathOrUrl ?? '').trim();
+    if (!clean) return null;
+    if (/^(https?:|data:image\/)/i.test(clean)) return clean;
+    const supabase = this.client;
+    if (!supabase || !this.network.isOnline()) return null;
+    const { data, error } = await supabase.storage
+      .from('payment-receipts')
+      .createSignedUrl(clean, expiresInSeconds);
+    if (error || !data?.signedUrl) return null;
+    return data.signedUrl;
+  }
+
   async compressImageFile(
     file: File,
     maxDimension = 1080,

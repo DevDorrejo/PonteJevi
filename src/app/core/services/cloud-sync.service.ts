@@ -8,18 +8,26 @@ import {
   BankAccountInfo,
   BarberProfile,
   DailyCashCloseItem,
+  PaymentMethod,
   PlanTier,
   ProductCategoryItem,
   ProductItem,
+  PublicShopReview,
   ScheduleOverride,
   ServiceItem,
   ShopClientItem,
   ShopExpenseItem,
   ShopItem,
+  StoreOrderItem,
+  StoreOrderLine,
+  StoreOrderStatus,
+  StorefrontSummaryItem,
   UserAccount,
   UserRole,
+  normalizeBusinessType,
   normalizeHttpsPaymentLink,
   normalizePlanTier,
+  normalizeServicePriceType,
 } from '../models/barber.model';
 import { getPlanDefinition } from '../models/plan.model';
 import { SupabaseService } from './supabase.service';
@@ -160,6 +168,7 @@ export class CloudSyncService {
         id: String(s['id']),
         ownerId: String(s['owner_id']),
         name: String(s['name'] ?? ''),
+        businessType: normalizeBusinessType(typeof s['business_type'] === 'string' ? s['business_type'] : undefined),
         district: String(s['district'] ?? 'Santo Domingo'),
         address: String(s['address'] ?? ''),
         workingHours: String(s['working_hours'] ?? 'Lun - Sáb · 9:00 AM - 7:30 PM'),
@@ -192,6 +201,7 @@ export class CloudSyncService {
           category: (sr['category'] as ServiceItem['category']) ?? 'Corte',
           durationMinutes: Number(sr['duration_minutes'] ?? 30),
           priceDop: Number(sr['price_dop'] ?? 0),
+          priceType: normalizeServicePriceType(typeof sr['price_type'] === 'string' ? sr['price_type'] : undefined),
           presetKey: sr['preset_key'] ? String(sr['preset_key']) : undefined,
           imageUrl: sr['image_url'] ? String(sr['image_url']) : undefined,
           active: Boolean(sr['active'] ?? true),
@@ -216,6 +226,7 @@ export class CloudSyncService {
           name,
           initials: String(b['initials'] ?? initialsFrom(name)),
           specialty: String(b['specialty'] ?? 'Cortes y barba'),
+          roleTitle: b['role_title'] ? String(b['role_title']) : undefined,
           district: shop?.district ?? 'Santo Domingo',
           address: shop?.address ?? '',
           latitude: shop?.latitude ?? 18.4721,
@@ -462,6 +473,8 @@ export class CloudSyncService {
       cashReceivedDop: a['cash_received_dop'] != null ? Number(a['cash_received_dop']) : undefined,
       cashChangeDop: a['cash_change_dop'] != null ? Number(a['cash_change_dop']) : undefined,
       paymentReceiptImage: a['payment_receipt_image'] ? String(a['payment_receipt_image']) : undefined,
+      clientRating: a['client_rating'] != null ? Number(a['client_rating']) : undefined,
+      clientReviewNote: a['client_review_note'] ? String(a['client_review_note']) : undefined,
       completedAt: a['completed_at'] ? String(a['completed_at']) : undefined,
       createdAt: String(a['created_at'] ?? new Date().toISOString()),
     };
@@ -507,6 +520,8 @@ export class CloudSyncService {
       cash_received_dop: a.cashReceivedDop ?? null,
       cash_change_dop: a.cashChangeDop ?? null,
       payment_receipt_image: a.paymentReceiptImage ?? null,
+      client_rating: a.clientRating ?? null,
+      client_review_note: a.clientReviewNote ?? null,
       completed_at: a.completedAt ?? null,
     };
     if (a.cloudWrite?.create !== false) {
@@ -554,6 +569,7 @@ export class CloudSyncService {
       shop_id: barber.shopId,
       name: barber.name,
       specialty: barber.specialty,
+      role_title: barber.roleTitle ?? null,
       chair_label: barber.chairLabel,
       initials: barber.initials,
       is_available: barber.isAvailable,
@@ -581,6 +597,7 @@ export class CloudSyncService {
             id: s.id,
             owner_id: s.ownerId,
             name: s.name,
+            business_type: normalizeBusinessType(s.businessType),
             district: s.district,
             address: s.address,
             working_hours: s.workingHours,
@@ -615,7 +632,8 @@ export class CloudSyncService {
           id: service.id, owner_id: user.id, barber_id: service.barberId,
           shop_id: isUuid(service.shopId) ? service.shopId : null,
           name: service.name, category: service.category, duration_minutes: service.durationMinutes,
-          price_dop: service.priceDop, preset_key: service.presetKey ?? null, image_url: service.imageUrl ?? null,
+          price_dop: service.priceDop, price_type: normalizeServicePriceType(service.priceType),
+          preset_key: service.presetKey ?? null, image_url: service.imageUrl ?? null,
           active: service.active, deleted_at: service.deletedAt ?? null,
         })));
       }
@@ -655,5 +673,243 @@ export class CloudSyncService {
       void this.supabase.client.removeChannel(this.channel);
     }
     this.channel = null;
+  }
+
+  storeOrderFromRow(row: Record<string, unknown>): StoreOrderItem {
+    const rawItems = Array.isArray(row['items']) ? (row['items'] as Record<string, unknown>[]) : [];
+    const items: StoreOrderLine[] = rawItems.map((item) => ({
+      productId: String(item['productId'] ?? ''),
+      name: String(item['name'] ?? ''),
+      qty: Math.max(0, Number(item['qty'] ?? 0)),
+      unitPriceDop: Math.max(0, Number(item['unitPriceDop'] ?? 0)),
+      imageUrl: item['imageUrl'] ? String(item['imageUrl']) : undefined,
+    }));
+    const rawStatus = String(row['status'] ?? 'pending');
+    const status: StoreOrderStatus = (
+      rawStatus === 'confirmed' ||
+      rawStatus === 'ready' ||
+      rawStatus === 'completed' ||
+      rawStatus === 'cancelled' ||
+      rawStatus === 'expired'
+    ) ? rawStatus : 'pending';
+    const rawMethod = String(row['payment_method'] ?? 'cash');
+    const paymentMethod: PaymentMethod = rawMethod === 'transfer' || rawMethod === 'card' ? rawMethod : 'cash';
+
+    return {
+      id: String(row['id']),
+      orderCode: String(row['order_code'] ?? ''),
+      clientId: String(row['client_id'] ?? ''),
+      ownerId: String(row['owner_id'] ?? ''),
+      shopId: String(row['shop_id'] ?? ''),
+      clientName: String(row['client_name'] ?? 'Cliente'),
+      clientPhone: row['client_phone'] ? String(row['client_phone']) : undefined,
+      shopName: String(row['shop_name'] ?? ''),
+      items,
+      totalDop: Math.max(0, Number(row['total_dop'] ?? 0)),
+      status,
+      stockReserved: Boolean(row['stock_reserved'] ?? false),
+      paymentMethod,
+      paymentReference: row['payment_reference'] ? String(row['payment_reference']) : undefined,
+      paymentReceiptImage: row['payment_receipt_image'] ? String(row['payment_receipt_image']) : undefined,
+      paymentVerified: Boolean(row['payment_verified'] ?? false),
+      clientNote: row['client_note'] ? String(row['client_note']) : undefined,
+      cancelReason: row['cancel_reason'] ? String(row['cancel_reason']) : undefined,
+      expiresAt: String(row['expires_at'] ?? new Date().toISOString()),
+      readyAt: row['ready_at'] ? String(row['ready_at']) : undefined,
+      completedAt: row['completed_at'] ? String(row['completed_at']) : undefined,
+      cancelledAt: row['cancelled_at'] ? String(row['cancelled_at']) : undefined,
+      createdAt: String(row['created_at'] ?? new Date().toISOString()),
+      updatedAt: row['updated_at'] ? String(row['updated_at']) : undefined,
+    };
+  }
+
+  async fetchStorefrontSummaries(): Promise<StorefrontSummaryItem[] | null> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady()) return null;
+    const { data, error } = await client.rpc('get_storefront_summary');
+    if (error || !Array.isArray(data)) return null;
+    return (data as Record<string, unknown>[]).map((row) => ({
+      shopId: String(row['shop_id'] ?? ''),
+      ownerId: String(row['owner_id'] ?? ''),
+      productCount: Math.max(0, Number(row['product_count'] ?? 0)),
+    })).filter((item) => item.shopId && item.productCount > 0);
+  }
+
+  async fetchShopStorefrontCatalog(
+    shopId: string,
+    ownerId: string
+  ): Promise<{ categories: ProductCategoryItem[]; products: ProductItem[] } | null> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady() || !isUuid(ownerId)) return null;
+    const [catsRes, productsRes] = await Promise.all([
+      client.from('product_categories').select('*').eq('owner_id', ownerId).order('sort_order', { ascending: true }),
+      client.from('products').select('*').eq('owner_id', ownerId).eq('active', true).order('name', { ascending: true }),
+    ]);
+    if (catsRes.error || productsRes.error) return null;
+    const categories: ProductCategoryItem[] = ((catsRes.data ?? []) as Record<string, unknown>[])
+      .filter((pc) => !pc['shop_id'] || String(pc['shop_id']) === shopId)
+      .map((pc) => ({
+        id: String(pc['id']),
+        ownerId: String(pc['owner_id']),
+        shopId: pc['shop_id'] ? String(pc['shop_id']) : undefined,
+        name: String(pc['name'] ?? ''),
+        sortOrder: Number(pc['sort_order'] ?? 0),
+      }));
+    const products: ProductItem[] = ((productsRes.data ?? []) as Record<string, unknown>[])
+      .filter((p) => !p['shop_id'] || String(p['shop_id']) === shopId)
+      .map((p) => ({
+        id: String(p['id']),
+        ownerId: String(p['owner_id']),
+        shopId: p['shop_id'] ? String(p['shop_id']) : undefined,
+        categoryId: p['category_id'] ? String(p['category_id']) : '',
+        name: String(p['name'] ?? ''),
+        priceDop: Number(p['price_dop'] ?? 0),
+        stockQty: Number(p['stock_qty'] ?? 0),
+        lowStockThreshold: Number(p['low_stock_threshold'] ?? 3),
+        imageUrl: p['image_url'] ? String(p['image_url']) : undefined,
+        photos: Array.isArray(p['photos']) ? (p['photos'] as string[]) : [],
+        active: Boolean(p['active'] ?? true),
+      }));
+    return { categories, products };
+  }
+
+  async fetchShopPublicReviews(shopId: string, limit = 20): Promise<PublicShopReview[] | null> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady() || !isUuid(shopId)) return null;
+    const { data, error } = await client.rpc('get_shop_public_reviews', {
+      p_shop_id: shopId,
+      p_limit: limit,
+    });
+    if (error || !Array.isArray(data)) return null;
+    return (data as Record<string, unknown>[]).map((row) => ({
+      id: String(row['id']),
+      barberId: String(row['barber_id'] ?? ''),
+      barberName: String(row['barber_name'] ?? 'Especialista'),
+      serviceName: String(row['service_name'] ?? ''),
+      reviewerName: String(row['reviewer_name'] ?? 'Cliente'),
+      rating: Number(row['rating'] ?? 5),
+      reviewNote: row['review_note'] ? String(row['review_note']) : undefined,
+      completedAt: String(row['completed_at'] ?? new Date().toISOString()),
+    }));
+  }
+
+  async fetchShopBankAccountsForShop(shopId: string): Promise<BankAccountInfo[] | null> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady() || !isUuid(shopId)) return null;
+    const { data, error } = await client
+      .from('shop_bank_accounts')
+      .select('*')
+      .eq('shop_id', shopId)
+      .order('created_at', { ascending: true });
+    if (error || !Array.isArray(data)) return null;
+    return (data as Record<string, unknown>[]).map((row) => ({
+      id: String(row['id']),
+      bankName: String(row['bank_name'] ?? ''),
+      accountType: row['account_type'] === 'Corriente' ? 'Corriente' : 'Ahorro',
+      accountNumber: String(row['account_number'] ?? ''),
+      holderName: String(row['holder_name'] ?? ''),
+    }));
+  }
+
+  async fetchStoreOrders(userId: string, role: UserRole): Promise<StoreOrderItem[] | null> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady() || !isUuid(userId)) return null;
+    const filterCol = role === 'client' ? 'client_id' : 'owner_id';
+    const { data, error } = await client
+      .from('store_orders')
+      .select('*')
+      .eq(filterCol, userId)
+      .order('created_at', { ascending: false })
+      .limit(120);
+    if (error || !Array.isArray(data)) return null;
+    return (data as Record<string, unknown>[]).map((row) => this.storeOrderFromRow(row));
+  }
+
+  async createStoreOrderRpc(input: {
+    shopId: string;
+    items: Array<{ productId: string; qty: number }>;
+    paymentMethod: PaymentMethod;
+    clientNote?: string;
+  }): Promise<{ ok: boolean; order?: StoreOrderItem; error?: string }> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady()) {
+      return { ok: false, error: 'Sin conexión con el servidor.' };
+    }
+    const { data, error } = await client.rpc('create_store_order', {
+      p_shop_id: input.shopId,
+      p_items: input.items,
+      p_payment_method: input.paymentMethod,
+      p_client_note: input.clientNote ?? '',
+    });
+    if (error || !data) {
+      return { ok: false, error: error?.message || 'No se pudo crear el pedido.' };
+    }
+    return { ok: true, order: this.storeOrderFromRow(data as Record<string, unknown>) };
+  }
+
+  async updateStoreOrderPaymentProofRpc(input: {
+    orderId: string;
+    paymentMethod: PaymentMethod;
+    paymentReference?: string;
+    paymentReceiptImage?: string;
+  }): Promise<{ ok: boolean; order?: StoreOrderItem; error?: string }> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady()) {
+      return { ok: false, error: 'Sin conexión con el servidor.' };
+    }
+    const { data, error } = await client.rpc('update_store_order_payment_proof', {
+      p_order_id: input.orderId,
+      p_payment_method: input.paymentMethod,
+      p_payment_reference: input.paymentReference ?? null,
+      p_payment_receipt_image: input.paymentReceiptImage ?? null,
+    });
+    if (error || !data) {
+      return { ok: false, error: error?.message || 'No se pudo guardar el comprobante.' };
+    }
+    return { ok: true, order: this.storeOrderFromRow(data as Record<string, unknown>) };
+  }
+
+  async transitionStoreOrderStatusRpc(input: {
+    orderId: string;
+    nextStatus: Exclude<StoreOrderStatus, 'expired'>;
+    paymentMethod?: PaymentMethod;
+    paymentReference?: string;
+    paymentVerified?: boolean;
+    cancelReason?: string;
+  }): Promise<{ ok: boolean; order?: StoreOrderItem; error?: string }> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady()) {
+      return { ok: false, error: 'Sin conexión con el servidor.' };
+    }
+    const { data, error } = await client.rpc('transition_store_order_status', {
+      p_order_id: input.orderId,
+      p_next_status: input.nextStatus,
+      p_payment_method: input.paymentMethod ?? null,
+      p_payment_reference: input.paymentReference ?? null,
+      p_payment_verified: input.paymentVerified ?? null,
+      p_cancel_reason: input.cancelReason ?? null,
+    });
+    if (error || !data) {
+      return { ok: false, error: error?.message || 'No se pudo actualizar el pedido.' };
+    }
+    return { ok: true, order: this.storeOrderFromRow(data as Record<string, unknown>) };
+  }
+
+  async reserveAppointmentProductsRpc(
+    appointmentId: string,
+    items: Array<{ productId: string; qty: number }>
+  ): Promise<{ ok: boolean; row?: Record<string, unknown>; error?: string }> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady()) {
+      return { ok: false, error: 'Sin conexión con el servidor.' };
+    }
+    const { data, error } = await client.rpc('reserve_appointment_products', {
+      p_appointment_id: appointmentId,
+      p_items: items,
+    });
+    if (error || !data) {
+      return { ok: false, error: error?.message || 'No se pudieron reservar los productos.' };
+    }
+    return { ok: true, row: data as Record<string, unknown> };
   }
 }

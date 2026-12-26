@@ -2,14 +2,28 @@
 
 import type { PlanTier } from './plan.model';
 import type { ScheduleOverride } from './working-hours.model';
+import type { BusinessType, ServicePriceType } from './vertical.model';
 export {
   PLAN_CATALOG,
   getPlanDefinition,
   getPlansByTrack,
   normalizePlanTier,
 } from './plan.model';
+export {
+  ALL_SERVICE_PRESETS,
+  BARBER_SERVICE_PRESETS,
+  DEFAULT_BARBER_PRODUCT_CATEGORIES,
+  DEFAULT_SALON_PRODUCT_CATEGORIES,
+  SALON_SERVICE_PRESETS,
+  formatServicePrice,
+  getServicePresetsForBusiness,
+  getVerticalCopy,
+  normalizeBusinessType,
+  normalizeServicePriceType,
+} from './vertical.model';
 export type { PlanDefinition, PlanTier, PlanTrack } from './plan.model';
 export type { ScheduleOverride } from './working-hours.model';
+export type { BusinessType, ServicePriceType, VerticalCopy } from './vertical.model';
 
 export type UserRole = 'client' | 'barber' | 'shop_owner';
 export type AuthProvider = 'password' | 'google' | 'apple' | 'demo';
@@ -133,6 +147,7 @@ export interface ShopItem {
   id: string;
   ownerId: string;
   name: string;
+  businessType?: BusinessType;
   district: string;
   address: string;
   workingHours: string;
@@ -208,6 +223,66 @@ export interface AppointmentProductLine {
   unitPriceDop: number;
 }
 
+export type StoreOrderStatus =
+  | 'pending'
+  | 'confirmed'
+  | 'ready'
+  | 'completed'
+  | 'cancelled'
+  | 'expired';
+
+export interface StoreOrderLine {
+  productId: string;
+  name: string;
+  qty: number;
+  unitPriceDop: number;
+  imageUrl?: string;
+}
+
+export interface StoreOrderItem {
+  id: string;
+  orderCode: string;
+  clientId: string;
+  ownerId: string;
+  shopId: string;
+  clientName: string;
+  clientPhone?: string;
+  shopName: string;
+  items: StoreOrderLine[];
+  totalDop: number;
+  status: StoreOrderStatus;
+  stockReserved: boolean;
+  paymentMethod: PaymentMethod;
+  paymentReference?: string;
+  paymentReceiptImage?: string;
+  paymentVerified: boolean;
+  clientNote?: string;
+  cancelReason?: string;
+  expiresAt: string;
+  readyAt?: string;
+  completedAt?: string;
+  cancelledAt?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface StorefrontSummaryItem {
+  shopId: string;
+  ownerId: string;
+  productCount: number;
+}
+
+export interface PublicShopReview {
+  id: string;
+  barberId: string;
+  barberName: string;
+  serviceName: string;
+  reviewerName: string;
+  rating: number;
+  reviewNote?: string;
+  completedAt: string;
+}
+
 export interface ShopExpenseItem {
   id: string;
   ownerId: string;
@@ -259,6 +334,7 @@ export interface AppState {
   clients?: ShopClientItem[];
   productCategories?: ProductCategoryItem[];
   products?: ProductItem[];
+  storeOrders?: StoreOrderItem[];
   expenses?: ShopExpenseItem[];
   dailyCashCloses?: DailyCashCloseItem[];
 }
@@ -300,6 +376,7 @@ export interface ServiceItem {
   category: string;
   durationMinutes: number;
   priceDop: number;
+  priceType?: ServicePriceType;
   presetKey?: string;
   imageUrl?: string;
   active: boolean;
@@ -316,6 +393,7 @@ export interface BarberProfile {
   name: string;
   shopName: string;
   specialty: string;
+  roleTitle?: string;
   kind: BarberKind;
   district: string;
   address?: string;

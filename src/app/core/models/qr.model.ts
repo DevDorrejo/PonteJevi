@@ -445,6 +445,16 @@ export function buildWalkInCheckInUrl(barberId: string): string {
   return `${buildBarberShareUrl(barberId, true)}&checkin=1`;
 }
 
+export function buildShopProfileShareUrl(shopId: string): string {
+  const safeId = encodeURIComponent(shopId.trim());
+  return `https://pontejevi.app/client/shop/${safeId}`;
+}
+
+export function buildStoreShareUrl(shopId: string): string {
+  const safeId = encodeURIComponent(shopId.trim());
+  return `https://pontejevi.app/client/store/${safeId}`;
+}
+
 export function parseBookingDeepLink(rawUrl?: string | null): ParsedBookingDeepLink | null {
   if (!rawUrl || !rawUrl.trim()) {
     return null;
