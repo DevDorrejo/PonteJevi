@@ -7,6 +7,7 @@ const deleteFnSrc = readFileSync('supabase/functions/delete-account/index.ts', '
 const migration019Src = readFileSync('supabase/migrations/019_blocker_security_hardening.sql', 'utf8');
 const migration020Src = readFileSync('supabase/migrations/020_close_reaudit_blockers.sql', 'utf8');
 const migration021Src = readFileSync('supabase/migrations/021_final_blocker_closure.sql', 'utf8');
+const migration022Src = readFileSync('supabase/migrations/022_micro_edge_closure.sql', 'utf8');
 
 test('saveAppointment no envía ni actualiza campos protegidos de depósito o reserva', () => {
   const start = cloudSyncSrc.indexOf('async saveAppointment(');
@@ -38,6 +39,7 @@ test('delete-account ejecuta limpieza de Storage antes de anonimizar y verifica 
   assert.ok(deleteFnSrc.includes('if (removeError)'), 'debe comprobar removeError');
   assert.ok(deleteFnSrc.includes("prepError.code === '40001'"), 'debe devolver conflicto reintentable ante objetos nuevos');
   assert.ok(!deleteFnSrc.includes('entry.name.trim()'), 'no debe recortar espacios en claves de Storage');
+  assert.ok(!deleteFnSrc.includes('entry.bucket_id.trim()'), 'no debe recortar espacios en identificadores de bucket');
   assert.ok(!deleteFnSrc.includes("name.includes('..')"), 'solo debe bloquear segmentos traversal');
   assert.ok(migration021Src.includes('references auth.users (id) on delete cascade'), 'limpieza atómica en cascada');
 });
@@ -59,4 +61,34 @@ test('migraciones 019 y 020 cierran integridad de inventario, depósitos, elimin
   assert.ok(migration021Src.includes("preferred_cut = ''"), 'anonimiza preferred_cut en shop_clients');
   assert.ok(migration021Src.includes('client_review_note = null'), 'limpia client_review_note');
   assert.ok(migration021Src.includes('alter policy payment_receipts_insert_own'), 'bloquea subidas de cuentas suspendidas');
+});
+
+test('migración 022 cierra casos borde residuales de inventario, depósitos y eliminación', () => {
+  assert.ok(migration022Src.includes('verified_by_rpc boolean not null default false'), 'marca reservas verificadas por RPC');
+  assert.ok(migration022Src.includes('where verified_by_rpc = false'), 'elimina reservas heredadas no verificadas');
+  assert.ok(migration022Src.includes('Servicio inválido para este establecimiento.'), 'rechaza service_items inválidos');
+  assert.ok(migration022Src.includes('new.service_name := v_svc_name;'), 'normaliza service_name desde el catálogo');
+  assert.ok(migration022Src.includes('for share;'), 'bloquea fila de comprobante durante verificación');
+  assert.ok(migration022Src.includes('set deposit_receipt_version = coalesce(o.version, o.id::text)'), 'completa versiones heredadas de comprobantes');
+  assert.ok(migration022Src.includes('and payment_reference is null'), 'impide borrar cita con referencia de depósito');
+  assert.ok(migration022Src.includes('create or replace function private.can_upload_storage('), 'centraliza bloqueo de subidas');
+  for (const policy of [
+    'cut_images_insert_own',
+    'cut_images_update_own',
+    'shop_images_insert_own',
+    'shop_images_update_own',
+    'reference_images_insert_own',
+    'reference_images_update_own',
+    'payment_receipts_insert_own',
+    'payment_receipts_update_own',
+    'sub_receipts_insert_own',
+    'sub_receipts_update_own',
+  ]) {
+    assert.ok(migration022Src.includes(`alter policy ${policy} on storage.objects`), `actualiza política ${policy}`);
+  }
+  assert.ok(!migration022Src.includes('btrim(p_raw)'), 'preserva espacios exactos en claves de Storage');
+  assert.ok(migration022Src.includes('add column if not exists subject_user_id uuid'), 'rastrea usuario sujeto en notificaciones');
+  assert.ok(!migration022Src.includes('position(nm in lower('), 'no usa coincidencia por subcadena de nombre');
+  assert.ok(migration022Src.includes('private.anonymize_deleted_user_records('), 'modulariza anonimización');
+  assert.ok(migration022Src.includes("where client_id is null\n      and client_name = 'Cuenta eliminada'"), 'limpia notas previas anonimizadas');
 });

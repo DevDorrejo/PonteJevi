@@ -24,7 +24,7 @@ function groupStorageObjects(raw: unknown): Map<string, string[]> {
 
   for (const entry of raw as StorageEntry[]) {
     if (!entry || typeof entry !== 'object') continue;
-    const bucket = typeof entry.bucket_id === 'string' ? entry.bucket_id.trim() : '';
+    const bucket = typeof entry.bucket_id === 'string' ? entry.bucket_id : '';
     const name = typeof entry.name === 'string' ? entry.name : '';
     if (!bucket || !name || /(^|\/)\.\.(\/|$)/.test(name)) continue;
     let set = byBucket.get(bucket);
