@@ -46,6 +46,12 @@
           <ion-icon name="person-add-outline"></ion-icon>
           <span>Agendar cliente</span>
         </button>
+        <a routerLink="/notifications" class="pj-qr-chip-btn" style="text-decoration:none" aria-label="Avisos">
+          <ion-icon name="notifications-outline" aria-hidden="true"></ion-icon>
+          @if (store.unreadInAppNotificationsCount() > 0) {
+            <span>{{ store.unreadInAppNotificationsCount() }}</span>
+          }
+        </a>
         <button type="button" class="pj-avatar-btn" (click)="openSettings()" aria-label="Perfil y planes">
           {{ store.currentUser()?.avatarInitials || 'PJ' }}
         </button>

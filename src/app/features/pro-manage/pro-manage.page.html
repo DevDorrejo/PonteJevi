@@ -104,7 +104,7 @@
                 <div>
                   <strong>{{ barber.name }}</strong>
                   <p>{{ barber.shopName }} · {{ barber.chairLabel }}</p>
-                  <small>Comisión: {{ barber.commissionPct ?? 60 }}%</small>
+                  <small>Comisión: {{ barber.commissionPct ?? 60 }}% · {{ barber.profileId ? 'Cuenta vinculada' : 'Sin cuenta vinculada' }}</small>
                 </div>
               </div>
               <button type="button" class="pj-status-chip" [class.off]="!barber.isAvailable" (click)="toggleBarberAvailable(barber.id)">
@@ -116,6 +116,19 @@
                 <ion-icon name="create-outline"></ion-icon>
                 <span>Editar</span>
               </button>
+              @if (!isPrimaryBarber(barber.id)) {
+                @if (barber.profileId) {
+                  <button type="button" class="pj-del-mini" (click)="unlinkStaff(barber)">
+                    <ion-icon name="log-out-outline"></ion-icon>
+                    <span>Desvincular</span>
+                  </button>
+                } @else {
+                  <button type="button" class="pj-edit-mini gold" (click)="inviteStaff(barber)">
+                    <ion-icon name="key-outline"></ion-icon>
+                    <span>Invitar</span>
+                  </button>
+                }
+              }
               @if (!isPrimaryBarber(barber.id) && barbers().length > 1) {
                 <button type="button" class="pj-del-mini" (click)="confirmDeleteBarber(barber)" aria-label="Eliminar barbero">
                   <ion-icon name="trash-outline"></ion-icon>

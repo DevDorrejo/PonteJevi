@@ -61,6 +61,11 @@ export class ClientProfilePage implements OnInit {
   );
   receiptAppt = signal<AppointmentItem | null>(null);
   receiptOrder = signal<StoreOrderItem | null>(null);
+  staffInviteCode = '';
+  isJoiningTeam = signal(false);
+  isDeleteModalOpen = signal(false);
+  deleteConfirmText = '';
+  isDeletingAccount = signal(false);
 
   hasRealLocation = computed(() => Boolean(this.geo.currentPosition()));
 
@@ -220,5 +225,44 @@ export class ClientProfilePage implements OnInit {
   async logout(): Promise<void> {
     this.store.logout();
     await this.router.navigateByUrl('/auth', { replaceUrl: true });
+  }
+
+  async joinTeamWithCode(): Promise<void> {
+    if (!this.staffInviteCode.trim() || this.isJoiningTeam()) return;
+    this.isJoiningTeam.set(true);
+    try {
+      const res = await this.store.acceptStaffInvitation(this.staffInviteCode);
+      if (!res.ok) {
+        await this.appToast.show(res.error || 'No se pudo vincular el código.');
+        return;
+      }
+      this.staffInviteCode = '';
+      await this.appToast.show('¡Te uniste al equipo!');
+      await this.router.navigateByUrl('/pro/queue', { replaceUrl: true });
+    } finally {
+      this.isJoiningTeam.set(false);
+    }
+  }
+
+  openDeleteAccountModal(): void {
+    this.deleteConfirmText = '';
+    this.isDeleteModalOpen.set(true);
+  }
+
+  async confirmDeleteAccount(): Promise<void> {
+    if (this.deleteConfirmText.trim().toUpperCase() !== 'ELIMINAR' || this.isDeletingAccount()) return;
+    this.isDeletingAccount.set(true);
+    try {
+      const res = await this.store.deleteOwnAccount();
+      if (!res.ok) {
+        await this.appToast.show(res.error || 'No se pudo eliminar la cuenta.');
+        return;
+      }
+      this.isDeleteModalOpen.set(false);
+      await this.appToast.show('Tu cuenta fue eliminada.');
+      await this.router.navigateByUrl('/auth', { replaceUrl: true });
+    } finally {
+      this.isDeletingAccount.set(false);
+    }
   }
 }

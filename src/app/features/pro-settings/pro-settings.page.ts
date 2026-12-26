@@ -56,6 +56,44 @@ export class ProSettingsPage implements OnInit {
   private appToast = inject(AppToastService);
   store = inject(BarbershopStoreService);
   subscription = inject(SubscriptionService);
+  isDeleteModalOpen = signal(false);
+  deleteConfirmText = '';
+  isDeletingAccount = signal(false);
+
+  async leaveTeam(): Promise<void> {
+    const staff = this.store.linkedStaffBarber();
+    if (!staff) return;
+    const res = await this.store.unlinkStaffMember(staff.id);
+    if (!res.ok) {
+      await this.appToast.show(res.error || 'No se pudo desvincular.');
+      return;
+    }
+    await this.appToast.show('Te desvinculaste del equipo.');
+    await this.router.navigateByUrl('/client/home', { replaceUrl: true });
+  }
+
+  openDeleteAccountModal(): void {
+    this.deleteConfirmText = '';
+    this.isDeleteModalOpen.set(true);
+  }
+
+  async confirmDeleteAccount(): Promise<void> {
+    if (this.deleteConfirmText.trim().toUpperCase() !== 'ELIMINAR' || this.isDeletingAccount()) return;
+    this.isDeletingAccount.set(true);
+    try {
+      const res = await this.store.deleteOwnAccount();
+      if (!res.ok) {
+        await this.appToast.show(res.error || 'No se pudo eliminar la cuenta.');
+        return;
+      }
+      this.isDeleteModalOpen.set(false);
+      await this.appToast.show('Tu cuenta fue eliminada.');
+      await this.router.navigateByUrl('/auth', { replaceUrl: true });
+    } finally {
+      this.isDeletingAccount.set(false);
+    }
+  }
+
   readonly isAndroid = Capacitor.getPlatform() === 'android';
 
   planTrack = signal<PlanTrack>('barber');

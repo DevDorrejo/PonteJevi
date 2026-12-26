@@ -15,6 +15,12 @@
           <span>Barberos cercanos</span>
         </button>
       }
+      <a routerLink="/notifications" class="pj-header-cta" style="text-decoration:none" aria-label="Avisos">
+        <ion-icon name="notifications-outline" aria-hidden="true"></ion-icon>
+        @if (store.unreadInAppNotificationsCount() > 0) {
+          <span>{{ store.unreadInAppNotificationsCount() }}</span>
+        }
+      </a>
     </header>
 
     <div class="pj-home-grid">

@@ -1,0 +1,46 @@
+<ion-content class="pj-notif-content">
+  <div class="pj-notif-wrap">
+    <header class="pj-notif-head">
+      <a [routerLink]="homeRoute()" class="pj-back-btn" aria-label="Volver">
+        <ion-icon name="arrow-back-outline" aria-hidden="true"></ion-icon>
+        <span>Volver</span>
+      </a>
+      <div class="pj-head-copy">
+        <h1>Avisos</h1>
+        <p>{{ unreadCount() === 0 ? 'Estás al día' : unreadCount() + ' sin leer' }}</p>
+      </div>
+      @if (unreadCount() > 0) {
+        <button type="button" class="pj-mark-btn" (click)="markAllRead()">
+          Marcar todo
+        </button>
+      }
+    </header>
+
+    @if (notifications().length === 0) {
+      <section class="pj-empty-box">
+        <ion-icon name="notifications-outline" aria-hidden="true"></ion-icon>
+        <p>Aquí verás tus llamadas de turno, citas y actualizaciones de pedidos.</p>
+      </section>
+    } @else {
+      <div class="pj-notif-list">
+        @for (item of notifications(); track item.id) {
+          <button
+            type="button"
+            class="pj-notif-card"
+            [class.unread]="!item.readAt"
+            (click)="openItem(item)"
+          >
+            <div class="pj-notif-top">
+              <strong>{{ item.title }}</strong>
+              @if (!item.readAt) {
+                <span class="pj-unread-dot" aria-label="No leído"></span>
+              }
+            </div>
+            <p>{{ item.body }}</p>
+            <small>{{ formatDate(item.createdAt) }}</small>
+          </button>
+        }
+      </div>
+    }
+  </div>
+</ion-content>

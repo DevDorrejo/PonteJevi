@@ -665,6 +665,10 @@ export class ProQueuePage implements OnInit, OnDestroy {
     );
   }
 
+  ionViewWillEnter(): void {
+    void this.store.refreshNotifications();
+  }
+
   async openAppointmentActions(appt: AppointmentItem, event: Event): Promise<void> {
     event.stopPropagation();
     const sheet = await this.actionSheetCtrl.create({

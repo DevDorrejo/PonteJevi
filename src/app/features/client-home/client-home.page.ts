@@ -208,6 +208,7 @@ export class ClientHomePage implements OnInit {
 
   ionViewWillEnter(): void {
     void this.store.refreshStoreOrders();
+    void this.store.refreshNotifications();
   }
 
   openProfile(): void {

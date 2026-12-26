@@ -161,6 +161,12 @@ export const routes: Routes = [
       import('./features/pro-settings/pro-settings.page').then((m) => m.ProSettingsPage),
   },
   {
+    path: 'notifications',
+    canActivate: [() => inject(BarbershopStoreService).isAuthenticated() || inject(Router).createUrlTree(['/auth'])],
+    loadComponent: () =>
+      import('./features/notifications/notifications.page').then((m) => m.NotificationsPage),
+  },
+  {
     path: 'turno/:id',
     canActivate: [() => inject(BarbershopStoreService).isAuthenticated() || inject(Router).createUrlTree(['/auth'])],
     loadComponent: () => import('./features/notification-appointment/notification-appointment.page')

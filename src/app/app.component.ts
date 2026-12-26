@@ -221,6 +221,13 @@ export class AppComponent implements OnInit, OnDestroy {
     const role = this.store.currentRole();
     const hasStore = this.store.currentPlanDefinition().hasStore;
     const vCopy = this.store.ownerVerticalCopy();
+    if (this.store.isStaffMember()) {
+      return [
+        { label: 'Agenda', url: '/pro/queue', icon: 'calendar-outline', showAlertDot: true },
+        { label: 'Mis ingresos', url: '/pro/history', icon: 'bar-chart-outline' },
+        { label: 'Perfil', url: '/pro/settings', icon: 'person-outline' },
+      ];
+    }
     if (role === 'shop_owner') {
       const list = SHOP_TABS.map((t) =>
         t.url === '/pro/manage' ? { ...t, label: vCopy.manageTitle } : t

@@ -686,6 +686,50 @@ export class ProManagePage {
   toggleService(barberId: string, serviceId: string): void { this.store.toggleServiceActive(barberId, serviceId); }
   serviceImg(srv: ServiceItem): string { return srv.imageUrl || getPresetImageUrl(srv.presetKey); }
 
+  async inviteStaff(barber: BarberProfile): Promise<void> {
+    const res = await this.store.createStaffInvitation(barber.id);
+    if (!res.ok || !res.invite) {
+      await this.toast(res.error || 'No se pudo generar la invitación.');
+      return;
+    }
+    const code = res.invite.inviteCode;
+    const alert = await this.alertCtrl.create({
+      header: `Código para ${barber.name}`,
+      message: `Comparte este código de un solo uso (válido por 72 h): ${code}`,
+      buttons: [
+        {
+          text: 'Copiar código',
+          handler: () => {
+            void navigator.clipboard?.writeText(code).catch(() => null);
+            void this.toast(`Código copiado: ${code}`);
+          },
+        },
+        { text: 'Listo', role: 'cancel' },
+      ],
+    });
+    await alert.present();
+  }
+
+  async unlinkStaff(barber: BarberProfile): Promise<void> {
+    const alert = await this.alertCtrl.create({
+      header: `¿Desvincular a ${barber.name}?`,
+      message: 'Su cuenta ya no podrá ver ni gestionar esta agenda.',
+      buttons: [
+        { text: 'Cancelar', role: 'cancel' },
+        {
+          text: 'Desvincular',
+          role: 'destructive',
+          handler: () => {
+            void this.store.unlinkStaffMember(barber.id).then((res) =>
+              this.toast(res.ok ? `${barber.name} desvinculado` : (res.error || 'No se pudo desvincular'))
+            );
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
   private async toast(message: string): Promise<void> {
     await this.appToast.show(message);
   }

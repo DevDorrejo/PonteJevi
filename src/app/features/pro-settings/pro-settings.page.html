@@ -59,9 +59,30 @@
         <app-email-change-card></app-email-change-card>
         <app-notification-settings></app-notification-settings>
         <app-report-issue-card></app-report-issue-card>
+
+        <section class="pj-card-box" style="border-color:rgba(239,68,68,0.4)">
+          <h2 class="pj-type-section" style="color:#fca5a5">Privacidad y cuenta</h2>
+          <p class="pj-helper-text">Puedes eliminar tu cuenta permanentemente junto con tus datos personales.</p>
+          <button type="button" class="pj-plan-btn" style="border:1px solid rgba(239,68,68,0.5);color:#fca5a5" (click)="openDeleteAccountModal()">
+            Eliminar mi cuenta
+          </button>
+        </section>
       </div>
 
-      <!-- Right: USD Subscription Hub -->
+      <!-- Right: USD Subscription Hub (hidden for linked staff) -->
+      @if (store.isStaffMember()) {
+        <div class="pj-col-stack">
+          <section class="pj-card-box">
+            <h2 class="pj-type-section">Cuenta vinculada al equipo</h2>
+            <p class="pj-helper-text">
+              Estás conectado a <strong>{{ store.linkedStaffBarber()?.shopName }}</strong>. Solo ves tu propia agenda, portafolio e ingresos por comisión.
+            </p>
+            <button type="button" class="pj-plan-btn" style="border:1px solid var(--pj-line);color:var(--pj-light)" (click)="leaveTeam()">
+              Desvincularme del equipo
+            </button>
+          </section>
+        </div>
+      } @else {
       <div class="pj-col-stack">
         <section class="pj-card-box pj-sub-status-card" [class.danger]="subHealth().isPaywallLocked || subHealth().isInGracePeriod">
           <div class="pj-plan-head">
@@ -194,6 +215,7 @@
         </section>
 
       </div>
+      }
     </div>
 
     <button type="button" class="pj-logout-btn" (click)="logout()">
@@ -291,6 +313,37 @@
             </p>
           </div>
         }
+      </div>
+    </ng-template>
+  </ion-modal>
+
+  <ion-modal [isOpen]="isDeleteModalOpen()" (didDismiss)="isDeleteModalOpen.set(false)" cssClass="pj-dialog-modal">
+    <ng-template>
+      <div class="pj-modal-sheet">
+        <div class="pj-modal-head">
+          <h2 style="color:#fca5a5">Eliminar mi cuenta</h2>
+          <button type="button" class="pj-close-btn" (click)="isDeleteModalOpen.set(false)" aria-label="Cerrar">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </div>
+        <p style="margin:0;color:var(--pj-muted);font-size:0.95rem">
+          Esta acción cancelará tus citas y pedidos activos y eliminará tu cuenta de forma permanente. Escribe <strong>ELIMINAR</strong> para confirmar.
+        </p>
+        <input
+          type="text"
+          [(ngModel)]="deleteConfirmText"
+          placeholder="ELIMINAR"
+          style="min-height:48px;border-radius:12px;border:1px solid rgba(239,68,68,0.5);background:var(--pj-panel);color:var(--pj-light);padding:0 12px"
+        />
+        <button
+          type="button"
+          class="pj-primary-btn"
+          style="background:#dc2626;color:#fff"
+          [disabled]="deleteConfirmText.trim().toUpperCase() !== 'ELIMINAR' || isDeletingAccount()"
+          (click)="confirmDeleteAccount()"
+        >
+          {{ isDeletingAccount() ? 'Eliminando...' : 'Confirmar eliminación' }}
+        </button>
       </div>
     </ng-template>
   </ion-modal>

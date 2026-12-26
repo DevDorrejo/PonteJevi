@@ -1,5 +1,40 @@
 <ion-content class="pj-hist-content">
-  @if (subscription.isPaywallLocked()) {
+  @if (store.isStaffMember()) {
+    <div class="pj-hist-wrap">
+      <header class="pj-page-head">
+        <div>
+          <h1>Mis ingresos</h1>
+          <p class="pj-type-subtitle">{{ store.linkedStaffBarber()?.shopName }} · Solo tus servicios y comisión</p>
+        </div>
+      </header>
+
+      <div class="pj-hist-toolbar">
+        <div class="pj-period-row" role="group" aria-label="Período de análisis">
+          <button type="button" [class.active]="period() === 'today'" (click)="period.set('today')">Hoy</button>
+          <button type="button" [class.active]="period() === '7d'" (click)="period.set('7d')">7 días</button>
+          <button type="button" [class.active]="period() === '30d'" (click)="period.set('30d')">30 días</button>
+          <button type="button" [class.active]="period() === 'month'" (click)="period.set('month')">Mes</button>
+        </div>
+      </div>
+
+      <div class="pj-kpi-grid">
+        <article class="pj-kpi-card accent-gold">
+          <div class="pj-kpi-top">
+            <span>MI COMISIÓN ESTIMADA</span>
+          </div>
+          <strong class="gold">{{ money(stats().totalCommissionsDop) }}</strong>
+          <small>Sobre {{ money(stats().totalCutsRevenueDop) }} en servicios propios</small>
+        </article>
+        <article class="pj-kpi-card accent-neutral">
+          <div class="pj-kpi-top">
+            <span>SERVICIOS COMPLETADOS</span>
+          </div>
+          <strong>{{ stats().completedCount }}</strong>
+          <small>{{ stats().attendanceRate }}% asistencia</small>
+        </article>
+      </div>
+    </div>
+  } @else if (subscription.isPaywallLocked()) {
     <div class="pj-hist-wrap"><app-subscription-paywall-gate></app-subscription-paywall-gate></div>
   } @else {
   <div class="pj-hist-wrap">
