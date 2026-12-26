@@ -13,47 +13,64 @@
         </span>
         <h1>Clientes</h1>
       </div>
+      @if (store.ownerClients().length > 0) {
       <button type="button" class="pj-gold-btn" (click)="openNew()">
         <ion-icon name="person-add-outline"></ion-icon>
-        <span>Nuevo</span>
+        <span>Nuevo cliente</span>
       </button>
+      }
     </header>
 
+    @if (store.ownerClients().length > 0) {
     <div class="pj-search-bar">
       <ion-icon name="search-outline"></ion-icon>
       <input
-        type="text"
+        type="search"
+        aria-label="Buscar clientes"
         [ngModel]="search()"
         (ngModelChange)="search.set($event)"
         placeholder="Buscar por nombre, teléfono o corte..."
       />
     </div>
+    }
 
     <div class="pj-cli-layout">
       <div class="pj-cli-list">
         @for (c of clients(); track c.id) {
-          <article
+          <button
+            type="button"
             class="pj-cli-card"
+            [attr.aria-pressed]="selectedClient()?.id === c.id"
             [class.selected]="selectedClient()?.id === c.id"
             (click)="selectedClientId.set(c.id)"
           >
-            <div class="pj-cli-top">
+            <span class="pj-cli-top">
               <strong>{{ c.name }}</strong>
               @if (plan().hasLoyalty && store.isLoyaltyEnabledForOwner()) {
                 <span class="pj-stamp-pill" [class.reward]="c.loyaltyStamps >= maxStamps">
                   {{ c.loyaltyStamps >= maxStamps ? '¡Corte gratis!' : ('Fidelidad: ' + c.loyaltyStamps + '/' + maxStamps) }}
                 </span>
               }
-            </div>
-            <p>{{ phoneText(c.phone) }} · {{ c.preferredCut || 'Sin corte favorito' }}</p>
+            </span>
+            <span class="pj-cli-meta">{{ phoneText(c.phone) }} · {{ c.preferredCut || 'Sin corte favorito' }}</span>
             @if (c.customPriceDop && c.customPriceDop > 0) {
               <span class="pj-custom-price-pill">Precio cliente: {{ money(c.customPriceDop) }}</span>
             }
-            <div class="pj-cli-foot">
+            <span class="pj-cli-foot">
               <span>{{ c.visitCount }} visitas · {{ money(c.totalSpentDop) }}</span>
               <span [class.pj-inactive]="inactiveIds().has(c.id)">{{ formatLastVisit(c.lastVisitAt) }}</span>
-            </div>
-          </article>
+            </span>
+          </button>
+        } @empty {
+          <section class="pj-cli-empty">
+            @if (store.ownerClients().length === 0) {
+              <p>Aún no tienes clientes registrados.</p>
+              <button type="button" class="pj-gold-btn" (click)="openNew()">Nuevo cliente</button>
+            } @else {
+              <p>No hay clientes que coincidan con la búsqueda.</p>
+              <button type="button" class="pj-gold-btn" (click)="search.set('')">Limpiar búsqueda</button>
+            }
+          </section>
         }
       </div>
 
