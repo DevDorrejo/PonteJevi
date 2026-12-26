@@ -67,3 +67,31 @@ test('rechaza un pendiente de otra sesión y una actualización sin confirmació
   const missing = setup(t, [{ data: null }]);
   await assert.rejects(missing.cloud.saveAppointment(booking(false, ['status']), USER), /Turno no disponible/);
 });
+
+test('evita enviar cambios de presentación como una actualización del barbero', async (t) => {
+  const writes = [];
+  const client = {
+    from(table) {
+      assert.equal(table, 'barbers');
+      return { upsert: async (row) => { writes.push(row); } };
+    },
+  };
+  const injector = createEnvironmentInjector([
+    CloudSyncService,
+    { provide: SupabaseService, useValue: { client, isCloudReady: () => true } },
+    { provide: TelemetryService, useValue: {} },
+  ]);
+  t.after(() => injector.destroy());
+  const cloud = injector.get(CloudSyncService);
+  const previous = {
+    currentUser: { id: USER },
+    barbers: [{ id: BARBER, ownerId: USER, shopId: APPOINTMENT, name: 'Barbero', kind: 'barbershop',
+      shopName: 'Local anterior', isAvailable: true, planTier: 'barber_free', services: [] }],
+  };
+  const updated = { ...previous, barbers: [{ ...previous.barbers[0], kind: 'independent', shopName: 'Local actual' }] };
+  await cloud.pushStateDiff(previous, updated);
+  assert.deepEqual(writes, []);
+  await cloud.pushStateDiff(updated, { ...updated, barbers: [{ ...updated.barbers[0], isAvailable: false }] });
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].is_available, false);
+});

@@ -21,6 +21,7 @@ import {
   normalizeHttpsPaymentLink,
   normalizePlanTier,
 } from '../models/barber.model';
+import { getPlanDefinition } from '../models/plan.model';
 import { SupabaseService } from './supabase.service';
 import { TelemetryService } from './telemetry.service';
 
@@ -204,13 +205,14 @@ export class CloudSyncService {
         const shopId = String(b['shop_id'] ?? '');
         const shop = shopMap.get(shopId);
         const name = String(b['name'] ?? 'Barbero');
+        const planTier = normalizePlanTier(String(b['plan_tier'] ?? 'barber_free'));
         return {
           id,
           ownerId: String(b['owner_id']),
           shopId,
           shopName: shop?.name ?? 'Barbería',
-          kind: 'barbershop',
-          planTier: normalizePlanTier(String(b['plan_tier'] ?? 'barber_free')),
+          kind: getPlanDefinition(planTier).track === 'barbershop' ? 'barbershop' : 'independent',
+          planTier,
           name,
           initials: String(b['initials'] ?? initialsFrom(name)),
           specialty: String(b['specialty'] ?? 'Cortes y barba'),
@@ -545,6 +547,23 @@ export class CloudSyncService {
     return error ? null : data;
   }
 
+  private barberWriteRow(barber: BarberProfile) {
+    return {
+      id: barber.id,
+      owner_id: barber.ownerId,
+      shop_id: barber.shopId,
+      name: barber.name,
+      specialty: barber.specialty,
+      chair_label: barber.chairLabel,
+      initials: barber.initials,
+      is_available: barber.isAvailable,
+      working_hours: barber.workingHours,
+      plan_tier: barber.planTier ?? 'barber_free',
+      commission_pct: barber.commissionPct ?? 60,
+      deleted_at: barber.deletedAt ?? null,
+    };
+  }
+
   async pushStateDiff(prev: AppState, next: AppState): Promise<void> {
     const client = this.supabase.client;
     const user = next.currentUser;
@@ -577,23 +596,11 @@ export class CloudSyncService {
         }
       }
 
-      const prevBarbers = new Map(prev.barbers.map((b) => [b.id, JSON.stringify(b)]));
+      const prevBarbers = new Map(prev.barbers.map((barber) => [barber.id, JSON.stringify(this.barberWriteRow(barber))]));
       for (const b of next.barbers) {
-        if (b.ownerId === user.id && isUuid(b.id) && isUuid(b.shopId) && prevBarbers.get(b.id) !== JSON.stringify(b)) {
-          await client.from('barbers').upsert({
-            id: b.id,
-            owner_id: b.ownerId,
-            shop_id: b.shopId,
-            name: b.name,
-            specialty: b.specialty,
-            chair_label: b.chairLabel,
-            initials: b.initials,
-            is_available: b.isAvailable,
-            working_hours: b.workingHours,
-            plan_tier: b.planTier ?? 'barber_free',
-            commission_pct: b.commissionPct ?? 60,
-            deleted_at: b.deletedAt ?? null,
-          });
+        if (b.ownerId === user.id && isUuid(b.id) && isUuid(b.shopId)) {
+          const row = this.barberWriteRow(b);
+          if (prevBarbers.get(b.id) !== JSON.stringify(row)) await client.from('barbers').upsert(row);
         }
       }
 
