@@ -59,8 +59,8 @@ interface SelectOptionItem {
       .pj-sel-menu {
         position: fixed;
         z-index: 30000;
-        background: #1e2433;
-        border: 1.5px solid #dab978;
+        background: var(--pj-select-menu-bg);
+        border: 1.5px solid var(--pj-gold);
         border-radius: 14px;
         box-shadow:
           0 18px 44px rgba(0, 0, 0, 0.78),
@@ -97,7 +97,7 @@ interface SelectOptionItem {
       }
 
       .pj-sel-option.selected {
-        background: rgba(218, 185, 120, 0.16);
+        background: var(--pj-select-option-selected-bg);
         color: #dab978;
         font-weight: 700;
       }

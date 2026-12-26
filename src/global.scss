@@ -229,9 +229,9 @@ select {
   min-height: 44px;
   padding: 0 38px 0 12px !important;
   border-radius: 12px !important;
-  background-color: #1c2029 !important;
+  background-color: var(--pj-select-bg) !important;
   color: #ffffff !important;
-  border: 1.5px solid rgba(218, 185, 120, 0.52) !important;
+  border: 1.5px solid var(--pj-select-border) !important;
   font-size: 0.88rem;
   font-weight: 500;
   outline: none;

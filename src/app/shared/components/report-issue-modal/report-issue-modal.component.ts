@@ -1,8 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonIcon, IonModal } from '@ionic/angular/standalone';
-import { Capacitor } from '@capacitor/core';
 import {
   SupportTicketCategory,
   generateSupportTicketCode,
@@ -100,19 +99,47 @@ interface MyTicketSummary {
             </div>
           } @else {
             <form class="pj-help-form" (ngSubmit)="submitTicket()">
-              <label class="pj-help-field">
-                <span>Categoría</span>
-                <select
-                  name="category"
-                  [(ngModel)]="category"
-                  [disabled]="isSubmitting()"
-                  [attr.data-native-select]="isAndroid ? '' : null"
-                >
-                  @for (option of categories(); track option.value) {
-                    <option [value]="option.value">{{ option.label }}</option>
-                  }
-                </select>
-              </label>
+              <div class="pj-help-field" (keydown.escape)="onCategoryEscape($event)">
+                <span id="report-category-label" class="pj-category-label">Categoría</span>
+                <div class="pj-category-picker" [class.is-expanded]="categoryExpanded()">
+                  <button
+                    #categoryTrigger
+                    type="button"
+                    class="pj-category-trigger"
+                    [attr.aria-label]="'Categoría: ' + categoryLabel()"
+                    aria-controls="report-category-options"
+                    [attr.aria-expanded]="categoryExpanded()"
+                    [disabled]="isSubmitting()"
+                    (click)="categoryExpanded.set(!categoryExpanded())"
+                  >
+                    <span>{{ categoryLabel() }}</span>
+                    <ion-icon name="chevron-down-outline" aria-hidden="true"></ion-icon>
+                  </button>
+                  <div
+                    id="report-category-options"
+                    class="pj-category-panel"
+                    [attr.inert]="categoryExpanded() ? null : ''"
+                    [attr.aria-hidden]="categoryExpanded() ? null : 'true'"
+                  >
+                    <div class="pj-category-options" role="group" aria-labelledby="report-category-label">
+                      @for (option of categories(); track option.value) {
+                        <button
+                          type="button"
+                          class="pj-category-option"
+                          [attr.aria-pressed]="category() === option.value"
+                          [disabled]="isSubmitting()"
+                          (click)="selectCategory(option.value)"
+                        >
+                          <span>{{ option.label }}</span>
+                          @if (category() === option.value) {
+                            <ion-icon name="checkmark-outline" aria-hidden="true"></ion-icon>
+                          }
+                        </button>
+                      }
+                    </div>
+                  </div>
+                </div>
+              </div>
 
               <label class="pj-help-field">
                 <span>Asunto *</span>
@@ -316,7 +343,6 @@ interface MyTicketSummary {
         color: #9aa0a6;
       }
       .pj-help-field input,
-      .pj-help-field select,
       .pj-help-field textarea {
         width: 100%;
         padding: 10px 12px;
@@ -325,6 +351,91 @@ interface MyTicketSummary {
         background: #0d0f12;
         color: #f3f4f6;
         font-size: 0.88rem;
+      }
+      .pj-category-label {
+        font-size: 1rem;
+        line-height: 1.4;
+        font-weight: 600;
+        color: var(--pj-light);
+      }
+      .pj-category-picker {
+        overflow: hidden;
+        border: 1.5px solid var(--pj-select-border);
+        border-radius: 12px;
+        background: var(--pj-select-bg);
+        transition: border-color 180ms ease, border-radius 180ms ease;
+      }
+      .pj-category-picker.is-expanded,
+      .pj-category-picker:focus-within {
+        border-color: var(--pj-gold);
+      }
+      .pj-category-picker.is-expanded {
+        border-radius: 14px;
+      }
+      .pj-category-trigger,
+      .pj-category-option {
+        display: flex;
+        width: 100%;
+        min-height: 48px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 9px 12px;
+        border: 0;
+        background: transparent;
+        color: var(--pj-light);
+        text-align: left;
+        font-size: 1rem;
+        line-height: 1.35;
+        cursor: pointer;
+      }
+      .pj-category-trigger {
+        font-weight: 650;
+      }
+      .pj-category-trigger ion-icon,
+      .pj-category-option ion-icon {
+        flex: 0 0 auto;
+        color: var(--pj-gold);
+      }
+      .pj-category-trigger ion-icon {
+        transition: transform 180ms ease;
+      }
+      .pj-category-picker.is-expanded .pj-category-trigger ion-icon {
+        transform: rotate(180deg);
+      }
+      .pj-category-panel {
+        display: grid;
+        grid-template-rows: 0fr;
+        opacity: 0;
+        transition: grid-template-rows 180ms ease, opacity 140ms ease;
+      }
+      .pj-category-picker.is-expanded .pj-category-panel {
+        grid-template-rows: 1fr;
+        opacity: 1;
+      }
+      .pj-category-options {
+        min-height: 0;
+        overflow: hidden;
+        background: var(--pj-select-menu-bg);
+      }
+      .pj-category-option {
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .pj-category-option[aria-pressed='true'] {
+        background: var(--pj-select-option-selected-bg);
+        color: var(--pj-gold);
+      }
+      .pj-category-trigger:focus-visible,
+      .pj-category-option:focus-visible {
+        outline: 2px solid var(--pj-gold);
+        outline-offset: -3px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .pj-category-picker,
+        .pj-category-trigger ion-icon,
+        .pj-category-panel {
+          transition: none;
+        }
       }
       .pj-diag-choice {
         display: flex;
@@ -420,7 +531,8 @@ export class ReportIssueCardComponent implements OnInit {
   private diagnostics = inject(DiagnosticsService);
   private network = inject(NetworkService);
   private appToast = inject(AppToastService);
-  readonly isAndroid = Capacitor.getPlatform() === 'android';
+  @ViewChild('categoryTrigger') private categoryTrigger?: ElementRef<HTMLButtonElement>;
+  private categoryDismissedAt = Number.NEGATIVE_INFINITY;
 
   isOpen = signal(false);
   isSubmitting = signal(false);
@@ -428,13 +540,26 @@ export class ReportIssueCardComponent implements OnInit {
   createdTicketCode = signal<string | null>(null);
   recentTickets = signal<MyTicketSummary[]>([]);
   categories = computed(() => supportTicketOptions(this.store.currentRole()));
+  category = signal<SupportTicketCategory>('bug');
+  categoryExpanded = signal(false);
+  categoryLabel = computed(() => this.categories().find((option) => option.value === this.category())?.label ?? 'Otro');
 
-  category: SupportTicketCategory = 'bug';
   subject = '';
   description = '';
   includeDiagnostics = false;
 
-  readonly canDismiss = async (): Promise<boolean> => !this.isSubmitting();
+  readonly canDismiss = async (): Promise<boolean> => {
+    if (this.isSubmitting()) return false;
+    if (!this.isOpen()) return true;
+    const now = performance.now();
+    if (this.categoryExpanded()) {
+      this.categoryDismissedAt = now;
+      this.closeCategories();
+      return false;
+    }
+    // The native and Ionic Back handlers can request dismissal for the same press.
+    return now - this.categoryDismissedAt >= 220;
+  };
 
   async ngOnInit(): Promise<void> {
     await this.loadMyRecentTickets();
@@ -445,9 +570,28 @@ export class ReportIssueCardComponent implements OnInit {
     this.submitError.set('');
     this.subject = '';
     this.description = '';
-    this.category = 'bug';
+    this.category.set('bug');
+    this.categoryExpanded.set(false);
+    this.categoryDismissedAt = Number.NEGATIVE_INFINITY;
     this.includeDiagnostics = false;
     this.isOpen.set(true);
+  }
+
+  selectCategory(category: SupportTicketCategory): void {
+    this.category.set(category);
+    this.closeCategories();
+  }
+
+  onCategoryEscape(event: Event): void {
+    if (!this.categoryExpanded()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.closeCategories();
+  }
+
+  private closeCategories(): void {
+    this.categoryTrigger?.nativeElement.focus({ preventScroll: true });
+    this.categoryExpanded.set(false);
   }
 
   statusLabel(status: string): string {
@@ -490,8 +634,9 @@ export class ReportIssueCardComponent implements OnInit {
     this.isSubmitting.set(true);
     try {
       const diagnostics = this.includeDiagnostics ? await this.diagnostics.captureSnapshot() : {};
-      const category = this.categories().some((option) => option.value === this.category)
-        ? this.category
+      const selected = this.category();
+      const category = this.categories().some((option) => option.value === selected)
+        ? selected
         : 'other';
       const ticketCode = generateSupportTicketCode();
       const { error } = await client.from('support_tickets').insert({
