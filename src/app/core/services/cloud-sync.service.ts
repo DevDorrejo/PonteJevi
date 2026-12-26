@@ -5,11 +5,14 @@ import { APP_VERSION_NAME } from '../models/admin-ops.model';
 import {
   AppState,
   AppointmentItem,
+  AppointmentServiceLine,
   BankAccountInfo,
   BarberProfile,
+  ClientFavoriteItem,
   DailyCashCloseItem,
   PaymentMethod,
   PlanTier,
+  PortfolioPhotoItem,
   ProductCategoryItem,
   ProductItem,
   PublicShopReview,
@@ -202,6 +205,8 @@ export class CloudSyncService {
           durationMinutes: Number(sr['duration_minutes'] ?? 30),
           priceDop: Number(sr['price_dop'] ?? 0),
           priceType: normalizeServicePriceType(typeof sr['price_type'] === 'string' ? sr['price_type'] : undefined),
+          requiresDeposit: Boolean(sr['requires_deposit'] ?? false),
+          depositDop: Number(sr['deposit_dop'] ?? 0),
           presetKey: sr['preset_key'] ? String(sr['preset_key']) : undefined,
           imageUrl: sr['image_url'] ? String(sr['image_url']) : undefined,
           active: Boolean(sr['active'] ?? true),
@@ -441,8 +446,15 @@ export class CloudSyncService {
       barberName: barber?.name ?? 'Barbero',
       serviceId: String(a['service_id'] ?? ''),
       serviceName: String(a['service_name'] ?? 'Corte'),
+      serviceItems: Array.isArray(a['service_items']) ? (a['service_items'] as AppointmentServiceLine[]) : [],
       priceDop: Number(a['price_dop'] ?? 0),
       durationMinutes: Number(a['duration_minutes'] ?? 30),
+      depositRequiredDop: Number(a['deposit_required_dop'] ?? 0),
+      depositPaidDop: Number(a['deposit_paid_dop'] ?? 0),
+      depositReceiptImage: a['deposit_receipt_image'] ? String(a['deposit_receipt_image']) : undefined,
+      depositVerified: Boolean(a['deposit_verified'] ?? false),
+      rescheduledFrom: a['rescheduled_from'] ? String(a['rescheduled_from']) : undefined,
+      rescheduledCount: Number(a['rescheduled_count'] ?? 0),
       dateLabel: Number.isNaN(schedDate.getTime())
         ? 'Hoy'
         : schedDate.toLocaleDateString('es-DO', { weekday: 'short', day: 'numeric' }),
@@ -494,8 +506,15 @@ export class CloudSyncService {
       barber_id: a.barberId,
       service_id: isUuid(a.serviceId) ? a.serviceId : null,
       service_name: a.serviceName,
+      service_items: a.serviceItems ?? [],
       price_dop: a.priceDop,
       duration_minutes: a.durationMinutes,
+      deposit_required_dop: a.depositRequiredDop ?? 0,
+      deposit_paid_dop: a.depositPaidDop ?? 0,
+      deposit_receipt_image: a.depositReceiptImage ?? null,
+      deposit_verified: Boolean(a.depositVerified),
+      rescheduled_from: a.rescheduledFrom ?? null,
+      rescheduled_count: a.rescheduledCount ?? 0,
       chair_code: a.chairCode,
       scheduled_at: a.scheduledAt ?? a.createdAt,
       status: a.status,
@@ -633,6 +652,7 @@ export class CloudSyncService {
           shop_id: isUuid(service.shopId) ? service.shopId : null,
           name: service.name, category: service.category, duration_minutes: service.durationMinutes,
           price_dop: service.priceDop, price_type: normalizeServicePriceType(service.priceType),
+          requires_deposit: Boolean(service.requiresDeposit), deposit_dop: Math.max(0, Math.round(service.depositDop ?? 0)),
           preset_key: service.presetKey ?? null, image_url: service.imageUrl ?? null,
           active: service.active, deleted_at: service.deletedAt ?? null,
         })));
@@ -911,5 +931,184 @@ export class CloudSyncService {
       return { ok: false, error: error?.message || 'No se pudieron reservar los productos.' };
     }
     return { ok: true, row: data as Record<string, unknown> };
+  }
+
+  async rescheduleAppointmentRpc(
+    appointmentId: string,
+    newScheduledAt: string
+  ): Promise<{ ok: boolean; row?: Record<string, unknown>; error?: string }> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady()) {
+      return { ok: false, error: 'Sin conexión con el servidor.' };
+    }
+    const { data, error } = await client.rpc('reschedule_appointment', {
+      p_appointment_id: appointmentId,
+      p_new_scheduled_at: newScheduledAt,
+    });
+    if (error || !data) {
+      return { ok: false, error: error?.message || 'No se pudo reprogramar la cita.' };
+    }
+    return { ok: true, row: data as Record<string, unknown> };
+  }
+
+  async submitAppointmentDepositProofRpc(input: {
+    appointmentId: string;
+    receiptPath?: string;
+    paymentReference?: string;
+  }): Promise<{ ok: boolean; row?: Record<string, unknown>; error?: string }> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady()) {
+      return { ok: false, error: 'Sin conexión con el servidor.' };
+    }
+    const { data, error } = await client.rpc('submit_appointment_deposit_proof', {
+      p_appointment_id: input.appointmentId,
+      p_receipt_path: input.receiptPath ?? null,
+      p_payment_reference: input.paymentReference ?? null,
+    });
+    if (error || !data) {
+      return { ok: false, error: error?.message || 'No se pudo guardar el comprobante de depósito.' };
+    }
+    return { ok: true, row: data as Record<string, unknown> };
+  }
+
+  async verifyAppointmentDepositRpc(
+    appointmentId: string,
+    verified: boolean
+  ): Promise<{ ok: boolean; row?: Record<string, unknown>; error?: string }> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady()) {
+      return { ok: false, error: 'Sin conexión con el servidor.' };
+    }
+    const { data, error } = await client.rpc('verify_appointment_deposit', {
+      p_appointment_id: appointmentId,
+      p_verified: verified,
+    });
+    if (error || !data) {
+      return { ok: false, error: error?.message || 'No se pudo verificar el depósito.' };
+    }
+    return { ok: true, row: data as Record<string, unknown> };
+  }
+
+  async fetchClientFavorites(clientId: string): Promise<ClientFavoriteItem[] | null> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady() || !isUuid(clientId)) return null;
+    const { data, error } = await client
+      .from('client_favorites')
+      .select('*')
+      .eq('client_id', clientId)
+      .order('is_primary', { ascending: false })
+      .order('created_at', { ascending: false });
+    if (error || !Array.isArray(data)) return null;
+    return (data as Record<string, unknown>[]).map((row) => ({
+      id: String(row['id']),
+      clientId: String(row['client_id']),
+      barberId: String(row['barber_id']),
+      shopId: row['shop_id'] ? String(row['shop_id']) : undefined,
+      isPrimary: Boolean(row['is_primary'] ?? false),
+      createdAt: String(row['created_at'] ?? new Date().toISOString()),
+    }));
+  }
+
+  async upsertClientFavorite(item: Omit<ClientFavoriteItem, 'id' | 'createdAt'>): Promise<ClientFavoriteItem | null> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady() || !isUuid(item.clientId) || !isUuid(item.barberId)) return null;
+    const { data, error } = await client
+      .from('client_favorites')
+      .upsert(
+        {
+          client_id: item.clientId,
+          barber_id: item.barberId,
+          shop_id: isUuid(item.shopId) ? item.shopId : null,
+          is_primary: item.isPrimary,
+        },
+        { onConflict: 'client_id,barber_id' }
+      )
+      .select('*')
+      .single();
+    if (error || !data) return null;
+    const row = data as Record<string, unknown>;
+    return {
+      id: String(row['id']),
+      clientId: String(row['client_id']),
+      barberId: String(row['barber_id']),
+      shopId: row['shop_id'] ? String(row['shop_id']) : undefined,
+      isPrimary: Boolean(row['is_primary'] ?? false),
+      createdAt: String(row['created_at'] ?? new Date().toISOString()),
+    };
+  }
+
+  async deleteClientFavorite(clientId: string, barberId: string): Promise<boolean> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady() || !isUuid(clientId) || !isUuid(barberId)) return false;
+    const { error } = await client
+      .from('client_favorites')
+      .delete()
+      .eq('client_id', clientId)
+      .eq('barber_id', barberId);
+    return !error;
+  }
+
+  async fetchShopPortfolio(shopId: string): Promise<PortfolioPhotoItem[] | null> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady() || !isUuid(shopId)) return null;
+    const { data, error } = await client
+      .from('barber_portfolio_photos')
+      .select('*')
+      .eq('shop_id', shopId)
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: false });
+    if (error || !Array.isArray(data)) return null;
+    return (data as Record<string, unknown>[]).map((row) => ({
+      id: String(row['id']),
+      barberId: String(row['barber_id']),
+      ownerId: String(row['owner_id']),
+      shopId: row['shop_id'] ? String(row['shop_id']) : undefined,
+      imageUrl: String(row['image_url'] ?? ''),
+      caption: row['caption'] ? String(row['caption']) : undefined,
+      category: row['category'] ? String(row['category']) : 'Trabajo',
+      sortOrder: Number(row['sort_order'] ?? 0),
+      createdAt: String(row['created_at'] ?? new Date().toISOString()),
+    }));
+  }
+
+  async insertPortfolioPhoto(photo: Omit<PortfolioPhotoItem, 'id' | 'createdAt'>): Promise<{ ok: boolean; item?: PortfolioPhotoItem; error?: string }> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady()) return { ok: false, error: 'Sin conexión.' };
+    const { data, error } = await client
+      .from('barber_portfolio_photos')
+      .insert({
+        barber_id: photo.barberId,
+        owner_id: photo.ownerId,
+        shop_id: isUuid(photo.shopId) ? photo.shopId : null,
+        image_url: photo.imageUrl,
+        caption: photo.caption ?? '',
+        category: photo.category ?? 'Trabajo',
+        sort_order: photo.sortOrder,
+      })
+      .select('*')
+      .single();
+    if (error || !data) return { ok: false, error: error?.message || 'No se pudo subir la foto al portafolio.' };
+    const row = data as Record<string, unknown>;
+    return {
+      ok: true,
+      item: {
+        id: String(row['id']),
+        barberId: String(row['barber_id']),
+        ownerId: String(row['owner_id']),
+        shopId: row['shop_id'] ? String(row['shop_id']) : undefined,
+        imageUrl: String(row['image_url'] ?? ''),
+        caption: row['caption'] ? String(row['caption']) : undefined,
+        category: row['category'] ? String(row['category']) : 'Trabajo',
+        sortOrder: Number(row['sort_order'] ?? 0),
+        createdAt: String(row['created_at'] ?? new Date().toISOString()),
+      },
+    };
+  }
+
+  async deletePortfolioPhoto(photoId: string): Promise<boolean> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady() || !isUuid(photoId)) return false;
+    const { error } = await client.from('barber_portfolio_photos').delete().eq('id', photoId);
+    return !error;
   }
 }

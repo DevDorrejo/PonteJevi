@@ -272,6 +272,35 @@ export interface StorefrontSummaryItem {
   productCount: number;
 }
 
+export interface AppointmentServiceLine {
+  serviceId: string;
+  name: string;
+  durationMinutes: number;
+  priceDop: number;
+  priceType?: ServicePriceType;
+}
+
+export interface ClientFavoriteItem {
+  id: string;
+  clientId: string;
+  barberId: string;
+  shopId?: string;
+  isPrimary: boolean;
+  createdAt: string;
+}
+
+export interface PortfolioPhotoItem {
+  id: string;
+  barberId: string;
+  ownerId: string;
+  shopId?: string;
+  imageUrl: string;
+  caption?: string;
+  category?: string;
+  sortOrder: number;
+  createdAt: string;
+}
+
 export interface PublicShopReview {
   id: string;
   barberId: string;
@@ -335,6 +364,8 @@ export interface AppState {
   productCategories?: ProductCategoryItem[];
   products?: ProductItem[];
   storeOrders?: StoreOrderItem[];
+  clientFavorites?: ClientFavoriteItem[];
+  portfolioPhotos?: PortfolioPhotoItem[];
   expenses?: ShopExpenseItem[];
   dailyCashCloses?: DailyCashCloseItem[];
 }
@@ -377,6 +408,8 @@ export interface ServiceItem {
   durationMinutes: number;
   priceDop: number;
   priceType?: ServicePriceType;
+  requiresDeposit?: boolean;
+  depositDop?: number;
   presetKey?: string;
   imageUrl?: string;
   active: boolean;
@@ -422,8 +455,15 @@ export interface AppointmentItem {
   shopName: string;
   serviceId: string;
   serviceName: string;
+  serviceItems?: AppointmentServiceLine[];
   priceDop: number;
   durationMinutes: number;
+  depositRequiredDop?: number;
+  depositPaidDop?: number;
+  depositReceiptImage?: string;
+  depositVerified?: boolean;
+  rescheduledFrom?: string;
+  rescheduledCount?: number;
   dateLabel: string;
   timeLabel: string;
   scheduledAt?: string;
@@ -481,6 +521,62 @@ export function parseChairNumber(label?: string | null): number | null {
 export function formatChairLabel(chairNumber: number, isIndependent = false): string {
   const safe = Math.max(1, Math.round(chairNumber || 1));
   return isIndependent ? `Estudio #${safe}` : `Silla #${safe}`;
+}
+
+export function summarizeSelectedServices(services: ServiceItem[]): {
+  primaryServiceId: string;
+  serviceName: string;
+  totalDurationMinutes: number;
+  totalPriceDop: number;
+  depositRequiredDop: number;
+  items: AppointmentServiceLine[];
+} {
+  const safe = services.filter(Boolean);
+  const items: AppointmentServiceLine[] = safe.map((srv) => ({
+    serviceId: srv.id,
+    name: srv.name,
+    durationMinutes: Math.max(5, Math.round(srv.durationMinutes || 30)),
+    priceDop: Math.max(0, Math.round(srv.priceDop || 0)),
+    priceType: srv.priceType,
+  }));
+  const totalDurationMinutes = Math.min(
+    600,
+    Math.max(5, items.reduce((sum, item) => sum + item.durationMinutes, 0))
+  );
+  const totalPriceDop = items.reduce((sum, item) => sum + item.priceDop, 0);
+  const depositRequiredDop = safe.reduce(
+    (sum, srv) => sum + (srv.requiresDeposit ? Math.max(0, Math.round(srv.depositDop || 0)) : 0),
+    0
+  );
+  const serviceName = items.length === 1
+    ? items[0].name
+    : items.length === 2
+      ? `${items[0].name} + ${items[1].name}`
+      : items.length > 2
+        ? `${items[0].name} + ${items.length - 1} más`
+        : '';
+  return {
+    primaryServiceId: items[0]?.serviceId ?? '',
+    serviceName,
+    totalDurationMinutes,
+    totalPriceDop,
+    depositRequiredDop,
+    items,
+  };
+}
+
+export function computeCheckoutBalanceDop(input: {
+  cutPriceDop: number;
+  productsTotalDop?: number;
+  tipDop?: number;
+  depositPaidDop?: number;
+  loyaltyRewardApplied?: boolean;
+}): number {
+  const serviceDue = input.loyaltyRewardApplied ? 0 : Math.max(0, Math.round(input.cutPriceDop || 0));
+  const products = Math.max(0, Math.round(input.productsTotalDop || 0));
+  const tip = Math.max(0, Math.round(input.tipDop || 0));
+  const deposit = Math.max(0, Math.round(input.depositPaidDop || 0));
+  return Math.max(0, serviceDue + products + tip - deposit);
 }
 
 export function computeShopChairSlots(

@@ -3,6 +3,7 @@ import {
   AppState,
   AppointmentItem,
   AppointmentProductLine,
+  AppointmentServiceLine,
   AppointmentStatus,
   BankAccountInfo,
   BarberKind,
@@ -11,6 +12,7 @@ import {
   CUT_TRASH_RETENTION_DAYS,
   ChairSlotStatus,
   ChatMessage,
+  ClientFavoriteItem,
   DEFAULT_GEOFENCE_ALERT_METERS,
   DEFAULT_SALON_PRODUCT_CATEGORIES,
   DEFAULT_SHOP_CHAIR_COUNT,
@@ -22,6 +24,7 @@ import {
   PaymentMethod,
   PlanDefinition,
   PlanTier,
+  PortfolioPhotoItem,
   ProductCategoryItem,
   ProductItem,
   PublicShopReview,
@@ -919,6 +922,55 @@ export class BarbershopStoreService {
   readonly storefrontCatalogByShop = signal<Record<string, { categories: ProductCategoryItem[]; products: ProductItem[] }>>({});
   readonly shopReviewsByShop = signal<Record<string, PublicShopReview[]>>({});
   readonly bankAccountsByShop = signal<Record<string, BankAccountInfo[]>>({});
+
+  clientFavorites = computed<ClientFavoriteItem[]>(() => {
+    const user = this.currentUser();
+    if (!user) return [];
+    const stored = (this.state().clientFavorites ?? []).filter((f) => f.clientId === user.id);
+    if (stored.length > 0) {
+      return [...stored].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
+    }
+    if (user.trustedBarberId) {
+      const b = this.getBarberById(user.trustedBarberId);
+      if (b) {
+        return [{
+          id: `fav-${user.trustedBarberId}`,
+          clientId: user.id,
+          barberId: b.id,
+          shopId: b.shopId,
+          isPrimary: true,
+          createdAt: new Date().toISOString(),
+        }];
+      }
+    }
+    return [];
+  });
+
+  favoriteBarberIds = computed<Set<string>>(() => {
+    const set = new Set(this.clientFavorites().map((f) => f.barberId));
+    const primary = this.currentUser()?.trustedBarberId;
+    if (primary) set.add(primary);
+    return set;
+  });
+
+  clientLoyaltyWallet = computed<Array<{ shopName: string; ownerId: string; loyaltyStamps: number; visitCount: number }>>(() => {
+    const user = this.currentUser();
+    if (!user) return [];
+    return this.clients()
+      .filter((c) => c.linkedClientId === user.id && (c.loyaltyStamps > 0 || c.visitCount > 0))
+      .map((c) => {
+        const shop = this.shops().find((s) => s.ownerId === c.ownerId);
+        return {
+          shopName: shop?.name ?? 'Local Ponte Jevi',
+          ownerId: c.ownerId,
+          loyaltyStamps: c.loyaltyStamps ?? 0,
+          visitCount: c.visitCount ?? 0,
+        };
+      })
+      .sort((a, b) => b.loyaltyStamps - a.loyaltyStamps);
+  });
+
+  portfolioPhotos = computed<PortfolioPhotoItem[]>(() => this.state().portfolioPhotos ?? []);
 
   clientActiveStoreOrders = computed<StoreOrderItem[]>(() => {
     const user = this.currentUser();
@@ -2778,6 +2830,8 @@ export class BarbershopStoreService {
       durationMinutes: number;
       priceDop?: number | null;
       priceType?: ServicePriceType;
+      requiresDeposit?: boolean;
+      depositDop?: number;
       presetKey?: string;
       imageUrl?: string;
       active?: boolean;
@@ -2808,6 +2862,8 @@ export class BarbershopStoreService {
       durationMinutes: Math.min(600, Math.max(5, Math.round(input.durationMinutes || 30))),
       priceDop: Math.max(0, Math.round(Number(input.priceDop) || 0)),
       priceType: normalizeServicePriceType(input.priceType),
+      requiresDeposit: Boolean(input.requiresDeposit),
+      depositDop: input.requiresDeposit ? Math.max(0, Math.round(Number(input.depositDop) || 0)) : 0,
       presetKey: input.presetKey,
       imageUrl: input.imageUrl || getPresetImageUrl(input.presetKey),
       active: wantActive,
@@ -3663,6 +3719,259 @@ export class BarbershopStoreService {
   }
 
   // ---------------------------------------------------------------------------
+  // Reschedule, Deposits, Multi-Favorites & Specialist Portfolio (Wave 2)
+  // ---------------------------------------------------------------------------
+
+  async rescheduleAppointment(
+    appointmentId: string,
+    next: { dateLabel: string; timeLabel: string; scheduledAt: string }
+  ): Promise<{ ok: boolean; error?: string }> {
+    const existing = this.appointments().find((a) => a.id === appointmentId);
+    if (!existing) return { ok: false, error: 'Cita no encontrada.' };
+    if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(appointmentId)) {
+      const res = await this.cloudSync.rescheduleAppointmentRpc(appointmentId, next.scheduledAt);
+      if (!res.ok || !res.row) return { ok: false, error: res.error || 'No se pudo reprogramar la cita.' };
+      const current = this.state();
+      const updated = this.cloudSync.appointmentFromRow(
+        res.row,
+        current.barbers.find((b) => b.id === res.row!['barber_id']),
+        current.shops ?? []
+      );
+      this.persistCloudView({
+        ...current,
+        appointments: current.appointments.map((a) => (a.id === updated.id ? updated : a)),
+      });
+      return { ok: true };
+    }
+    this.updateState((current) => ({
+      ...current,
+      appointments: current.appointments.map((a) =>
+        a.id === appointmentId
+          ? {
+              ...a,
+              rescheduledFrom: a.rescheduledFrom || a.scheduledAt,
+              scheduledAt: next.scheduledAt,
+              dateLabel: next.dateLabel,
+              timeLabel: next.timeLabel,
+              rescheduledCount: (a.rescheduledCount ?? 0) + 1,
+            }
+          : a
+      ),
+    }));
+    return { ok: true };
+  }
+
+  async submitAppointmentDepositProof(
+    appointmentId: string,
+    input: { receiptPath?: string; paymentReference?: string }
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(appointmentId)) {
+      const res = await this.cloudSync.submitAppointmentDepositProofRpc({
+        appointmentId,
+        receiptPath: input.receiptPath,
+        paymentReference: input.paymentReference,
+      });
+      if (!res.ok || !res.row) return { ok: false, error: res.error || 'No se pudo enviar el comprobante.' };
+      const current = this.state();
+      const updated = this.cloudSync.appointmentFromRow(
+        res.row,
+        current.barbers.find((b) => b.id === res.row!['barber_id']),
+        current.shops ?? []
+      );
+      this.persistCloudView({
+        ...current,
+        appointments: current.appointments.map((a) => (a.id === updated.id ? updated : a)),
+      });
+      return { ok: true };
+    }
+    this.updateState((current) => ({
+      ...current,
+      appointments: current.appointments.map((a) =>
+        a.id === appointmentId
+          ? {
+              ...a,
+              depositReceiptImage: input.receiptPath || a.depositReceiptImage,
+              paymentReference: input.paymentReference?.trim() || a.paymentReference,
+            }
+          : a
+      ),
+    }));
+    return { ok: true };
+  }
+
+  async verifyAppointmentDeposit(appointmentId: string, verified: boolean): Promise<{ ok: boolean; error?: string }> {
+    if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(appointmentId)) {
+      const res = await this.cloudSync.verifyAppointmentDepositRpc(appointmentId, verified);
+      if (!res.ok || !res.row) return { ok: false, error: res.error || 'No se pudo verificar el depósito.' };
+      const current = this.state();
+      const updated = this.cloudSync.appointmentFromRow(
+        res.row,
+        current.barbers.find((b) => b.id === res.row!['barber_id']),
+        current.shops ?? []
+      );
+      this.persistCloudView({
+        ...current,
+        appointments: current.appointments.map((a) => (a.id === updated.id ? updated : a)),
+      });
+      return { ok: true };
+    }
+    this.updateState((current) => ({
+      ...current,
+      appointments: current.appointments.map((a) =>
+        a.id === appointmentId
+          ? {
+              ...a,
+              depositVerified: verified,
+              depositPaidDop: verified ? (a.depositRequiredDop ?? 0) : 0,
+              status: verified && a.status === 'pending' ? 'confirmed' : a.status,
+            }
+          : a
+      ),
+    }));
+    return { ok: true };
+  }
+
+  async loadClientFavorites(): Promise<void> {
+    const user = this.currentUser();
+    if (!user || !this.cloudSync || !this.supabase?.isCloudReady() || !isUuid(user.id)) return;
+    if (!this.network.isOnline()) return;
+    const remote = await this.cloudSync.fetchClientFavorites(user.id);
+    if (!remote || this.currentUser()?.id !== user.id) return;
+    this.persistCloudView({ ...this.state(), clientFavorites: remote });
+  }
+
+  async toggleFavoriteBarber(barberId: string, makePrimary = false): Promise<boolean> {
+    const user = this.currentUser();
+    const barber = this.getBarberById(barberId);
+    if (!user || !barber) return false;
+    const existing = this.clientFavorites().find((f) => f.barberId === barberId);
+
+    if (existing && !makePrimary) {
+      if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(user.id) && isUuid(barberId)) {
+        await this.cloudSync.deleteClientFavorite(user.id, barberId);
+      }
+      const nextFavs = (this.state().clientFavorites ?? []).filter((f) => !(f.clientId === user.id && f.barberId === barberId));
+      const nextPrimary = user.trustedBarberId === barberId ? (nextFavs[0]?.barberId ?? null) : user.trustedBarberId;
+      this.updateState((current) => ({
+        ...current,
+        clientFavorites: nextFavs,
+        currentUser: current.currentUser ? { ...current.currentUser, trustedBarberId: nextPrimary } : null,
+      }));
+      return false;
+    }
+
+    const isPrimary = makePrimary || !user.trustedBarberId;
+    let fav: ClientFavoriteItem = {
+      id: existing?.id ?? crypto.randomUUID(),
+      clientId: user.id,
+      barberId,
+      shopId: barber.shopId,
+      isPrimary,
+      createdAt: existing?.createdAt ?? new Date().toISOString(),
+    };
+    if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(user.id) && isUuid(barberId)) {
+      const saved = await this.cloudSync.upsertClientFavorite({
+        clientId: user.id,
+        barberId,
+        shopId: barber.shopId,
+        isPrimary,
+      });
+      if (saved) fav = saved;
+    }
+    this.updateState((current) => {
+      const base = (current.clientFavorites ?? []).filter((f) => !(f.clientId === user.id && f.barberId === barberId));
+      const updated = [fav, ...base.map((f) => (isPrimary && f.clientId === user.id ? { ...f, isPrimary: false } : f))];
+      return {
+        ...current,
+        clientFavorites: updated,
+        currentUser: current.currentUser && isPrimary ? { ...current.currentUser, trustedBarberId: barberId } : current.currentUser,
+      };
+    });
+    return true;
+  }
+
+  getPortfolioForShop(shopId?: string | null): PortfolioPhotoItem[] {
+    if (!shopId) return [];
+    return this.portfolioPhotos()
+      .filter((p) => p.shopId === shopId)
+      .sort((a, b) => a.sortOrder - b.sortOrder || Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  }
+
+  getPortfolioForBarber(barberId?: string | null): PortfolioPhotoItem[] {
+    if (!barberId) return [];
+    return this.portfolioPhotos()
+      .filter((p) => p.barberId === barberId)
+      .sort((a, b) => a.sortOrder - b.sortOrder || Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  }
+
+  async loadShopPortfolio(shopId: string): Promise<void> {
+    if (!this.cloudSync || !this.supabase?.isCloudReady() || !isUuid(shopId) || !this.network.isOnline()) return;
+    const remote = await this.cloudSync.fetchShopPortfolio(shopId);
+    if (!remote) return;
+    const others = this.portfolioPhotos().filter((p) => p.shopId !== shopId);
+    this.persistCloudView({ ...this.state(), portfolioPhotos: [...others, ...remote] });
+  }
+
+  async addPortfolioPhoto(input: {
+    barberId: string;
+    imageUrl: string;
+    caption?: string;
+    category?: string;
+  }): Promise<{ ok: boolean; error?: string }> {
+    const user = this.currentUser();
+    const barber = this.getBarberById(input.barberId);
+    if (!user || !barber) return { ok: false, error: 'Especialista no disponible.' };
+    const limit = this.currentPlanTier() === 'barber_free' ? 3 : 12;
+    const currentCount = this.getPortfolioForBarber(barber.id).length;
+    if (currentCount >= limit) {
+      return { ok: false, error: `Límite de ${limit} fotos de portafolio alcanzado para tu plan.` };
+    }
+    if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(barber.id) && isUuid(user.id)) {
+      const res = await this.cloudSync.insertPortfolioPhoto({
+        barberId: barber.id,
+        ownerId: user.id,
+        shopId: barber.shopId,
+        imageUrl: input.imageUrl,
+        caption: input.caption?.trim() || '',
+        category: input.category?.trim() || 'Trabajo',
+        sortOrder: currentCount + 1,
+      });
+      if (!res.ok || !res.item) return { ok: false, error: res.error };
+      this.updateState((current) => ({
+        ...current,
+        portfolioPhotos: [res.item!, ...(current.portfolioPhotos ?? [])],
+      }));
+      return { ok: true };
+    }
+    const item: PortfolioPhotoItem = {
+      id: crypto.randomUUID(),
+      barberId: barber.id,
+      ownerId: user.id,
+      shopId: barber.shopId,
+      imageUrl: input.imageUrl,
+      caption: input.caption?.trim() || '',
+      category: input.category?.trim() || 'Trabajo',
+      sortOrder: currentCount + 1,
+      createdAt: new Date().toISOString(),
+    };
+    this.updateState((current) => ({
+      ...current,
+      portfolioPhotos: [item, ...(current.portfolioPhotos ?? [])],
+    }));
+    return { ok: true };
+  }
+
+  async deletePortfolioPhoto(photoId: string): Promise<void> {
+    if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(photoId)) {
+      await this.cloudSync.deletePortfolioPhoto(photoId);
+    }
+    this.updateState((current) => ({
+      ...current,
+      portfolioPhotos: (current.portfolioPhotos ?? []).filter((p) => p.id !== photoId),
+    }));
+  }
+
+  // ---------------------------------------------------------------------------
   // Expenses (Net Profit Tracking)
   // ---------------------------------------------------------------------------
 
@@ -3753,6 +4062,11 @@ export class BarbershopStoreService {
   createAppointment(input: {
     barberId: string;
     serviceId: string;
+    serviceItems?: AppointmentServiceLine[];
+    serviceName?: string;
+    durationMinutes?: number;
+    priceDop?: number;
+    depositRequiredDop?: number;
     dateLabel: string;
     timeLabel: string;
     scheduledAt?: string;
@@ -3764,11 +4078,22 @@ export class BarbershopStoreService {
     const service = barber?.services.find((s) => s.id === input.serviceId);
     if (!user || !barber || !service) return null;
 
+    const resolvedName = input.serviceName?.trim() || service.name;
+    const resolvedDuration = Math.min(600, Math.max(5, Math.round(input.durationMinutes ?? service.durationMinutes)));
+    const resolvedPrice = Math.max(0, Math.round(input.priceDop ?? service.priceDop));
+    const resolvedDeposit = Math.max(
+      0,
+      Math.round(input.depositRequiredDop ?? (service.requiresDeposit ? (service.depositDop ?? 0) : 0))
+    );
+    const resolvedItems: AppointmentServiceLine[] = input.serviceItems?.length
+      ? input.serviceItems
+      : [{ serviceId: service.id, name: service.name, durationMinutes: service.durationMinutes, priceDop: service.priceDop, priceType: service.priceType }];
+
     const shopClientId = this.upsertClientForBooking(barber.ownerId, {
       name: user.name,
       phone: user.phone,
       linkedClientId: user.id,
-      preferredCut: service.name,
+      preferredCut: resolvedName,
     });
 
     const nextOrder =
@@ -3790,9 +4115,13 @@ export class BarbershopStoreService {
       barberName: barber.name,
       shopName: barber.shopName,
       serviceId: service.id,
-      serviceName: service.name,
-      priceDop: service.priceDop,
-      durationMinutes: service.durationMinutes,
+      serviceName: resolvedName,
+      serviceItems: resolvedItems,
+      priceDop: resolvedPrice,
+      durationMinutes: resolvedDuration,
+      depositRequiredDop: resolvedDeposit,
+      depositPaidDop: 0,
+      depositVerified: false,
       dateLabel: input.dateLabel,
       timeLabel: input.timeLabel,
       scheduledAt:
@@ -3801,7 +4130,7 @@ export class BarbershopStoreService {
           : new Date(Date.now() + nextOrder * 30 * 60_000).toISOString(),
       queueOrder: nextOrder,
       isWalkIn: false,
-      status: 'confirmed',
+      status: resolvedDeposit > 0 ? 'pending' : 'confirmed',
       chairCode: barber.chairLabel,
       notes: input.notes?.trim() ?? '',
       referenceImage: input.referenceImage,
