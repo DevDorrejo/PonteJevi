@@ -23,10 +23,8 @@ import {
   normalizePhoneForWhatsApp,
   splitPhoneWithCountry,
 } from '../../core/models/phone.model';
-import { buildBarberShareUrl, buildQrSvgDataUrl } from '../../core/models/qr.model';
 import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
-import { NativeShareService } from '../../core/services/native-share.service';
 import { SubscriptionService } from '../../core/services/subscription.service';
 import { EmailChangeCardComponent } from '../../shared/components/email-change-card/email-change-card.component';
 import { ReportIssueCardComponent } from '../../shared/components/report-issue-modal/report-issue-modal.component';
@@ -53,14 +51,12 @@ export class ProSettingsPage implements OnInit {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private appToast = inject(AppToastService);
-  private nativeShare = inject(NativeShareService);
   store = inject(BarbershopStoreService);
   subscription = inject(SubscriptionService);
   readonly isAndroid = Capacitor.getPlatform() === 'android';
 
   planTrack = signal<PlanTrack>('barber');
   billingCycle = signal<BillingCycle>('monthly');
-  isQrModalOpen = signal(false);
 
   // Checkout modal state
   isCheckoutOpen = signal(false);
@@ -92,16 +88,6 @@ export class ProSettingsPage implements OnInit {
   checkoutDopRef = computed(() =>
     convertUsdToDop(this.checkoutPriceUsd(), this.subscription.settings().usdToDopRate)
   );
-
-  shareUrl = computed(() => {
-    const id = this.barber()?.id ?? this.store.currentOwnerBarbers()[0]?.id ?? '';
-    return id ? buildBarberShareUrl(id, true) : '';
-  });
-
-  qrSvgDataUrl = computed(() => {
-    const url = this.shareUrl();
-    return url ? buildQrSvgDataUrl(url, { quietZone: 4 }) : '';
-  });
 
   ngOnInit(): void {
     const user = this.store.currentUser();
@@ -249,29 +235,9 @@ export class ProSettingsPage implements OnInit {
     }
   }
 
-  async copyShareLink(): Promise<void> {
-    const url = this.shareUrl();
-    if (!url) return;
-    try {
-      await navigator.clipboard.writeText(url);
-      await this.toast('Enlace copiado');
-    } catch {
-      await this.toast(url);
-    }
-  }
-
-  async shareQrLink(): Promise<void> {
-    const url = this.shareUrl();
-    if (!url) return;
-    const title = this.barber()?.name || 'Ponte Jevi';
-    const result = await this.nativeShare.share({
-      title: `Reserva con ${title}`,
-      text: `Agenda tu turno en Ponte Jevi con ${title}`,
-      url,
-    });
-    if (result === 'copied') {
-      await this.toast('Enlace copiado');
-    }
+  renewCurrentPlan(): void {
+    this.billingCycle.set(this.subscription.subscription()?.billingCycle ?? 'monthly');
+    this.openCheckout(this.currentPlan().tier);
   }
 
   toggleLoyalty(): void {

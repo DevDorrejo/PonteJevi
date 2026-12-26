@@ -41,6 +41,13 @@ export class AdminSubscriptionsPage implements OnInit {
   activeTab = signal<'approvals' | 'subs' | 'promo'>('approvals');
   statusFilter = signal<'all' | 'trialing' | 'active' | 'grace_period' | 'expired'>('all');
   reviewNotes: Record<string, string> = {};
+  reviewTarget = signal<{ payment: AdminPaymentWithProfile; decision: 'approved' | 'rejected' } | null>(null);
+  isReviewing = signal(false);
+  reviewError = signal('');
+  reviewNeedsMfa = signal(false);
+  grantNeedsMfa = signal(false);
+  readonly adminBillingUrl = 'https://admin.pontejevi.app/admin/subscriptions';
+  readonly canDismissReview = async (): Promise<boolean> => !this.isReviewing();
 
   // Receipt viewer modal
   isReceiptOpen = signal(false);
@@ -131,20 +138,43 @@ export class AdminSubscriptionsPage implements OnInit {
     this.isReceiptOpen.set(true);
   }
 
-  async review(pay: AdminPaymentWithProfile, decision: 'approved' | 'rejected'): Promise<void> {
-    const note = this.reviewNotes[pay.id] ?? '';
-    const res = await this.subscription.reviewPayment(pay.id, decision, note);
-    if (!res.ok) {
-      const msg = res.error?.includes('mfa_aal2_required')
-        ? 'Requiere verificación 2FA. Completa esta acción desde admin.pontejevi.app.'
-        : (res.error ?? 'No se pudo procesar el pago.');
-      await this.appToast.show(msg);
-      return;
+  openReview(payment: AdminPaymentWithProfile, decision: 'approved' | 'rejected'): void {
+    if (this.reviewTarget() || this.isReviewing()) return;
+    this.reviewError.set('');
+    this.reviewNeedsMfa.set(false);
+    this.reviewTarget.set({ payment, decision });
+  }
+
+  async confirmReview(): Promise<void> {
+    const target = this.reviewTarget();
+    if (!target || this.isReviewing() || this.reviewNeedsMfa()) return;
+    const { payment, decision } = target;
+    this.isReviewing.set(true);
+    this.reviewError.set('');
+    try {
+      const note = this.reviewNotes[payment.id] ?? '';
+      const result = await this.subscription.reviewPayment(payment.id, decision, note);
+      if (!result.ok) {
+        if (result.error?.includes('mfa_aal2_required')) {
+          this.reviewNeedsMfa.set(true);
+          this.reviewError.set('Confirma tu identidad con la verificación en dos pasos para continuar.');
+        } else {
+          this.reviewError.set(result.error ?? 'No se pudo procesar el pago.');
+        }
+        return;
+      }
+      delete this.reviewNotes[payment.id];
+      this.reviewTarget.set(null);
+      void this.appToast.show(decision === 'approved' ? 'Pago aprobado y plan activado' : 'Pago rechazado');
+    } catch {
+      this.reviewError.set('No se pudo procesar el pago. Actualiza la lista antes de volver a intentarlo.');
+    } finally {
+      this.isReviewing.set(false);
     }
-    await this.appToast.show(decision === 'approved' ? 'Pago aprobado y plan activado' : 'Pago rechazado');
   }
 
   openGrantModal(row: AdminSubscriptionRow): void {
+    this.grantNeedsMfa.set(false);
     this.grantTarget.set(row);
     this.grantTier = row.planTier;
     this.grantCycle = row.billingCycle;
@@ -166,10 +196,11 @@ export class AdminSubscriptionsPage implements OnInit {
       note: this.grantNote,
     });
     if (!res.ok) {
-      const msg = res.error?.includes('mfa_aal2_required')
-        ? 'Requiere verificación 2FA. Completa esta acción desde admin.pontejevi.app.'
-        : (res.error ?? 'No se pudo otorgar cortesía.');
-      await this.appToast.show(msg);
+      if (res.error?.includes('mfa_aal2_required')) {
+        this.grantNeedsMfa.set(true);
+      } else {
+        await this.appToast.show(res.error ?? 'No se pudo otorgar cortesía.');
+      }
       return;
     }
     this.isGrantOpen.set(false);

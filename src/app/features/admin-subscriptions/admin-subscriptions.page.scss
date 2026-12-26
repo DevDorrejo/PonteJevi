@@ -45,3 +45,12 @@
 .pj-modal-box { padding: 18px; display: flex; flex-direction: column; gap: 12px; background: #141519; color: var(--pj-light); }
 .pj-modal-box h2 { margin: 0; font-size: 1.05rem; font-weight: 800; }
 .pj-receipt-full { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 12px; background: #0b0d10; }
+
+.pj-adm-modal {
+  padding: 16px;
+  overflow: auto;
+}
+
+.pj-adm-modal h2 {
+  margin-top: 0;
+}

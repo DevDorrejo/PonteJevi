@@ -15,7 +15,7 @@
 
     <div class="pj-adm-tabs" role="tablist">
       <button type="button" [class.active]="activeTab() === 'approvals'" (click)="activeTab.set('approvals')">
-        Por aprobar ({{ subscription.adminPendingCount() }})
+        Comprobantes pendientes ({{ subscription.adminPendingCount() }})
       </button>
       <button type="button" [class.active]="activeTab() === 'subs'" (click)="activeTab.set('subs')">
         Suscripciones ({{ subscription.adminSubscriptions().length }})
@@ -61,8 +61,8 @@
                 @if (pay.receiptPath) {
                   <button type="button" class="pj-sec-btn" (click)="openReceipt(pay)">Ver comprobante</button>
                 }
-                <button type="button" class="pj-danger-btn" (click)="review(pay, 'rejected')">Rechazar</button>
-                <button type="button" class="pj-green-btn" (click)="review(pay, 'approved')">Aprobar</button>
+                <button type="button" class="pj-danger-btn" (click)="openReview(pay, 'rejected')">Rechazar</button>
+                <button type="button" class="pj-green-btn" (click)="openReview(pay, 'approved')">Aprobar</button>
               </div>
             </article>
           }
@@ -167,6 +167,47 @@
   </div>
 
   <!-- Receipt Viewer Modal -->
+  <ion-modal
+    [isOpen]="reviewTarget() !== null"
+    [canDismiss]="canDismissReview"
+    (didDismiss)="reviewTarget.set(null)"
+    cssClass="pj-dialog-compact"
+    aria-label="Confirmación de revisión de pago"
+  >
+    <ng-template>
+      @if (reviewTarget(); as target) {
+        <div class="pj-adm-modal">
+          <h2>{{ target.decision === 'approved' ? 'Aprobar comprobante' : 'Rechazar comprobante' }}</h2>
+          <p>{{ target.payment.ownerName }} · {{ target.payment.ownerEmail }}</p>
+          <p>
+            <strong>{{ usd(target.payment.amountUsdCents / 100) }}</strong>
+            · {{ planName(target.payment.requestedPlanTier) }}
+          </p>
+          @if (reviewError(); as error) {
+            <p role="alert">{{ error }}</p>
+          }
+          <div class="pj-adm-actions">
+            <button type="button" class="pj-sec-btn" [disabled]="isReviewing()" (click)="reviewTarget.set(null)">Cancelar</button>
+            @if (reviewNeedsMfa()) {
+              <a class="pj-sec-btn" [href]="adminBillingUrl" target="_blank" rel="noopener noreferrer">
+                Abrir panel de administración
+              </a>
+            } @else {
+              <button
+                type="button"
+                [class]="target.decision === 'approved' ? 'pj-green-btn' : 'pj-danger-btn'"
+                [disabled]="isReviewing()"
+                (click)="confirmReview()"
+              >
+                {{ isReviewing() ? 'Procesando…' : (target.decision === 'approved' ? 'Confirmar aprobación' : 'Confirmar rechazo') }}
+              </button>
+            }
+          </div>
+        </div>
+      }
+    </ng-template>
+  </ion-modal>
+
   <ion-modal [isOpen]="isReceiptOpen()" (didDismiss)="isReceiptOpen.set(false)" cssClass="pj-dialog-modal">
     <ng-template>
       <div class="pj-modal-box">
@@ -202,7 +243,14 @@
           <label class="pj-field"><span>% Promo fijada</span><input type="number" [(ngModel)]="grantDiscount" min="0" max="90" /></label>
         </div>
         <label class="pj-field"><span>Nota</span><input type="text" [(ngModel)]="grantNote" placeholder="Motivo o referencia" /></label>
-        <button type="button" class="pj-gold-btn" (click)="submitGrant()">Aplicar cortesía</button>
+        @if (grantNeedsMfa()) {
+          <p role="status">Se requiere verificación en dos pasos.</p>
+          <a class="pj-sec-btn" [href]="adminBillingUrl" target="_blank" rel="noopener noreferrer">
+            Abrir panel de administración
+          </a>
+        } @else {
+          <button type="button" class="pj-gold-btn" (click)="submitGrant()">Aplicar cortesía</button>
+        }
       </div>
     </ng-template>
   </ion-modal>

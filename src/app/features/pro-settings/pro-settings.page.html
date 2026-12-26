@@ -17,12 +17,6 @@
             }
             <span class="pj-active-plan-chip">{{ currentPlan().name }}</span>
           </div>
-          @if (shareUrl()) {
-            <button type="button" class="pj-qr-btn" (click)="isQrModalOpen.set(true)">
-              <ion-icon name="qr-code-outline" aria-hidden="true"></ion-icon>
-              <span>Mi QR</span>
-            </button>
-          }
         </section>
 
         <section class="pj-card-box">
@@ -40,7 +34,7 @@
             />
           </label>
           <label class="pj-field"><span>Especialidad</span><input type="text" [(ngModel)]="specialty" /></label>
-          @if (currentPlan().hasLoyalty) {
+          @if (store.currentRole() === 'barber' && currentPlan().hasLoyalty) {
             <div class="pj-toggle-row">
               <div>
                 <strong>Programa de fidelidad</strong>
@@ -95,6 +89,28 @@
               Tienes un comprobante en revisión ({{ pend.bankName }} · Ref. {{ pend.referenceCode }}).
             </p>
           }
+          @if (currentPlan().priceUsdMonthly > 0) {
+            <button type="button" class="pj-plan-btn primary" (click)="renewCurrentPlan()">Renovar plan</button>
+          }
+          @if (subscription.payments().length > 0) {
+            <details>
+              <summary class="pj-kicker">Historial de pagos</summary>
+              <div class="pj-pay-history">
+                @for (pay of subscription.payments(); track pay.id) {
+                  <article class="pj-pay-row">
+                    <div>
+                      <strong>{{ usd(pay.amountUsdCents / 100) }} · {{ pay.billingCycle === 'annual' ? 'Anual' : 'Mensual' }}</strong>
+                      <small>{{ pay.bankName || 'Transferencia' }} · Ref. {{ pay.referenceCode || '—' }}</small>
+                      @if (pay.reviewNote) {
+                        <small class="pj-review-note">{{ pay.reviewNote }}</small>
+                      }
+                    </div>
+                    <span class="pj-pay-pill" [attr.data-status]="pay.status">{{ paymentStatusLabel(pay.status) }}</span>
+                  </article>
+                }
+              </div>
+            </details>
+          }
         </section>
 
         <section class="pj-card-box">
@@ -146,7 +162,7 @@
                 </div>
 
                 @if (hasPromoOn(p)) {
-                  <span class="pj-promo-inline">50% permanente mientras sigas activo</span>
+                  <span class="pj-promo-inline">{{ subHealth().effectiveMonthlyDiscountPct }}% permanente mientras sigas activo</span>
                 } @else if (billingCycle() === 'annual' && p.priceUsdMonthly > 0) {
                   <span class="pj-promo-inline">Ahorras {{ annualSavings(p) }} al año</span>
                 }
@@ -157,13 +173,18 @@
                   }
                 </ul>
 
-                @if (p.tier !== 'barber_free') {
+                @if (
+                  p.tier !== 'barber_free' &&
+                  (p.tier !== currentPlan().tier || billingCycle() !== (subscription.subscription()?.billingCycle ?? 'monthly'))
+                ) {
                   <button
                     type="button"
                     class="pj-plan-btn primary"
                     (click)="openCheckout(p.tier)"
                   >
-                    {{ currentPlan().tier === p.tier && subHealth().status === 'active' ? 'Renovar plan' : ('Suscribirme a ' + p.name) }}
+                    {{ p.tier === currentPlan().tier
+                      ? (billingCycle() === 'annual' ? 'Cambiar a anual' : 'Cambiar a mensual')
+                      : 'Suscribirme a ' + p.name }}
                   </button>
                 }
               </article>
@@ -171,25 +192,6 @@
           </div>
         </section>
 
-        @if (subscription.payments().length > 0) {
-          <section class="pj-card-box">
-            <span class="pj-kicker">HISTORIAL DE PAGOS</span>
-            <div class="pj-pay-history">
-              @for (pay of subscription.payments(); track pay.id) {
-                <article class="pj-pay-row">
-                  <div>
-                    <strong>{{ usd(pay.amountUsdCents / 100) }} · {{ pay.billingCycle === 'annual' ? 'Anual' : 'Mensual' }}</strong>
-                    <small>{{ pay.bankName || 'Transferencia' }} · Ref. {{ pay.referenceCode || '—' }}</small>
-                    @if (pay.reviewNote) {
-                      <small class="pj-review-note">{{ pay.reviewNote }}</small>
-                    }
-                  </div>
-                  <span class="pj-pay-pill" [attr.data-status]="pay.status">{{ paymentStatusLabel(pay.status) }}</span>
-                </article>
-              }
-            </div>
-          </section>
-        }
       </div>
     </div>
 
@@ -292,39 +294,4 @@
     </ng-template>
   </ion-modal>
 
-  <!-- Mi QR de Reservas Modal -->
-  <ion-modal [isOpen]="isQrModalOpen()" (didDismiss)="isQrModalOpen.set(false)" cssClass="pj-dialog-compact">
-    <ng-template>
-      <div class="pj-qr-modal">
-        <div class="pj-qr-head">
-          <div>
-            <span class="pj-kicker">LINK PERSONAL DE RESERVAS</span>
-            <h2>Mi QR de Reservas</h2>
-          </div>
-          <button type="button" class="pj-close-btn" (click)="isQrModalOpen.set(false)">
-            <ion-icon name="close-outline"></ion-icon>
-          </button>
-        </div>
-        @if (qrSvgDataUrl(); as qrSrc) {
-          <div class="pj-qr-frame">
-            <img [src]="qrSrc" alt="Código QR de reserva" />
-          </div>
-        }
-        <p class="pj-qr-caption">
-          Tus clientes escanean este código para agregarte como barbero de confianza y abrir tu catálogo al instante.
-        </p>
-        <div class="pj-qr-url">{{ shareUrl() }}</div>
-        <div class="pj-qr-actions">
-          <button type="button" class="pj-qr-sec-btn" (click)="copyShareLink()">
-            <ion-icon name="copy-outline" aria-hidden="true"></ion-icon>
-            <span>Copiar enlace</span>
-          </button>
-          <button type="button" class="pj-primary-btn" (click)="shareQrLink()">
-            <ion-icon name="share-social-outline" aria-hidden="true"></ion-icon>
-            <span>Compartir</span>
-          </button>
-        </div>
-      </div>
-    </ng-template>
-  </ion-modal>
 </ion-content>
