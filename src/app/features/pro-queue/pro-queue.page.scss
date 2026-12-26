@@ -334,8 +334,7 @@
 
 .pj-act-gold,
 .pj-act-green,
-.pj-act-dark,
-.pj-act-danger {
+.pj-act-dark {
   flex: 1;
   min-width: 78px;
   height: 36px;
@@ -348,7 +347,6 @@
 .pj-act-gold { background: var(--pj-gold); border: 0; color: #101113; }
 .pj-act-green { background: var(--pj-green); border: 0; color: #101113; }
 .pj-act-dark { background: var(--pj-panel-2); border: 1px solid var(--pj-line); color: var(--pj-light); }
-.pj-act-danger { background: rgba(226, 109, 109, 0.14); border: 1px solid rgba(226, 109, 109, 0.4); color: var(--pj-danger); }
 
 .pj-empty-box {
   background: var(--pj-panel);
@@ -711,8 +709,6 @@
 .pj-today-kpis strong.gold { color: var(--pj-gold); }
 .pj-today-kpis span { font-size: 0.72rem; color: var(--pj-muted); }
 .pj-today-sub { margin: 0; max-width: 380px; font-size: 0.82rem; color: var(--pj-muted); }
-.pj-today-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
-.pj-today-actions ion-icon { font-size: 1rem; color: currentColor; }
 
 .pj-sub-banner {
   display: flex;

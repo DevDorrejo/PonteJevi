@@ -93,19 +93,9 @@
             <span>Cobrado hoy</span>
           </div>
         </div>
-        <p class="pj-today-sub">Sin turnos en espera ahora mismo. Comparte tu QR o agenda un cliente.</p>
-        <div class="pj-today-actions">
-          <button type="button" class="pj-book-btn" (click)="openBookClientModal()">
-            <ion-icon name="person-add-outline"></ion-icon>
-            <span>Agendar cliente</span>
-          </button>
-          @if (shareUrl()) {
-            <button type="button" class="pj-tv-open-btn" (click)="isQrModalOpen.set(true)">
-              <ion-icon name="qr-code-outline"></ion-icon>
-              <span>Mi QR</span>
-            </button>
-          }
-        </div>
+        <p class="pj-today-sub">
+          {{ hasActiveFilters() ? 'No hay turnos con estos filtros.' : 'Sin turnos en espera ahora mismo.' }}
+        </p>
       </section>
     } @else {
       <div class="pj-split-layout">
@@ -156,12 +146,13 @@
                   @if (appt.status === 'confirmed' || appt.status === 'pending') {
                     <button type="button" class="pj-act-gold" (click)="callClient(appt)">Llamar</button>
                     <button type="button" class="pj-act-dark" (click)="startService(appt)">En silla</button>
-                    <button type="button" class="pj-act-danger" (click)="markNoShow(appt)">No llegó</button>
                   } @else if (appt.status === 'called') {
                     <button type="button" class="pj-act-gold" (click)="startService(appt)">En silla</button>
-                    <button type="button" class="pj-act-danger" (click)="markNoShow(appt)">No llegó</button>
                   } @else if (appt.status === 'in_service') {
                     <button type="button" class="pj-act-green" (click)="finishService(appt)">Completar</button>
+                  }
+                  @if (appt.status === 'confirmed' || appt.status === 'pending' || appt.status === 'called') {
+                    <button type="button" class="pj-act-dark" (click)="openAppointmentActions(appt, $event)" [attr.aria-label]="'Más acciones para ' + appt.clientName">Más</button>
                   }
                   @if (plan().hasRebookingReminders && appt.clientPhone && appt.status !== 'in_service') {
                     <a
@@ -184,7 +175,7 @@
                   [viewerRole]="store.currentRole()"
                   [viewerName]="store.currentUser()?.name || 'Barbero'"
                   [collapsible]="true"
-                  [expandedByDefault]="true"
+                  [expandedByDefault]="false"
                 ></app-schedule-chat-panel>
               </div>
             </article>
@@ -234,12 +225,13 @@
               @if (det.status === 'confirmed' || det.status === 'pending') {
                 <button type="button" class="pj-act-gold" (click)="callClient(det)">Llamar a silla</button>
                 <button type="button" class="pj-act-dark" (click)="startService(det)">En silla</button>
-                <button type="button" class="pj-act-danger" (click)="markNoShow(det)">No llegó</button>
               } @else if (det.status === 'called') {
                 <button type="button" class="pj-act-gold" (click)="startService(det)">Confirmar en silla</button>
-                <button type="button" class="pj-act-danger" (click)="markNoShow(det)">No llegó</button>
               } @else if (det.status === 'in_service') {
                 <button type="button" class="pj-act-green" (click)="finishService(det)">Completar corte</button>
+              }
+              @if (det.status === 'confirmed' || det.status === 'pending' || det.status === 'called') {
+                <button type="button" class="pj-act-dark" (click)="openAppointmentActions(det, $event)" [attr.aria-label]="'Más acciones para ' + det.clientName">Más</button>
               }
               @if (plan().hasRebookingReminders && det.clientPhone && det.status !== 'in_service') {
                 <a
@@ -262,8 +254,8 @@
                 [viewerId]="store.currentUser()?.id || ''"
                 [viewerRole]="store.currentRole()"
                 [viewerName]="store.currentUser()?.name || 'Barbero'"
-                [collapsible]="false"
-                [expandedByDefault]="true"
+                [collapsible]="true"
+                [expandedByDefault]="false"
               ></app-schedule-chat-panel>
             </div>
           </section>

@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AlertController, IonContent, IonIcon, IonModal } from '@ionic/angular/standalone';
+import { ActionSheetController, AlertController, IonContent, IonIcon, IonModal } from '@ionic/angular/standalone';
 import { buildWhatsAppTurnReminderUrl, formatDop } from '../../core/models/analytics.model';
 import {
   AppointmentItem,
@@ -44,6 +44,7 @@ export class ProQueuePage implements OnInit, OnDestroy {
   private appToast = inject(AppToastService);
   private nativeShare = inject(NativeShareService);
   private alertCtrl = inject(AlertController);
+  private actionSheetCtrl = inject(ActionSheetController);
   private supabase = inject(SupabaseService);
   private tvClockTimer?: ReturnType<typeof setInterval>;
   store = inject(BarbershopStoreService);
@@ -606,7 +607,22 @@ export class ProQueuePage implements OnInit, OnDestroy {
     );
   }
 
-  async markNoShow(appt: AppointmentItem): Promise<void> {
+  async openAppointmentActions(appt: AppointmentItem, event: Event): Promise<void> {
+    event.stopPropagation();
+    const sheet = await this.actionSheetCtrl.create({
+      header: appt.clientName,
+      cssClass: 'pj-queue-actions',
+      buttons: [
+        { text: 'No llegó', role: 'destructive' },
+        { text: 'Cancelar', role: 'cancel' },
+      ],
+    });
+    await sheet.present();
+    const result = await sheet.onDidDismiss();
+    if (result.role === 'destructive') await this.markNoShow(appt);
+  }
+
+  private async markNoShow(appt: AppointmentItem): Promise<void> {
     const alert = await this.alertCtrl.create({
       header: '¿Marcar como no llegó?',
       message: `${appt.clientName} saldrá de la fila activa.`,

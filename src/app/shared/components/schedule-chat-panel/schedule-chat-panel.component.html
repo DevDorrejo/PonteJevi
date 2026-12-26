@@ -3,6 +3,7 @@
     type="button"
     class="pj-chat-header"
     [class.pj-chat-clickable]="collapsible"
+    [attr.aria-expanded]="collapsible ? isExpanded() : null"
     (click)="toggleExpanded()"
   >
     <span class="pj-chat-title-wrap">
@@ -11,7 +12,7 @@
     </span>
     <span class="pj-chat-meta">
       @if (unreadCount() > 0 && !isExpanded()) {
-        <span class="pj-unread-badge">{{ unreadCount() }}</span>
+        <span class="pj-unread-badge" [attr.aria-label]="unreadCount() + ' mensajes sin leer'">{{ unreadCount() }}</span>
       }
       <span class="pj-live-pill">EN VIVO</span>
     </span>
