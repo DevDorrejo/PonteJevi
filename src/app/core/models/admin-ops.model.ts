@@ -29,6 +29,22 @@ export type SupportTicketCategory =
   | 'billing'
   | 'abuse'
   | 'other';
+
+const SUPPORT_TICKET_OPTIONS: ReadonlyArray<{ value: SupportTicketCategory; label: string }> = [
+  { value: 'bug', label: 'Fallo en la app' },
+  { value: 'sync', label: 'Mis turnos no se actualizan' },
+  { value: 'account', label: 'Cuenta o acceso' },
+  { value: 'abuse', label: 'Contenido o comportamiento inapropiado' },
+  { value: 'billing', label: 'Suscripción o comprobante de pago' },
+  { value: 'other', label: 'Otro' },
+];
+
+export function supportTicketOptions(role: UserRole) {
+  return role === 'client'
+    ? SUPPORT_TICKET_OPTIONS.filter((option) => option.value !== 'billing')
+    : SUPPORT_TICKET_OPTIONS;
+}
+
 export type SupportTicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
 export type SupportTicketPriority = 'low' | 'normal' | 'high' | 'urgent';
 

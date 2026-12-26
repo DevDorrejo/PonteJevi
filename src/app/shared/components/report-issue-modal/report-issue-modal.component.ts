@@ -1,14 +1,16 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonIcon, IonModal } from '@ionic/angular/standalone';
 import {
   SupportTicketCategory,
   generateSupportTicketCode,
+  supportTicketOptions,
 } from '../../../core/models/admin-ops.model';
 import { AppToastService } from '../../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../../core/services/barbershop-store.service';
 import { DiagnosticsService } from '../../../core/services/diagnostics.service';
+import { NetworkService } from '../../../core/services/network.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 
 interface MyTicketSummary {
@@ -100,14 +102,9 @@ interface MyTicketSummary {
               <label class="pj-help-field">
                 <span>Categoría</span>
                 <select name="category" [(ngModel)]="category" [disabled]="isSubmitting()">
-                  <option value="bug">Fallo en la app</option>
-                  <option value="sync">Mis turnos no se actualizan</option>
-                  <option value="account">Cuenta o acceso</option>
-                  <option value="abuse">Contenido o comportamiento inapropiado</option>
-                  @if (store.isProUser()) {
-                    <option value="billing">Suscripción o comprobante de pago</option>
+                  @for (option of categories(); track option.value) {
+                    <option [value]="option.value">{{ option.label }}</option>
                   }
-                  <option value="other">Otro</option>
                 </select>
               </label>
 
@@ -413,8 +410,9 @@ interface MyTicketSummary {
 })
 export class ReportIssueCardComponent implements OnInit {
   private supabase = inject(SupabaseService);
-  store = inject(BarbershopStoreService);
+  private store = inject(BarbershopStoreService);
   private diagnostics = inject(DiagnosticsService);
+  private network = inject(NetworkService);
   private appToast = inject(AppToastService);
 
   isOpen = signal(false);
@@ -422,6 +420,7 @@ export class ReportIssueCardComponent implements OnInit {
   submitError = signal('');
   createdTicketCode = signal<string | null>(null);
   recentTickets = signal<MyTicketSummary[]>([]);
+  categories = computed(() => supportTicketOptions(this.store.currentRole()));
 
   category: SupportTicketCategory = 'bug';
   subject = '';
@@ -476,7 +475,7 @@ export class ReportIssueCardComponent implements OnInit {
 
     const client = this.supabase.client;
     const user = this.store.currentUser();
-    if (!client || !this.supabase.isCloudReady() || !user) {
+    if (!this.network.isOnline() || !client || !this.supabase.isCloudReady() || !user) {
       this.submitError.set('Conéctate a internet e intenta enviar el reporte de nuevo.');
       return;
     }
@@ -484,7 +483,9 @@ export class ReportIssueCardComponent implements OnInit {
     this.isSubmitting.set(true);
     try {
       const diagnostics = this.includeDiagnostics ? await this.diagnostics.captureSnapshot() : {};
-      const category = this.category === 'billing' && !this.store.isProUser() ? 'other' : this.category;
+      const category = this.categories().some((option) => option.value === this.category)
+        ? this.category
+        : 'other';
       const ticketCode = generateSupportTicketCode();
       const { error } = await client.from('support_tickets').insert({
         ticket_code: ticketCode,

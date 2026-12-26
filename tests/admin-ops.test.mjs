@@ -22,10 +22,22 @@ import {
   groupErrorsByFingerprint,
   sanitizeDiagnosticContext,
   scrubSensitiveText,
+  supportTicketOptions,
 } from '../src/app/core/models/admin-ops.model.ts';
 import { SelectivePreloadingStrategy } from '../src/app/core/services/selective-preloading.strategy.ts';
 import { SupabaseService } from '../src/app/core/services/supabase.service.ts';
 import { TelemetryService } from '../src/app/core/services/telemetry.service.ts';
+
+test('show subscription support only for barbers and shop owners', () => {
+  assert.deepEqual(supportTicketOptions('client').map((option) => option.value), [
+    'bug', 'sync', 'account', 'abuse', 'other',
+  ]);
+  for (const role of ['barber', 'shop_owner']) {
+    assert.deepEqual(supportTicketOptions(role).map((option) => option.value), [
+      'bug', 'sync', 'account', 'abuse', 'billing', 'other',
+    ]);
+  }
+});
 
 test('compareAndroidVersion classifies required, recommended, and none accurately', () => {
   assert.equal(compareAndroidVersion(1, 2, 3), 'required');
