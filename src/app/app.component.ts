@@ -242,10 +242,12 @@ export class AppComponent implements OnInit, OnDestroy {
 
   private routerSub?: Subscription;
   private platformBackSub?: Subscription;
+  private selectBackSub?: Subscription;
   private capBackHandle?: PluginListenerHandle;
   private capUrlHandle?: PluginListenerHandle;
   private lastBackPressAt = 0;
   private lastHandledBackAt = 0;
+  private lastSelectBackAt = 0;
   private lastHandledTurnSeq = 0;
   private lastNotifiedMsgId: string | null = null;
   private initializedMsgWatch = false;
@@ -511,6 +513,13 @@ export class AppComponent implements OnInit, OnDestroy {
     this.platformBackSub = this.platform.backButton.subscribeWithPriority(20, () => {
       void this.handleBackNavigation();
     });
+    this.selectBackSub = this.platform.backButton.subscribeWithPriority(110, (processNext) => {
+      const now = Date.now();
+      // The native listener may have closed the select before Ionic receives the same press.
+      if (!this.closeSelectForBack(now) && now - this.lastSelectBackAt >= 220) {
+        processNext();
+      }
+    });
 
     document.addEventListener('focusin', this.onFocusIn, true);
     window.addEventListener('pj-keyboard-change', this.onKeyboardChange);
@@ -556,6 +565,7 @@ export class AppComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.routerSub?.unsubscribe();
     this.platformBackSub?.unsubscribe();
+    this.selectBackSub?.unsubscribe();
     void this.capBackHandle?.remove();
     void this.capUrlHandle?.remove();
     document.removeEventListener('focusin', this.onFocusIn, true);
@@ -695,12 +705,8 @@ export class AppComponent implements OnInit, OnDestroy {
   private async handleBackNavigation(): Promise<void> {
     const now = Date.now();
     if (now - this.lastHandledBackAt < 220) return;
+    if (this.closeSelectForBack(now)) return;
     this.lastHandledBackAt = now;
-
-    if (this.selectOverlay?.isOpen()) {
-      this.selectOverlay.close();
-      return;
-    }
 
     const activeSheet = await this.actionSheetCtrl.getTop();
     if (activeSheet) { await activeSheet.dismiss(); return; }
@@ -733,5 +739,13 @@ export class AppComponent implements OnInit, OnDestroy {
       color: 'dark',
     });
     await this.exitToast.present();
+  }
+
+  private closeSelectForBack(now: number): boolean {
+    if (!this.selectOverlay?.isOpen()) return false;
+    this.selectOverlay.close();
+    this.lastSelectBackAt = now;
+    this.lastHandledBackAt = now;
+    return true;
   }
 }
