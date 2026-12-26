@@ -21,11 +21,13 @@ import {
   ShopClientItem,
   ShopExpenseItem,
   ShopItem,
+  StaffInvitationResult,
   StoreOrderItem,
   StoreOrderLine,
   StoreOrderStatus,
   StorefrontSummaryItem,
   UserAccount,
+  UserNotificationItem,
   UserRole,
   normalizeBusinessType,
   normalizeHttpsPaymentLink,
@@ -224,6 +226,7 @@ export class CloudSyncService {
         return {
           id,
           ownerId: String(b['owner_id']),
+          profileId: b['profile_id'] ? String(b['profile_id']) : null,
           shopId,
           shopName: shop?.name ?? 'Barbería',
           kind: getPlanDefinition(planTier).track === 'barbershop' ? 'barbershop' : 'independent',
@@ -1110,5 +1113,94 @@ export class CloudSyncService {
     if (!client || !this.supabase.isCloudReady() || !isUuid(photoId)) return false;
     const { error } = await client.from('barber_portfolio_photos').delete().eq('id', photoId);
     return !error;
+  }
+
+  async createStaffInvitationRpc(
+    barberId: string,
+    inviteEmail?: string
+  ): Promise<{ ok: boolean; invite?: StaffInvitationResult; error?: string }> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady()) return { ok: false, error: 'Sin conexión.' };
+    const { data, error } = await client.rpc('create_staff_invitation', {
+      p_barber_id: barberId,
+      p_invite_email: inviteEmail?.trim() || null,
+    });
+    const row = Array.isArray(data) ? data[0] : data;
+    if (error || !row) return { ok: false, error: error?.message || 'No se pudo generar la invitación.' };
+    const rec = row as Record<string, unknown>;
+    return {
+      ok: true,
+      invite: {
+        invitationId: String(rec['invitation_id'] ?? ''),
+        inviteCode: String(rec['invite_code'] ?? ''),
+        expiresAt: String(rec['expires_at'] ?? ''),
+      },
+    };
+  }
+
+  async acceptStaffInvitationRpc(code: string): Promise<{ ok: boolean; barberId?: string; error?: string }> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady()) return { ok: false, error: 'Sin conexión.' };
+    const { data, error } = await client.rpc('accept_staff_invitation', { p_code: code });
+    if (error || !data) return { ok: false, error: error?.message || 'Código inválido o vencido.' };
+    const row = data as Record<string, unknown>;
+    return { ok: true, barberId: row['id'] ? String(row['id']) : undefined };
+  }
+
+  async unlinkStaffMemberRpc(barberId: string): Promise<{ ok: boolean; error?: string }> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady()) return { ok: false, error: 'Sin conexión.' };
+    const { error } = await client.rpc('unlink_staff_member', { p_barber_id: barberId });
+    if (error) return { ok: false, error: error.message || 'No se pudo desvincular.' };
+    return { ok: true };
+  }
+
+  async fetchUserNotifications(userId: string, limit = 60): Promise<UserNotificationItem[] | null> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady() || !isUuid(userId)) return null;
+    const { data, error } = await client
+      .from('user_notifications')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (error || !Array.isArray(data)) return null;
+    return (data as Record<string, unknown>[]).map((row) => ({
+      id: String(row['id']),
+      userId: String(row['user_id']),
+      kind: String(row['kind'] ?? 'info'),
+      title: String(row['title'] ?? 'Aviso'),
+      body: String(row['body'] ?? ''),
+      targetRoute: String(row['target_route'] ?? '/client/home'),
+      appointmentId: row['appointment_id'] ? String(row['appointment_id']) : undefined,
+      storeOrderId: row['store_order_id'] ? String(row['store_order_id']) : undefined,
+      readAt: row['read_at'] ? String(row['read_at']) : null,
+      createdAt: String(row['created_at'] ?? new Date().toISOString()),
+    }));
+  }
+
+  async markNotificationsReadRpc(ids?: string[]): Promise<boolean> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady()) return false;
+    const { error } = await client.rpc('mark_notifications_read', {
+      p_ids: ids?.length ? ids : null,
+    });
+    return !error;
+  }
+
+  async deleteOwnAccountEdge(): Promise<{ ok: boolean; error?: string }> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady()) {
+      return { ok: false, error: 'Sin conexión con el servidor.' };
+    }
+    const { data, error } = await client.functions.invoke('delete-account', {
+      body: { confirmation: 'ELIMINAR' },
+    });
+    if (error) {
+      return { ok: false, error: error.message || 'No se pudo eliminar la cuenta.' };
+    }
+    const rec = data as { ok?: boolean; error?: string } | null;
+    if (rec?.error) return { ok: false, error: rec.error };
+    return { ok: true };
   }
 }

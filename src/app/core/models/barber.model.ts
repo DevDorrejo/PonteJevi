@@ -301,6 +301,25 @@ export interface PortfolioPhotoItem {
   createdAt: string;
 }
 
+export interface UserNotificationItem {
+  id: string;
+  userId: string;
+  kind: string;
+  title: string;
+  body: string;
+  targetRoute: string;
+  appointmentId?: string;
+  storeOrderId?: string;
+  readAt?: string | null;
+  createdAt: string;
+}
+
+export interface StaffInvitationResult {
+  invitationId: string;
+  inviteCode: string;
+  expiresAt: string;
+}
+
 export interface PublicShopReview {
   id: string;
   barberId: string;
@@ -366,6 +385,7 @@ export interface AppState {
   storeOrders?: StoreOrderItem[];
   clientFavorites?: ClientFavoriteItem[];
   portfolioPhotos?: PortfolioPhotoItem[];
+  notifications?: UserNotificationItem[];
   expenses?: ShopExpenseItem[];
   dailyCashCloses?: DailyCashCloseItem[];
 }
@@ -420,6 +440,7 @@ export interface ServiceItem {
 export interface BarberProfile {
   id: string;
   ownerId?: string;
+  profileId?: string | null;
   shopId?: string;
   planTier?: PlanTier;
   commissionPct?: number;
@@ -577,6 +598,18 @@ export function computeCheckoutBalanceDop(input: {
   const tip = Math.max(0, Math.round(input.tipDop || 0));
   const deposit = Math.max(0, Math.round(input.depositPaidDop || 0));
   return Math.max(0, serviceDue + products + tip - deposit);
+}
+
+export function isStaffBarberProfile(
+  barber: Pick<BarberProfile, 'ownerId' | 'profileId'> | null | undefined,
+  userId?: string | null
+): boolean {
+  if (!barber || !userId) return false;
+  return Boolean(barber.profileId && barber.profileId === userId && barber.ownerId !== userId);
+}
+
+export function normalizeInviteCode(raw?: string | null): string {
+  return String(raw ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 }
 
 export function computeShopChairSlots(

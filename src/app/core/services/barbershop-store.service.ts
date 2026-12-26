@@ -34,10 +34,12 @@ import {
   ShopClientItem,
   ShopExpenseItem,
   ShopItem,
+  StaffInvitationResult,
   StoreOrderItem,
   StoreOrderStatus,
   StorefrontSummaryItem,
   UserAccount,
+  UserNotificationItem,
   UserRole,
   VerticalCopy,
   computeShopChairSlots,
@@ -45,8 +47,10 @@ import {
   getPlanDefinition,
   getPresetImageUrl,
   getVerticalCopy,
+  isStaffBarberProfile,
   normalizeBusinessType,
   normalizeHttpsPaymentLink,
+  normalizeInviteCode,
   normalizePlanTier,
   normalizeServicePriceType,
   parseChairNumber,
@@ -972,6 +976,26 @@ export class BarbershopStoreService {
 
   portfolioPhotos = computed<PortfolioPhotoItem[]>(() => this.state().portfolioPhotos ?? []);
 
+  linkedStaffBarber = computed<BarberProfile | null>(() => {
+    const user = this.currentUser();
+    if (!user) return null;
+    return this.barbers().find((b) => isStaffBarberProfile(b, user.id)) ?? null;
+  });
+
+  isStaffMember = computed<boolean>(() => Boolean(this.linkedStaffBarber()));
+
+  userNotifications = computed<UserNotificationItem[]>(() => {
+    const user = this.currentUser();
+    if (!user) return [];
+    return (this.state().notifications ?? [])
+      .filter((n) => n.userId === user.id)
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  });
+
+  unreadInAppNotificationsCount = computed<number>(() =>
+    this.userNotifications().filter((n) => !n.readAt).length
+  );
+
   clientActiveStoreOrders = computed<StoreOrderItem[]>(() => {
     const user = this.currentUser();
     if (!user) return [];
@@ -1027,6 +1051,8 @@ export class BarbershopStoreService {
   currentOwnerBarbers = computed<BarberProfile[]>(() => {
     const user = this.currentUser();
     if (!user) return [];
+    const staff = this.linkedStaffBarber();
+    if (staff) return [staff];
     return this.barbers().filter(
       (barber) => barber.ownerId === user.id || barber.id === user.barberId
     );
@@ -3969,6 +3995,96 @@ export class BarbershopStoreService {
       ...current,
       portfolioPhotos: (current.portfolioPhotos ?? []).filter((p) => p.id !== photoId),
     }));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Staff Invitations, In-App Notification Inbox & Account Deletion (Wave 3)
+  // ---------------------------------------------------------------------------
+
+  async createStaffInvitation(
+    barberId: string,
+    inviteEmail?: string
+  ): Promise<{ ok: boolean; invite?: StaffInvitationResult; error?: string }> {
+    if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(barberId)) {
+      return this.cloudSync.createStaffInvitationRpc(barberId, inviteEmail);
+    }
+    const code = Math.random().toString(36).slice(2, 10).toUpperCase();
+    return {
+      ok: true,
+      invite: {
+        invitationId: crypto.randomUUID(),
+        inviteCode: code,
+        expiresAt: new Date(Date.now() + 72 * 3_600_000).toISOString(),
+      },
+    };
+  }
+
+  async acceptStaffInvitation(rawCode: string): Promise<{ ok: boolean; error?: string }> {
+    const code = normalizeInviteCode(rawCode);
+    if (code.length < 6) return { ok: false, error: 'Escribe un código válido.' };
+    const user = this.currentUser();
+    if (!user) return { ok: false, error: 'Debes iniciar sesión.' };
+
+    if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(user.id)) {
+      const res = await this.cloudSync.acceptStaffInvitationRpc(code);
+      if (!res.ok) return { ok: false, error: res.error };
+      await this.syncFromCloud(user.id);
+      return { ok: true };
+    }
+    return { ok: false, error: 'Las invitaciones requieren conexión con el servidor.' };
+  }
+
+  async unlinkStaffMember(barberId: string): Promise<{ ok: boolean; error?: string }> {
+    if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(barberId)) {
+      const res = await this.cloudSync.unlinkStaffMemberRpc(barberId);
+      if (!res.ok) return res;
+    }
+    this.updateState((current) => ({
+      ...current,
+      barbers: current.barbers.map((b) =>
+        b.id === barberId ? { ...b, profileId: null } : b
+      ),
+    }));
+    return { ok: true };
+  }
+
+  async refreshNotifications(): Promise<void> {
+    const user = this.currentUser();
+    if (!user || !this.cloudSync || !this.supabase?.isCloudReady() || !isUuid(user.id)) return;
+    if (!this.network.isOnline()) return;
+    const remote = await this.cloudSync.fetchUserNotifications(user.id);
+    if (!remote || this.currentUser()?.id !== user.id) return;
+    this.persistCloudView({ ...this.state(), notifications: remote });
+  }
+
+  async markNotificationsRead(ids?: string[]): Promise<void> {
+    const user = this.currentUser();
+    if (!user) return;
+    const idSet = ids?.length ? new Set(ids) : null;
+    const nowIso = new Date().toISOString();
+    this.updateState((current) => ({
+      ...current,
+      notifications: (current.notifications ?? []).map((n) => {
+        if (n.userId !== user.id || n.readAt) return n;
+        if (idSet && !idSet.has(n.id)) return n;
+        return { ...n, readAt: nowIso };
+      }),
+    }));
+    if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(user.id)) {
+      await this.cloudSync.markNotificationsReadRpc(ids);
+    }
+  }
+
+  async deleteOwnAccount(): Promise<{ ok: boolean; error?: string }> {
+    const user = this.currentUser();
+    if (!user) return { ok: false, error: 'Sin sesión activa.' };
+    if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(user.id)) {
+      const res = await this.cloudSync.deleteOwnAccountEdge();
+      if (!res.ok) return res;
+      await this.supabase.client?.auth.signOut().catch(() => null);
+    }
+    this.logout();
+    return { ok: true };
   }
 
   // ---------------------------------------------------------------------------
