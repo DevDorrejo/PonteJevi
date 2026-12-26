@@ -4,7 +4,9 @@
       <div class="pj-avatar-lg">{{ store.currentUser()?.avatarInitials || 'PJ' }}</div>
       <div class="pj-user-meta">
         <h2>{{ store.currentUser()?.name }}</h2>
-        <p>{{ store.currentUser()?.email }}</p>
+        @if (!isAndroid) {
+          <p>{{ store.currentUser()?.email }}</p>
+        }
       </div>
       <button type="button" class="pj-logout-compact" (click)="logout()">
         <ion-icon name="log-out-outline" aria-hidden="true"></ion-icon>

@@ -3,6 +3,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { IonContent, IonIcon, IonModal } from '@ionic/angular/standalone';
+import { Capacitor } from '@capacitor/core';
 import { formatDop } from '../../core/models/analytics.model';
 import {
   BillingCycle,
@@ -55,6 +56,7 @@ export class ProSettingsPage implements OnInit {
   private nativeShare = inject(NativeShareService);
   store = inject(BarbershopStoreService);
   subscription = inject(SubscriptionService);
+  readonly isAndroid = Capacitor.getPlatform() === 'android';
 
   planTrack = signal<PlanTrack>('barber');
   billingCycle = signal<BillingCycle>('monthly');

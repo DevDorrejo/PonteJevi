@@ -3,6 +3,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AlertController, IonContent, IonIcon } from '@ionic/angular/standalone';
+import { Capacitor } from '@capacitor/core';
 import { AppointmentItem, BarberProfile } from '../../core/models/barber.model';
 import { GeoPoint, formatDistance } from '../../core/models/location.model';
 import { formatPhoneNumber, isValidPhoneNumber, splitPhoneWithCountry } from '../../core/models/phone.model';
@@ -36,6 +37,7 @@ export class ClientProfilePage implements OnInit {
   private alertCtrl = inject(AlertController);
   private geo = inject(GeolocationService);
   store = inject(BarbershopStoreService);
+  readonly isAndroid = Capacitor.getPlatform() === 'android';
 
   name = '';
   phone = '';

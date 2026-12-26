@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonIcon } from '@ionic/angular/standalone';
+import { Capacitor } from '@capacitor/core';
 import { AppToastService } from '../../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../../core/services/barbershop-store.service';
 
@@ -15,6 +16,7 @@ import { BarbershopStoreService } from '../../../core/services/barbershop-store.
 export class EmailChangeCardComponent {
   private appToast = inject(AppToastService);
   store = inject(BarbershopStoreService);
+  readonly isAndroid = Capacitor.getPlatform() === 'android';
 
   isEditing = signal(false);
   isSubmitting = signal(false);

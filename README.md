@@ -12,12 +12,14 @@ Aplicación móvil desarrollada con **Ionic + Angular + Capacitor** para gestion
 ### Flujo del Cliente (`/client/*`)
 - **Mi turno (`/client/home`):** muestra el estado del turno en tiempo real (aviso cuando el barbero llama a silla), pestañas **Próximas** e **Historial**, swipe bidireccional (derecha para editar, izquierda para borrar con deshacer), long-press para menú de opciones al momento y pull-to-refresh para sincronizar.
 - **Agendar cita (`/client/book`):** buscador y filtros de barberos, catálogo de servicios activos, selección de fecha y hora, nota opcional y guía técnica de degradado con gesto **Pinch/Zoom** o subida de foto de referencia.
-- **Mi perfil (`/client/profile`):** edición de datos personales (nombre, correo, teléfono y nota habitual), cambio rápido de cuenta y cierre de sesión.
+- **Mi perfil (`/client/profile`):** edición del nombre, teléfono y preferencia de corte, con acceso a soporte y cierre de sesión.
 
 ### Flujo del Barbero (`/pro/*`)
 - **Turnos del día (`/pro/queue`):** métricas operativas del día, control de silla activa, lista de turnos en espera con botón directo **LLAMAR**, swipe bidireccional (derecha para editar, izquierda para borrar con deshacer) y long-press para acciones rápidas.
 - **Mis servicios (`/pro/services`):** formulario con etiquetas claras por campo para agregar servicios, interruptor para pausar o activar, y edición o eliminación directa, por swipe bidireccional o con presión fija contextual.
 - **Perfil Pro (`/pro/settings`):** edición completa del perfil del barbero, modalidad (barbería o independiente), sector, silla, especialidad y horario laboral.
+
+En Android, **Perfil** y **Ajustes** muestran **Correo** como dato de solo lectura. **Ayuda** permite enviar reportes y consultar el código de seguimiento. Los reportes incluyen información técnica únicamente cuando se selecciona **Adjuntar información técnica**. Las opciones de suscripción en el formulario corresponden a barberos y propietarios.
 
 ### Navegación, conectividad y gestos implementados
 - **Detección de red y modo offline (`@capacitor/network` + `@ionic/storage-angular`):** indicador superior en tiempo real (`En línea` / `Sin conexión`), guardado persistente y cola de cambios. Al recuperar la conexión, la cola actualiza una copia local de demostración y retira cada operación después de guardarla. La app todavía no tiene backend ni comparte datos entre dispositivos.
