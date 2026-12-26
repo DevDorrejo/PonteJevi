@@ -35,23 +35,21 @@
           </label>
           <label class="pj-field"><span>Especialidad</span><input type="text" [(ngModel)]="specialty" /></label>
           @if (store.currentRole() === 'barber' && currentPlan().hasLoyalty) {
-            <div class="pj-toggle-row">
-              <div>
+            <button
+              type="button"
+              class="pj-toggle-row"
+              (click)="toggleLoyalty()"
+              role="switch"
+              [attr.aria-checked]="store.isLoyaltyEnabledForOwner()"
+            >
+              <span>
                 <strong>Programa de fidelidad</strong>
                 <small>1 servicio gratis cada 9 completados</small>
-              </div>
-              <button
-                type="button"
-                class="pj-switch"
-                [class.on]="store.isLoyaltyEnabledForOwner()"
-                (click)="toggleLoyalty()"
-                role="switch"
-                [attr.aria-checked]="store.isLoyaltyEnabledForOwner()"
-                aria-label="Activar programa de fidelidad"
-              >
+              </span>
+              <span class="pj-switch" [class.on]="store.isLoyaltyEnabledForOwner()" aria-hidden="true">
                 <span class="pj-knob"></span>
-              </button>
-            </div>
+              </span>
+            </button>
           }
           <button type="button" class="pj-primary-btn" (click)="saveSettings()">Guardar cambios</button>
         </section>
@@ -233,8 +231,8 @@
             <h2>{{ checkoutPlan().name }}</h2>
             <p class="pj-type-subtitle">Activar suscripción</p>
           </div>
-          <button type="button" class="pj-close-btn" (click)="isCheckoutOpen.set(false)">
-            <ion-icon name="close-outline"></ion-icon>
+          <button type="button" class="pj-close-btn" (click)="isCheckoutOpen.set(false)" aria-label="Cerrar activación de suscripción">
+            <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
           </button>
         </div>
 

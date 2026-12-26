@@ -135,6 +135,17 @@
               <span class="pj-route-link">Ver mapa y llegada →</span>
             </a>
 
+            <!-- Mobile inline chat inside the turn card -->
+            <app-schedule-chat-panel
+              class="pj-mobile-chat"
+              [appointmentId]="appt.id"
+              [peerName]="appt.barberName"
+              [viewerId]="store.currentUser()?.id || ''"
+              [viewerRole]="'client'"
+              [viewerName]="store.currentUser()?.name || 'Cliente'"
+              [etaMinutes]="routeMinutes()"
+            ></app-schedule-chat-panel>
+
             @if (appt.status !== 'in_service') {
               <div class="pj-turn-footer-actions" style="display:flex;flex-wrap:wrap;gap:8px">
                 @if (appt.status === 'pending' || appt.status === 'confirmed') {
@@ -149,17 +160,6 @@
                 </button>
               </div>
             }
-
-            <!-- Mobile inline chat inside the turn card -->
-            <app-schedule-chat-panel
-              class="pj-mobile-chat"
-              [appointmentId]="appt.id"
-              [peerName]="appt.barberName"
-              [viewerId]="store.currentUser()?.id || ''"
-              [viewerRole]="'client'"
-              [viewerName]="store.currentUser()?.name || 'Cliente'"
-              [etaMinutes]="routeMinutes()"
-            ></app-schedule-chat-panel>
           </section>
         } @else {
           @if (showRebookReminder()) {
@@ -175,7 +175,7 @@
           <section class="pj-empty-hero">
             <span class="pj-empty-pill">
               <span class="pj-dot"></span>
-              SIN TURNO ACTIVO
+              Sin turno activo
             </span>
             <h2>
               {{
