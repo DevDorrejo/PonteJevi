@@ -72,7 +72,7 @@ begin
       and status = 'pending';
 
   v_code := upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8));
-  v_hash := encode(extensions.digest(v_code, 'sha256'), 'hex');
+  v_hash := encode(pg_catalog.sha256(convert_to(v_code, 'UTF8')), 'hex');
 
   insert into public.staff_invitations (
     owner_id, shop_id, barber_id, invite_email, invite_code_hash, status, expires_at
@@ -116,7 +116,7 @@ begin
     raise exception 'Código de invitación inválido.' using errcode = '22023';
   end if;
 
-  v_hash := encode(extensions.digest(v_clean, 'sha256'), 'hex');
+  v_hash := encode(pg_catalog.sha256(convert_to(v_clean, 'UTF8')), 'hex');
 
   select * into v_inv
   from public.staff_invitations
@@ -131,6 +131,32 @@ begin
 
   if v_inv.invite_email is not null and lower(coalesce(v_profile.email, '')) <> v_inv.invite_email then
     raise exception 'Este código fue emitido para otro correo.' using errcode = '42501';
+  end if;
+
+  select * into v_barber
+  from public.barbers
+  where id = v_inv.barber_id
+  for update;
+
+  if not found then
+    raise exception 'Especialista no encontrado.' using errcode = 'P0002';
+  end if;
+
+  if v_barber.owner_id = v_uid then
+    raise exception 'Ya eres propietario de este perfil.' using errcode = '42501';
+  end if;
+
+  if v_barber.profile_id is not null and v_barber.profile_id <> v_uid then
+    raise exception 'Este perfil ya está vinculado a otra cuenta.' using errcode = '23505';
+  end if;
+
+  if exists (select 1 from public.shops where owner_id = v_uid)
+    or exists (select 1 from public.barbers where owner_id = v_uid) then
+    raise exception 'Una cuenta propietaria no puede vincularse como personal de otro local.' using errcode = '42501';
+  end if;
+
+  if exists (select 1 from public.barbers where profile_id = v_uid and id <> v_inv.barber_id) then
+    raise exception 'Tu cuenta ya está vinculada a otro especialista.' using errcode = '23505';
   end if;
 
   update public.barbers
@@ -200,11 +226,14 @@ drop policy if exists portfolio_insert_own on public.barber_portfolio_photos;
 create policy portfolio_insert_own on public.barber_portfolio_photos
   for insert to authenticated
   with check (
-    owner_id = (select auth.uid())
-    or exists (
+    exists (
       select 1 from public.barbers b
       where b.id = barber_portfolio_photos.barber_id
-        and b.profile_id = (select auth.uid())
+        and b.owner_id = barber_portfolio_photos.owner_id
+        and (
+          b.owner_id = (select auth.uid())
+          or b.profile_id = (select auth.uid())
+        )
     )
   );
 
@@ -220,11 +249,14 @@ create policy portfolio_update_own on public.barber_portfolio_photos
     )
   )
   with check (
-    owner_id = (select auth.uid())
-    or exists (
+    exists (
       select 1 from public.barbers b
       where b.id = barber_portfolio_photos.barber_id
-        and b.profile_id = (select auth.uid())
+        and b.owner_id = barber_portfolio_photos.owner_id
+        and (
+          b.owner_id = (select auth.uid())
+          or b.profile_id = (select auth.uid())
+        )
     )
   );
 
@@ -239,6 +271,38 @@ create policy portfolio_delete_own on public.barber_portfolio_photos
         and b.profile_id = (select auth.uid())
     )
   );
+
+create or replace function public.enforce_portfolio_photo_limit()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_plan text;
+  v_count integer;
+  v_limit integer;
+begin
+  select p.plan_tier into v_plan
+  from public.profiles p
+  where p.id = new.owner_id;
+
+  v_limit := case when v_plan = 'barber_free' then 3 else 12 end;
+
+  select count(*) into v_count
+  from public.barber_portfolio_photos
+  where barber_id = new.barber_id;
+
+  if v_count >= v_limit then
+    raise exception 'Has alcanzado el límite de % fotos de portafolio para tu plan.', v_limit
+      using errcode = 'check_violation';
+  end if;
+
+  return new;
+end;
+$$;
+
+revoke all on function public.enforce_portfolio_photo_limit() from public, anon, authenticated;
 
 create or replace function public.reschedule_appointment(
   p_appointment_id uuid,
@@ -299,6 +363,9 @@ begin
   return v_appt;
 end;
 $$;
+
+revoke all on function public.reschedule_appointment(uuid, timestamptz) from public, anon;
+grant execute on function public.reschedule_appointment(uuid, timestamptz) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 3. Buzón de avisos en la app (user_notifications)
@@ -505,6 +572,26 @@ create trigger trg_user_notif_store_order
 -- 4. Preparación atómica para eliminación de cuenta (service_role)
 -- ---------------------------------------------------------------------------
 
+alter table public.store_orders alter column client_id drop not null;
+do $$
+declare
+  v_con text;
+begin
+  select con.conname into v_con
+  from pg_constraint con
+  join pg_attribute att on att.attrelid = con.conrelid and att.attnum = any(con.conkey)
+  where con.conrelid = 'public.store_orders'::regclass
+    and con.contype = 'f'
+    and att.attname = 'client_id'
+  limit 1;
+  if v_con is not null then
+    execute format('alter table public.store_orders drop constraint %I', v_con);
+  end if;
+end $$;
+alter table public.store_orders
+  add constraint store_orders_client_id_fkey
+    foreign key (client_id) references public.profiles (id) on delete set null;
+
 create or replace function public.prepare_account_deletion(p_user_id uuid)
 returns jsonb
 language plpgsql
@@ -590,7 +677,8 @@ begin
     where client_id = p_user_id;
 
   update public.store_orders
-    set client_name = 'Cuenta eliminada',
+    set client_id = null,
+        client_name = 'Cuenta eliminada',
         client_phone = null,
         payment_receipt_image = null
     where client_id = p_user_id;
