@@ -71,8 +71,12 @@ export class ProServicesPage {
   cutDuration = 35;
   cutPrice: number | null = null;
   cutPriceType: ServicePriceType = 'fixed';
+  cutRequiresDeposit = false;
+  cutDepositDop = 0;
   cutPresetKey = 'skin-fade';
   cutImageUrl = '';
+  portfolioCaption = '';
+  portfolioPhotos = computed(() => this.store.getPortfolioForBarber(this.barber()?.id));
 
   shopName = '';
   shopBusinessType: BusinessType = 'barbershop';
@@ -105,6 +109,8 @@ export class ProServicesPage {
     this.cutDuration = 35;
     this.cutPrice = null;
     this.cutPriceType = 'fixed';
+    this.cutRequiresDeposit = false;
+    this.cutDepositDop = 0;
     this.cutPresetKey = this.presets()[0]?.key || 'skin-fade';
     this.cutImageUrl = '';
     this.showTempIcons.set(false);
@@ -118,6 +124,8 @@ export class ProServicesPage {
     this.cutDuration = srv.durationMinutes;
     this.cutPrice = srv.priceDop > 0 ? srv.priceDop : null;
     this.cutPriceType = normalizeServicePriceType(srv.priceType);
+    this.cutRequiresDeposit = Boolean(srv.requiresDeposit);
+    this.cutDepositDop = srv.depositDop ?? 0;
     this.cutPresetKey = srv.presetKey || 'skin-fade';
     this.cutImageUrl = srv.imageUrl || '';
     this.showTempIcons.set(false);
@@ -222,6 +230,8 @@ export class ProServicesPage {
           durationMinutes: this.cutDuration,
           priceDop: resolvedPrice,
           priceType: this.cutPriceType,
+          requiresDeposit: this.cutRequiresDeposit,
+          depositDop: this.cutRequiresDeposit ? Math.max(0, Math.round(Number(this.cutDepositDop) || 0)) : 0,
           presetKey: this.cutPresetKey,
           imageUrl: finalImg,
         })
@@ -231,6 +241,8 @@ export class ProServicesPage {
           durationMinutes: this.cutDuration,
           priceDop: resolvedPrice,
           priceType: this.cutPriceType,
+          requiresDeposit: this.cutRequiresDeposit,
+          depositDop: this.cutRequiresDeposit ? Math.max(0, Math.round(Number(this.cutDepositDop) || 0)) : 0,
           presetKey: this.cutPresetKey,
           imageUrl: finalImg,
           active: true,
@@ -346,6 +358,45 @@ export class ProServicesPage {
 
   cutImage(srv: ServiceItem): string {
     return srv.imageUrl || getPresetImageUrl(srv.presetKey);
+  }
+
+  async onPortfolioPhotoPicked(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    const ownerId = this.store.currentUser()?.id;
+    const b = this.barber();
+    if (!file || !ownerId || !b) {
+      input.value = '';
+      return;
+    }
+    try {
+      const url = await this.supabase.uploadCutImage(ownerId, file);
+      const res = await this.store.addPortfolioPhoto({
+        barberId: b.id,
+        imageUrl: url,
+        caption: this.portfolioCaption,
+        category: this.verticalCopy().serviceNoun,
+      });
+      if (!res.ok) await this.toast(res.error || 'No se pudo agregar al portafolio.');
+      else {
+        this.portfolioCaption = '';
+        await this.toast('Foto agregada al portafolio');
+      }
+    } catch {
+      await this.toast('No se pudo subir la foto');
+    } finally {
+      input.value = '';
+    }
+  }
+
+  async deletePortfolioPhoto(id: string): Promise<void> {
+    await this.store.deletePortfolioPhoto(id);
+    await this.toast('Foto eliminada del portafolio');
+  }
+
+  ionViewWillEnter(): void {
+    const shopId = this.shop()?.id;
+    if (shopId) void this.store.loadShopPortfolio(shopId);
   }
 
   private async toast(message: string): Promise<void> {

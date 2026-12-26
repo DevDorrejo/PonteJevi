@@ -308,11 +308,11 @@
               <button
                 type="button"
                 class="pj-fav-btn"
-                [class.active]="trustedBarberId() === item.barber.id"
+                [class.active]="isFavorite(item.barber.id)"
                 (click)="$event.stopPropagation(); toggleFavorite(item.barber)"
               >
                 <ion-icon
-                  [name]="trustedBarberId() === item.barber.id ? 'star' : 'star-outline'"
+                  [name]="isFavorite(item.barber.id) ? 'star' : 'star-outline'"
                   aria-hidden="true"
                 ></ion-icon>
                 <span>{{ trustedBarberId() === item.barber.id ? 'Favorito' : 'Favorito' }}</span>

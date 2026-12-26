@@ -20,6 +20,7 @@ import {
   ServiceItem,
   formatServicePrice,
   getPresetImageUrl,
+  summarizeSelectedServices,
 } from '../../../core/models/barber.model';
 import {
   SmartDaySlot,
@@ -57,6 +58,7 @@ export class ClientBookingModalComponent implements OnChanges {
 
   selectedBarberId = signal<string | null>(null);
   selectedServiceId = signal<string | null>(null);
+  selectedServiceIds = signal<string[]>([]);
   selectedDayId = signal<string>('');
   selectedTimeSlot = signal<string>('');
   selectedSlotIso = signal<string | undefined>(undefined);
@@ -116,6 +118,17 @@ export class ClientBookingModalComponent implements OnChanges {
     const id = this.selectedServiceId();
     return this.activeServicesForSelected().find((s) => s.id === id) ?? null;
   });
+
+  selectedServicesList = computed<ServiceItem[]>(() => {
+    const ids = this.selectedServiceIds();
+    const list = this.activeServicesForSelected();
+    const matched = list.filter((s) => ids.includes(s.id));
+    if (matched.length > 0) return matched;
+    const single = this.selectedServiceObj();
+    return single ? [single] : [];
+  });
+
+  comboSummary = computed(() => summarizeSelectedServices(this.selectedServicesList()));
 
   smartDays = computed<SmartDaySlot[]>(() => {
     const barber = this.selectedBarber();
@@ -210,8 +223,23 @@ export class ClientBookingModalComponent implements OnChanges {
     });
   }
 
+  isServiceSelected(srvId: string): boolean {
+    return this.selectedServiceIds().includes(srvId) || this.selectedServiceId() === srvId;
+  }
+
   selectService(srv: ServiceItem): void {
-    this.selectedServiceId.set(srv.id);
+    const current = this.selectedServiceIds();
+    if (current.includes(srv.id)) {
+      if (current.length > 1) {
+        const next = current.filter((id) => id !== srv.id);
+        this.selectedServiceIds.set(next);
+        this.selectedServiceId.set(next[0]);
+      }
+    } else {
+      const next = [...current, srv.id];
+      this.selectedServiceIds.set(next);
+      this.selectedServiceId.set(srv.id);
+    }
     const barberId = this.selectedBarber()?.id ?? srv.barberId;
     this.clientRefPriceInput = this.store.getClientCutPrice(barberId, srv.id);
   }
@@ -336,9 +364,15 @@ export class ClientBookingModalComponent implements OnChanges {
         this.selectedServiceId.set(serviceId);
       }
 
+      const combo = this.comboSummary();
       const appointment = this.store.createAppointment({
         barberId: barber.id,
         serviceId,
+        serviceItems: combo.items.length ? combo.items : undefined,
+        serviceName: combo.serviceName || undefined,
+        durationMinutes: combo.totalDurationMinutes || undefined,
+        priceDop: combo.totalPriceDop,
+        depositRequiredDop: combo.depositRequiredDop,
         dateLabel: day.label,
         timeLabel,
         scheduledAt: slot.isoAt,
@@ -393,6 +427,7 @@ export class ClientBookingModalComponent implements OnChanges {
           : [];
     const firstSrvId = fallbackActive[0]?.id ?? null;
     this.selectedServiceId.set(firstSrvId);
+    this.selectedServiceIds.set(firstSrvId ? [firstSrvId] : []);
     this.clientRefPriceInput = firstSrvId ? this.store.getClientCutPrice(barber.id, firstSrvId) : null;
 
     const shop = this.store.getShopForBarber(barber.id);

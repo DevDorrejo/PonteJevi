@@ -12,6 +12,7 @@ import {
   LOYALTY_STAMPS_FOR_REWARD,
   PaymentMethod,
   ShopClientItem,
+  computeCheckoutBalanceDop,
 } from '../../core/models/barber.model';
 import {
   COUNTRY_DIAL_OPTIONS,
@@ -290,11 +291,33 @@ export class ProQueuePage implements OnInit, OnDestroy {
   checkoutTotalDop = computed(() => {
     const appt = this.checkoutAppointment();
     if (!appt) return 0;
-    const cut = this.checkoutApplyReward() ? 0 : Math.max(0, Math.round(this.checkoutCutPriceDop() || 0));
-    const prods = Math.max(0, appt.productsTotalDop || 0);
-    const tip = Math.max(0, Math.round(this.checkoutTipDop() || 0));
-    return cut + prods + tip;
+    return computeCheckoutBalanceDop({
+      cutPriceDop: this.checkoutCutPriceDop() || 0,
+      productsTotalDop: appt.productsTotalDop || 0,
+      tipDop: this.checkoutTipDop() || 0,
+      depositPaidDop: appt.depositPaidDop || 0,
+      loyaltyRewardApplied: this.checkoutApplyReward(),
+    });
   });
+
+  async viewDepositReceipt(appt: AppointmentItem): Promise<void> {
+    if (!appt.depositReceiptImage) return;
+    const url = await this.supabase.getSignedPaymentReceiptUrl(appt.depositReceiptImage);
+    if (!url) {
+      await this.toast('No se pudo cargar el comprobante de depósito.');
+      return;
+    }
+    this.openReferenceZoom(url);
+  }
+
+  async verifyDeposit(appt: AppointmentItem, verified = true): Promise<void> {
+    const res = await this.store.verifyAppointmentDeposit(appt.id, verified);
+    await this.toast(
+      res.ok
+        ? (verified ? 'Depósito verificado y cita confirmada' : 'Verificación de depósito removida')
+        : (res.error || 'No se pudo actualizar el depósito')
+    );
+  }
 
   effectiveCutPrice(appt: AppointmentItem): number {
     if (appt.priceDop > 0) return appt.priceDop;

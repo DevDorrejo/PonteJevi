@@ -20,6 +20,21 @@
     <div class="pj-home-grid">
       <!-- Left Column: Active Turn / Empty Hero, Trusted Barber & Quick Discovery -->
       <div class="pj-home-left">
+        @if (activeAppointments().length > 1) {
+          <div style="display:flex;gap:8px;overflow-x:auto;margin-bottom:10px" role="tablist" aria-label="Tus citas activas">
+            @for (item of activeAppointments(); track item.id) {
+              <button
+                type="button"
+                class="pj-fastest-inline-btn"
+                [style.border-color]="activeAppointment()?.id === item.id ? 'var(--pj-gold)' : ''"
+                [style.color]="activeAppointment()?.id === item.id ? 'var(--pj-gold)' : ''"
+                (click)="selectedTurnId.set(item.id)"
+              >
+                <span>{{ item.barberName }} · {{ item.dateLabel }} {{ item.timeLabel }}</span>
+              </button>
+            }
+          </div>
+        }
         @if (activeAppointment(); as appt) {
           @if (appt.cloudWrite) {
             <p role="status">
@@ -56,10 +71,32 @@
                 <strong class="pj-gold-meta">
                   {{ appt.serviceName }} · {{ appt.durationMinutes }} min · {{ appt.priceDop > 0 ? ('RD$ ' + appt.priceDop) : 'Precio a convenir' }}
                 </strong>
+                @if (appt.serviceItems && appt.serviceItems.length > 1) {
+                  <small style="display:block;color:var(--pj-muted);font-size:0.85rem;margin-top:2px">
+                    Combo: @for (sLine of appt.serviceItems; track sLine.serviceId; let last = $last) {{{ sLine.name }}{{ last ? '' : ', ' }}}
+                  </small>
+                }
                 @if (appt.productItems?.length) {
                   <small style="display:block;color:var(--pj-light);font-size:0.875rem;margin-top:4px">
                     Productos incluidos: {{ appt.productItems!.length }} · RD$ {{ appt.productsTotalDop || 0 }}
                   </small>
+                }
+                @if ((appt.depositRequiredDop || 0) > 0) {
+                  <div style="margin-top:8px;padding:10px;border-radius:10px;border:1px solid rgba(218,185,120,0.45);background:rgba(218,185,120,0.1);display:flex;flex-direction:column;gap:6px">
+                    <small style="color:var(--pj-gold);font-weight:700">
+                      Depósito requerido: {{ money(appt.depositRequiredDop || 0) }} · {{ appt.depositVerified ? 'Verificado' : 'Pendiente' }}
+                    </small>
+                    @if (!appt.depositVerified) {
+                      @for (acc of depositBankAccounts(appt); track acc.id) {
+                        <small style="color:var(--pj-light)">{{ acc.bankName }} · {{ acc.accountNumber }} ({{ acc.holderName }})</small>
+                      }
+                      <label class="pj-fastest-inline-btn" style="cursor:pointer;width:fit-content">
+                        <ion-icon name="camera-outline" aria-hidden="true"></ion-icon>
+                        <span>{{ uploadingDepositId() === appt.id ? 'Subiendo...' : (appt.depositReceiptImage ? 'Cambiar comprobante' : 'Subir comprobante') }}</span>
+                        <input type="file" accept="image/*" hidden (change)="uploadDepositReceipt(appt, $event)" />
+                      </label>
+                    }
+                  </div>
                 }
                 <div class="pj-personal-price-row">
                   @if (clientPersonalPrice(appt.barberId, appt.serviceId); as myPrice) {
@@ -93,7 +130,13 @@
             </a>
 
             @if (appt.status !== 'in_service') {
-              <div class="pj-turn-footer-actions">
+              <div class="pj-turn-footer-actions" style="display:flex;flex-wrap:wrap;gap:8px">
+                @if (appt.status === 'pending' || appt.status === 'confirmed') {
+                  <button type="button" class="pj-fastest-inline-btn" (click)="openRescheduleModal(appt)">
+                    <ion-icon name="calendar-outline" aria-hidden="true"></ion-icon>
+                    <span>Reprogramar</span>
+                  </button>
+                }
                 <button type="button" class="pj-cancel-turn-btn" (click)="cancelActiveTurn()">
                   <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
                   <span>Cancelar turno</span>
@@ -454,4 +497,47 @@
     (dismissed)="closeBookingModal()"
     (booked)="closeBookingModal()"
   ></app-client-booking-modal>
+
+  <ion-modal [isOpen]="isRescheduleOpen()" (didDismiss)="isRescheduleOpen.set(false)" cssClass="pj-dialog-modal">
+    <ng-template>
+      <div style="padding:16px;background:var(--pj-bg);color:var(--pj-light);display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h2 style="margin:0;color:var(--pj-gold);font-size:1.2rem;font-weight:700">Reprogramar cita</h2>
+          <button type="button" class="pj-cancel-turn-btn" (click)="isRescheduleOpen.set(false)">Cerrar</button>
+        </div>
+        <div style="display:flex;gap:8px;overflow-x:auto">
+          @for (day of rescheduleDays(); track day.id) {
+            <button
+              type="button"
+              class="pj-fastest-inline-btn"
+              [style.border-color]="rescheduleDayId() === day.id ? 'var(--pj-gold)' : ''"
+              [style.color]="rescheduleDayId() === day.id ? 'var(--pj-gold)' : ''"
+              [disabled]="day.isClosed"
+              (click)="pickRescheduleDay(day.id)"
+            >
+              {{ day.weekdayShort }} {{ day.dayNumber }}
+            </button>
+          }
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          @for (slot of rescheduleOpenSlots(); track slot.isoAt) {
+            <button
+              type="button"
+              class="pj-fastest-inline-btn"
+              [style.border-color]="rescheduleIsoAt() === slot.isoAt ? 'var(--pj-gold)' : ''"
+              [style.color]="rescheduleIsoAt() === slot.isoAt ? 'var(--pj-gold)' : ''"
+              (click)="pickRescheduleSlot(slot)"
+            >
+              {{ slot.timeLabel }}
+            </button>
+          } @empty {
+            <p style="margin:0;color:var(--pj-muted)">No hay horarios libres este día.</p>
+          }
+        </div>
+        <button type="button" class="pj-repeat-btn" [disabled]="!rescheduleIsoAt() || isRescheduling()" (click)="confirmReschedule()">
+          {{ isRescheduling() ? 'Guardando...' : 'Confirmar nuevo horario' }}
+        </button>
+      </div>
+    </ng-template>
+  </ion-modal>
 </ion-content>

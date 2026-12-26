@@ -128,6 +128,8 @@ export class ProManagePage {
   srvDuration = 35;
   srvPrice: number | null = null;
   srvPriceType: ServicePriceType = 'fixed';
+  srvRequiresDeposit = false;
+  srvDepositDop = 0;
   srvPresetKey = 'skin-fade';
   srvImageUrl = '';
 
@@ -543,6 +545,8 @@ export class ProManagePage {
     this.srvDuration = 35;
     this.srvPrice = null;
     this.srvPriceType = 'fixed';
+    this.srvRequiresDeposit = false;
+    this.srvDepositDop = 0;
     this.srvPresetKey = this.presets()[0]?.key || 'skin-fade';
     this.srvImageUrl = '';
     this.showTempIcons.set(false);
@@ -558,6 +562,8 @@ export class ProManagePage {
     this.srvDuration = srv.durationMinutes;
     this.srvPrice = srv.priceDop > 0 ? srv.priceDop : null;
     this.srvPriceType = normalizeServicePriceType(srv.priceType);
+    this.srvRequiresDeposit = Boolean(srv.requiresDeposit);
+    this.srvDepositDop = srv.depositDop ?? 0;
     this.srvPresetKey = srv.presetKey || 'skin-fade';
     this.srvImageUrl = srv.imageUrl || '';
     this.showTempIcons.set(false);
@@ -639,6 +645,8 @@ export class ProManagePage {
         durationMinutes: this.srvDuration,
         priceDop: resolvedPrice,
         priceType: this.srvPriceType,
+        requiresDeposit: this.srvRequiresDeposit,
+        depositDop: this.srvRequiresDeposit ? Math.max(0, Math.round(Number(this.srvDepositDop) || 0)) : 0,
         presetKey: this.srvPresetKey,
         imageUrl: this.srvImageUrl || getPresetImageUrl(this.srvPresetKey),
       });
@@ -659,6 +667,8 @@ export class ProManagePage {
       durationMinutes: this.srvDuration,
       priceDop: resolvedPrice,
       priceType: this.srvPriceType,
+      requiresDeposit: this.srvRequiresDeposit,
+      depositDop: this.srvRequiresDeposit ? Math.max(0, Math.round(Number(this.srvDepositDop) || 0)) : 0,
       presetKey: this.srvPresetKey,
       imageUrl: this.srvImageUrl || getPresetImageUrl(this.srvPresetKey),
       active: true,

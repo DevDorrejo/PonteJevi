@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { AlertController, IonContent, IonIcon } from '@ionic/angular/standalone';
+import { AlertController, IonContent, IonIcon, IonModal } from '@ionic/angular/standalone';
 import { Capacitor } from '@capacitor/core';
 import { formatDop } from '../../core/models/analytics.model';
 import { AppointmentItem, BarberProfile, StoreOrderItem } from '../../core/models/barber.model';
@@ -28,6 +28,7 @@ import { NotificationSettingsComponent } from '../../shared/components/notificat
     FormsModule,
     IonContent,
     IonIcon,
+    IonModal,
     EmailChangeCardComponent,
     ReportIssueCardComponent,
     PhoneMaskDirective,
@@ -52,6 +53,14 @@ export class ClientProfilePage implements OnInit {
   trustedBarber = computed(() => this.store.getBarberById(this.trustedBarberId));
   cutHistory = computed<AppointmentItem[]>(() => this.store.clientCompletedHistory().slice(0, 6));
   storeOrderHistory = computed<StoreOrderItem[]>(() => this.store.clientStoreOrderHistory().slice(0, 6));
+  loyaltyWallet = computed(() => this.store.clientLoyaltyWallet());
+  favoriteBarbers = computed(() =>
+    this.store.clientFavorites()
+      .map((f) => ({ fav: f, barber: this.store.getBarberById(f.barberId) }))
+      .filter((entry): entry is { fav: typeof entry.fav; barber: BarberProfile } => Boolean(entry.barber))
+  );
+  receiptAppt = signal<AppointmentItem | null>(null);
+  receiptOrder = signal<StoreOrderItem | null>(null);
 
   hasRealLocation = computed(() => Boolean(this.geo.currentPosition()));
 
@@ -71,6 +80,31 @@ export class ClientProfilePage implements OnInit {
   ionViewWillEnter(): void {
     void this.store.refreshCloudAppointments(true);
     void this.store.refreshStoreOrders();
+    void this.store.loadClientFavorites();
+  }
+
+  setPrimaryFavorite(barberId: string): void {
+    void this.store.toggleFavoriteBarber(barberId, true);
+    this.trustedBarberId = barberId;
+  }
+
+  removeFavorite(barberId: string): void {
+    void this.store.toggleFavoriteBarber(barberId, false);
+  }
+
+  openVisitReceipt(item: AppointmentItem): void {
+    this.receiptOrder.set(null);
+    this.receiptAppt.set(item);
+  }
+
+  openOrderReceiptDetail(ord: StoreOrderItem): void {
+    this.receiptAppt.set(null);
+    this.receiptOrder.set(ord);
+  }
+
+  closeReceiptModal(): void {
+    this.receiptAppt.set(null);
+    this.receiptOrder.set(null);
   }
 
   money(amount: number): string {

@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AlertController, IonContent, IonIcon } from '@ionic/angular/standalone';
+import { AlertController, IonContent, IonIcon, IonModal } from '@ionic/angular/standalone';
 import { formatDop } from '../../core/models/analytics.model';
 import {
   AppointmentItem,
@@ -18,7 +18,7 @@ import {
   formatDistance,
 } from '../../core/models/location.model';
 import { estimateFallbackRoute, estimateTurnReadyMinutes } from '../../core/models/routing.model';
-import { buildSmartBookingDays } from '../../core/models/working-hours.model';
+import { SmartDaySlot, SmartTimeSlot, buildSmartBookingDays } from '../../core/models/working-hours.model';
 import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 import { GeolocationService } from '../../core/services/geolocation.service';
@@ -35,6 +35,7 @@ import { ScheduleChatPanelComponent } from '../../shared/components/schedule-cha
     RouterLink,
     IonContent,
     IonIcon,
+    IonModal,
     ClientBookingModalComponent,
     ScheduleChatPanelComponent,
   ],
@@ -59,7 +60,44 @@ export class ClientHomePage implements OnInit {
   reviewNote = '';
   readonly ratingStars = [1, 2, 3, 4, 5];
 
-  activeAppointment = computed(() => this.store.clientActiveAppointment());
+  selectedTurnId = signal<string | null>(null);
+  activeAppointments = computed<AppointmentItem[]>(() => this.store.clientActiveAppointments());
+  activeAppointment = computed<AppointmentItem | null>(() => {
+    const list = this.activeAppointments();
+    if (!list.length) return null;
+    const picked = this.selectedTurnId();
+    return list.find((a) => a.id === picked) ?? list[0];
+  });
+  isRescheduleOpen = signal(false);
+  rescheduleTarget = signal<AppointmentItem | null>(null);
+  rescheduleDayId = signal('');
+  rescheduleTimeLabel = signal('');
+  rescheduleIsoAt = signal('');
+  isRescheduling = signal(false);
+  uploadingDepositId = signal<string | null>(null);
+  depositRefDraft = signal<Record<string, string>>({});
+  rescheduleDays = computed<SmartDaySlot[]>(() => {
+    const appt = this.rescheduleTarget();
+    if (!appt) return [];
+    const barber = this.store.getBarberById(appt.barberId);
+    const shop = barber ? this.store.getShopForBarber(barber.id) : null;
+    return buildSmartBookingDays({
+      workingHours: barber?.workingHours,
+      overrides: barber?.scheduleOverrides ?? shop?.scheduleOverrides,
+      appointments: this.store.appointments().filter((a) => a.id !== appt.id),
+      barberId: appt.barberId,
+      daysCount: 7,
+      stepMinutes: 30,
+    });
+  });
+  rescheduleActiveDay = computed<SmartDaySlot | null>(() => {
+    const days = this.rescheduleDays();
+    if (!days.length) return null;
+    return days.find((d) => d.id === this.rescheduleDayId()) ?? days[0];
+  });
+  rescheduleOpenSlots = computed<SmartTimeSlot[]>(() =>
+    (this.rescheduleActiveDay()?.timeSlots ?? []).filter((s) => !s.booked && !s.isPast)
+  );
   lastCompleted = computed(() => this.store.clientLastCompletedAppointment());
   pendingRating = computed(() => this.store.clientPendingRatingAppointment());
   daysSinceLastCut = computed(() => this.store.daysSinceLastClientCut());
@@ -463,6 +501,91 @@ export class ClientHomePage implements OnInit {
       ],
     });
     await alert.present();
+  }
+
+  openRescheduleModal(appt: AppointmentItem): void {
+    this.rescheduleTarget.set(appt);
+    const barber = this.store.getBarberById(appt.barberId);
+    const shop = barber ? this.store.getShopForBarber(barber.id) : null;
+    const days = buildSmartBookingDays({
+      workingHours: barber?.workingHours,
+      overrides: barber?.scheduleOverrides ?? shop?.scheduleOverrides,
+      appointments: this.store.appointments().filter((a) => a.id !== appt.id),
+      barberId: appt.barberId,
+      daysCount: 7,
+      stepMinutes: 30,
+    });
+    const openDay = days.find((d) => !d.isClosed && d.timeSlots.some((s) => !s.booked && !s.isPast)) ?? days[0];
+    this.rescheduleDayId.set(openDay?.id ?? '');
+    const firstSlot = openDay?.timeSlots.find((s) => !s.booked && !s.isPast);
+    this.rescheduleTimeLabel.set(firstSlot?.timeLabel ?? '');
+    this.rescheduleIsoAt.set(firstSlot?.isoAt ?? '');
+    this.isRescheduleOpen.set(true);
+  }
+
+  pickRescheduleDay(dayId: string): void {
+    this.rescheduleDayId.set(dayId);
+    const day = this.rescheduleDays().find((d) => d.id === dayId);
+    const first = day?.timeSlots.find((s) => !s.booked && !s.isPast);
+    this.rescheduleTimeLabel.set(first?.timeLabel ?? '');
+    this.rescheduleIsoAt.set(first?.isoAt ?? '');
+  }
+
+  pickRescheduleSlot(slot: SmartTimeSlot): void {
+    this.rescheduleTimeLabel.set(slot.timeLabel);
+    this.rescheduleIsoAt.set(slot.isoAt);
+  }
+
+  async confirmReschedule(): Promise<void> {
+    const appt = this.rescheduleTarget();
+    const day = this.rescheduleActiveDay();
+    if (!appt || !day || !this.rescheduleIsoAt() || this.isRescheduling()) return;
+    this.isRescheduling.set(true);
+    try {
+      const res = await this.store.rescheduleAppointment(appt.id, {
+        dateLabel: day.label,
+        timeLabel: this.rescheduleTimeLabel(),
+        scheduledAt: this.rescheduleIsoAt(),
+      });
+      if (!res.ok) {
+        await this.toast(res.error || 'No se pudo reprogramar la cita.');
+        return;
+      }
+      this.isRescheduleOpen.set(false);
+      await this.toast(`Cita reprogramada: ${day.label} · ${this.rescheduleTimeLabel()}`);
+    } finally {
+      this.isRescheduling.set(false);
+    }
+  }
+
+  setDepositRefDraft(apptId: string, value: string): void {
+    this.depositRefDraft.update((prev) => ({ ...prev, [apptId]: value }));
+  }
+
+  async uploadDepositReceipt(appt: AppointmentItem, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    const userId = this.store.currentUser()?.id;
+    if (!file || !userId) {
+      input.value = '';
+      return;
+    }
+    this.uploadingDepositId.set(appt.id);
+    try {
+      const path = await this.supabase.uploadClientOrderReceipt(userId, file);
+      const ref = (this.depositRefDraft()[appt.id] || appt.paymentReference || '').trim() || undefined;
+      const res = await this.store.submitAppointmentDepositProof(appt.id, { receiptPath: path, paymentReference: ref });
+      await this.toast(res.ok ? 'Comprobante de depósito enviado' : (res.error || 'No se pudo enviar'));
+    } catch {
+      await this.toast('No se pudo subir el comprobante');
+    } finally {
+      this.uploadingDepositId.set(null);
+      input.value = '';
+    }
+  }
+
+  depositBankAccounts(appt: AppointmentItem): BankAccountInfo[] {
+    return appt.shopId ? this.store.getBankAccountsForShop(appt.shopId) : [];
   }
 
   private async toast(message: string): Promise<void> {

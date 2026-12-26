@@ -75,7 +75,41 @@
               <span class="pj-knob"></span>
             </button>
           </label>
+
+          @if (favoriteBarbers().length > 0) {
+            <div style="margin-top:12px;border-top:1px solid var(--pj-line);padding-top:10px;display:flex;flex-direction:column;gap:8px">
+              <strong style="color:var(--pj-light);font-size:0.95rem">Mis favoritos ({{ favoriteBarbers().length }})</strong>
+              @for (entry of favoriteBarbers(); track entry.barber.id) {
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 0;border-top:1px solid rgba(255,255,255,0.06)">
+                  <div>
+                    <strong style="color:var(--pj-light);font-size:0.9rem">{{ entry.barber.name }}</strong>
+                    <small style="display:block;color:var(--pj-muted)">{{ entry.barber.shopName }} @if (entry.fav.isPrimary) { · Principal }</small>
+                  </div>
+                  <div style="display:flex;gap:6px">
+                    @if (!entry.fav.isPrimary) {
+                      <button type="button" class="pj-price-mini-btn" (click)="setPrimaryFavorite(entry.barber.id)">Principal</button>
+                    }
+                    <button type="button" class="pj-price-mini-btn" (click)="removeFavorite(entry.barber.id)">Quitar</button>
+                  </div>
+                </div>
+              }
+            </div>
+          }
         </section>
+
+        @if (loyaltyWallet().length > 0) {
+          <section class="pj-card-box">
+            <h2 class="pj-type-section">Mis sellos de fidelidad</h2>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              @for (card of loyaltyWallet(); track card.ownerId) {
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:10px;background:var(--pj-bg);border:1px solid var(--pj-line)">
+                  <strong style="color:var(--pj-light)">{{ card.shopName }}</strong>
+                  <span style="color:var(--pj-gold);font-weight:700">{{ card.loyaltyStamps }}/9 sellos</span>
+                </div>
+              }
+            </div>
+          </section>
+        }
 
         <section class="pj-card-box">
           <div class="pj-history-head">
@@ -109,6 +143,9 @@
                     }
                   </div>
                   <div class="pj-passport-actions">
+                    <button type="button" class="pj-price-mini-btn" (click)="openVisitReceipt(item)">
+                      Detalle
+                    </button>
                     <button type="button" class="pj-price-mini-btn" (click)="editPersonalPrice(item)">
                       {{ personalPriceFor(item) ? 'Editar precio' : 'Mi precio' }}
                     </button>
@@ -132,14 +169,14 @@
           } @else {
             <div class="pj-passport-list">
               @for (ord of storeOrderHistory(); track ord.id) {
-                <article class="pj-passport-item">
+                <article class="pj-passport-item" (click)="openOrderReceiptDetail(ord)" style="cursor:pointer">
                   <div class="pj-passport-icon">
                     <ion-icon name="bag-handle-outline" aria-hidden="true"></ion-icon>
                   </div>
                   <div class="pj-passport-meta">
                     <strong>{{ ord.orderCode }} · {{ ord.shopName }}</strong>
                     <span>{{ orderStatusLabel(ord.status) }} · {{ money(ord.totalDop) }}</span>
-                    <small>{{ ord.items.length === 1 ? '1 producto' : ord.items.length + ' productos' }}</small>
+                    <small>{{ ord.items.length === 1 ? '1 producto' : ord.items.length + ' productos' }} · Ver detalle</small>
                   </div>
                 </article>
               }
@@ -151,4 +188,38 @@
       </div>
     </div>
   </div>
+
+  <ion-modal [isOpen]="receiptAppt() !== null || receiptOrder() !== null" (didDismiss)="closeReceiptModal()" cssClass="pj-dialog-modal">
+    <ng-template>
+      <div style="padding:16px;background:var(--pj-bg);color:var(--pj-light);display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h2 style="margin:0;color:var(--pj-gold);font-size:1.2rem;font-weight:700">Comprobante</h2>
+          <button type="button" class="pj-price-mini-btn" (click)="closeReceiptModal()">Cerrar</button>
+        </div>
+        @if (receiptAppt(); as ra) {
+          <strong style="color:var(--pj-light)">{{ ra.shopName }} · {{ ra.barberName }}</strong>
+          <small style="color:var(--pj-muted)">{{ historyDateText(ra) }} · {{ ra.paymentMethod || 'cash' }}</small>
+          <div style="border-top:1px solid var(--pj-line);padding-top:8px;display:flex;flex-direction:column;gap:4px">
+            <span>{{ ra.serviceName }} · {{ money(ra.priceDop) }}</span>
+            @for (pl of ra.productItems || []; track pl.productId) {
+              <span>{{ pl.qty }}× {{ pl.name }} · {{ money(pl.qty * pl.unitPriceDop) }}</span>
+            }
+            @if ((ra.depositPaidDop || 0) > 0) {
+              <span style="color:var(--pj-gold)">Depósito aplicado: −{{ money(ra.depositPaidDop || 0) }}</span>
+            }
+            <strong style="color:var(--pj-gold);margin-top:4px">Total: {{ money((ra.priceDop || 0) + (ra.productsTotalDop || 0)) }}</strong>
+          </div>
+        } @else if (receiptOrder(); as ro) {
+          <strong style="color:var(--pj-light)">{{ ro.orderCode }} · {{ ro.shopName }}</strong>
+          <small style="color:var(--pj-muted)">{{ orderStatusLabel(ro.status) }} · {{ ro.paymentMethod }}</small>
+          <div style="border-top:1px solid var(--pj-line);padding-top:8px;display:flex;flex-direction:column;gap:4px">
+            @for (line of ro.items; track line.productId) {
+              <span>{{ line.qty }}× {{ line.name }} · {{ money(line.qty * line.unitPriceDop) }}</span>
+            }
+            <strong style="color:var(--pj-gold);margin-top:4px">Total: {{ money(ro.totalDop) }}</strong>
+          </div>
+        }
+      </div>
+    </ng-template>
+  </ion-modal>
 </ion-content>

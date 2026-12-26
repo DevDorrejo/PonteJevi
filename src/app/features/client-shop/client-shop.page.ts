@@ -37,7 +37,7 @@ export class ClientShopPage {
   store = inject(BarbershopStoreService);
 
   shopId = signal<string>('');
-  activeTab = signal<'services' | 'team' | 'store' | 'reviews'>('services');
+  activeTab = signal<'services' | 'team' | 'portfolio' | 'store' | 'reviews'>('services');
   isBookingOpen = signal(false);
   bookingBarberId = signal<string | null>(null);
   isGalleryOpen = signal(false);
@@ -57,6 +57,7 @@ export class ClientShopPage {
     this.store.getActiveProductsForShop(this.shopId()).filter((p) => p.active && p.stockQty > 0).slice(0, 6)
   );
   reviews = computed<PublicShopReview[]>(() => this.store.shopReviewsByShop()[this.shopId()] ?? []);
+  portfolio = computed(() => this.store.getPortfolioForShop(this.shopId()));
 
   shopStatus = computed(() => {
     const s = this.shop();
@@ -115,8 +116,11 @@ export class ClientShopPage {
     }
   }
 
-  async selectTab(tab: 'services' | 'team' | 'store' | 'reviews'): Promise<void> {
+  async selectTab(tab: 'services' | 'team' | 'portfolio' | 'store' | 'reviews'): Promise<void> {
     this.activeTab.set(tab);
+    if (tab === 'portfolio' && this.portfolio().length === 0) {
+      await this.store.loadShopPortfolio(this.shopId());
+    }
     if (tab === 'reviews' && this.reviews().length === 0) {
       await this.loadReviews();
     }

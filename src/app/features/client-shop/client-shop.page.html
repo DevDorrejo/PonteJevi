@@ -81,6 +81,9 @@
         <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'team'" [class.active]="activeTab() === 'team'" (click)="selectTab('team')">
           {{ verticalCopy().specialistPlural }} ({{ barbers().length }})
         </button>
+        <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'portfolio'" [class.active]="activeTab() === 'portfolio'" (click)="selectTab('portfolio')">
+          Portafolio
+        </button>
         @if (hasActiveStore()) {
           <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'store'" [class.active]="activeTab() === 'store'" (click)="selectTab('store')">
             Tienda
@@ -134,6 +137,25 @@
             </article>
           }
         </div>
+      } @else if (activeTab() === 'portfolio') {
+        <section class="pj-section-block">
+          <h2>Trabajos recientes</h2>
+          @if (portfolio().length === 0) {
+            <div class="pj-empty-box"><p>Este local aún no ha subido fotos a su portafolio.</p></div>
+          } @else {
+            <div class="pj-grid">
+              @for (ph of portfolio(); track ph.id) {
+                <article class="pj-service-card">
+                  <img [src]="thumbnailUrl(ph.imageUrl)" [alt]="ph.caption || ph.category || 'Trabajo'" class="pj-srv-thumb" />
+                  <div class="pj-srv-meta">
+                    <strong>{{ ph.caption || 'Trabajo realizado' }}</strong>
+                    <span class="pj-srv-sub">{{ ph.category || 'Trabajo' }}</span>
+                  </div>
+                </article>
+              }
+            </div>
+          }
+        </section>
       } @else if (activeTab() === 'store') {
         <section class="pj-section-block">
           <div class="pj-section-head">

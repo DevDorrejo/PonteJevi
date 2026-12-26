@@ -42,26 +42,33 @@
           @if (activeServicesForSelected().length === 0) {
             <div class="pj-closed-day-box">
               <ion-icon name="cut-outline" aria-hidden="true"></ion-icon>
-              <span>Este barbero aún no tiene cortes activos. Elige otro barbero.</span>
+              <span>Este especialista aún no tiene servicios activos. Elige otro.</span>
             </div>
           } @else {
+            <p style="margin:0 0 6px;font-size:0.85rem;color:var(--pj-muted)">Puedes seleccionar uno o varios servicios para armar tu combo.</p>
             <div class="pj-cut-grid">
               @for (srv of activeServicesForSelected(); track srv.id) {
                 <button
                   type="button"
                   class="pj-cut-card"
-                  [class.selected]="selectedServiceId() === srv.id"
+                  [class.selected]="isServiceSelected(srv.id)"
+                  [attr.aria-pressed]="isServiceSelected(srv.id)"
                   (click)="selectService(srv)"
                 >
                   <img [src]="serviceImage(srv)" [alt]="srv.name" class="pj-cut-thumb" />
                   <div class="pj-cut-meta">
                     <strong>{{ srv.name }}</strong>
-                    <span>{{ srv.durationMinutes }} min</span>
+                    <span>{{ srv.durationMinutes }} min @if (srv.requiresDeposit && (srv.depositDop || 0) > 0) { · Dep. RD$ {{ srv.depositDop }} }</span>
                     <span class="pj-cut-price">{{ cutPriceLabel(srv) }}</span>
                   </div>
                 </button>
               }
             </div>
+            @if (comboSummary().depositRequiredDop > 0) {
+              <p style="margin:8px 0 0;padding:8px 12px;border-radius:10px;border:1px solid rgba(218,185,120,0.45);background:rgba(218,185,120,0.12);color:var(--pj-gold);font-size:0.875rem">
+                Requiere depósito de <strong>RD$ {{ comboSummary().depositRequiredDop }}</strong> para confirmar. Subirás el comprobante en Inicio.
+              </p>
+            }
           }
 
           <div class="pj-cal-header">
@@ -234,7 +241,7 @@
         @if (selectedServiceObj(); as selSrv) {
           <div class="pj-book-summary">
             <strong>
-              {{ selSrv.name }} · {{ cutPriceLabel(selSrv) }}
+              {{ comboSummary().serviceName || selSrv.name }} · {{ comboSummary().totalDurationMinutes }} min · RD$ {{ comboSummary().totalPriceDop }}
               @if (selectedProductsTotalDop() > 0) {
                 + Prod. RD$ {{ selectedProductsTotalDop() }}
               }

@@ -108,6 +108,30 @@
       </details>
     }
 
+    <details class="pj-shop-card" style="margin-top:12px">
+      <summary class="pj-type-section">Portafolio de trabajos ({{ portfolioPhotos().length }})</summary>
+      <div style="display:flex;flex-direction:column;gap:10px;padding-top:10px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <input type="text" [(ngModel)]="portfolioCaption" placeholder="Descripción breve (opcional)" style="flex:1;min-width:160px;min-height:44px;border-radius:10px;border:1px solid var(--pj-line);background:var(--pj-bg);color:var(--pj-light);padding:0 10px" />
+          <label class="pj-add-btn" style="cursor:pointer;margin:0">
+            <ion-icon name="camera-outline" aria-hidden="true"></ion-icon>
+            <span>Subir foto</span>
+            <input type="file" accept="image/*" hidden (change)="onPortfolioPhotoPicked($event)" />
+          </label>
+        </div>
+        @if (portfolioPhotos().length > 0) {
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px">
+            @for (ph of portfolioPhotos(); track ph.id) {
+              <div style="position:relative;border-radius:10px;overflow:hidden;border:1px solid var(--pj-line)">
+                <img [src]="ph.imageUrl" [alt]="ph.caption || 'Trabajo'" style="width:100%;height:88px;object-fit:cover;display:block" />
+                <button type="button" (click)="deletePortfolioPhoto(ph.id)" aria-label="Eliminar foto" style="position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:999px;border:0;background:rgba(16,17,19,0.85);color:#fff;cursor:pointer">×</button>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </details>
+
   </div>
 
   <!-- Photo-First Cut Modal -->
@@ -162,6 +186,15 @@
             <label class="pj-field"><span>Duración (min, máx 600)</span><input type="number" [(ngModel)]="cutDuration" min="5" max="600" /></label>
           </div>
           <label class="pj-field"><span>Precio (RD$ · opcional)</span><input type="number" [(ngModel)]="cutPrice" min="0" placeholder="A convenir" /></label>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px">
+            <label style="display:flex;align-items:center;gap:8px;color:var(--pj-light);font-size:0.95rem">
+              <input type="checkbox" [(ngModel)]="cutRequiresDeposit" />
+              <span>Requiere depósito para confirmar</span>
+            </label>
+          </div>
+          @if (cutRequiresDeposit) {
+            <label class="pj-field"><span>Depósito requerido (RD$)</span><input type="number" [(ngModel)]="cutDepositDop" min="0" placeholder="Ej. 500" /></label>
+          }
         </div>
 
         <div class="pj-tabbed-footer">

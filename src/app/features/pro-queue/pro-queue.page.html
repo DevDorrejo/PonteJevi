@@ -211,9 +211,21 @@
                 @if (det.productsTotalDop) {
                   <span> · Productos: {{ money(det.productsTotalDop) }}</span>
                 }
+                @if ((det.depositRequiredDop || 0) > 0) {
+                  <span> · Depósito: {{ money(det.depositRequiredDop || 0) }} ({{ det.depositVerified ? 'Verificado' : 'Pendiente' }})</span>
+                }
               </div>
               <strong class="pj-gold-total">Total: {{ money(ticketTotal(det)) }}</strong>
             </div>
+
+            @if ((det.depositRequiredDop || 0) > 0 && !det.depositVerified) {
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+                @if (det.depositReceiptImage) {
+                  <button type="button" class="pj-act-dark" (click)="viewDepositReceipt(det)">Ver comprobante</button>
+                }
+                <button type="button" class="pj-act-gold" (click)="verifyDeposit(det, true)">Confirmar depósito y cita</button>
+              </div>
+            }
 
             @if (plan().hasStore && availableProducts().length > 0) {
               <select class="pj-add-prod-select" (change)="attachProduct(det, $event)">
@@ -539,8 +551,11 @@
                 @if (checkoutTipDop() > 0) {
                   <div><span>Propina</span><strong>{{ money(checkoutTipDop()) }}</strong></div>
                 }
+                @if ((checkoutAppointment()?.depositPaidDop || 0) > 0) {
+                  <div><span>Depósito aplicado</span><strong>−{{ money(checkoutAppointment()?.depositPaidDop || 0) }}</strong></div>
+                }
                 <div class="pj-checkout-total">
-                  <span>Total a cobrar</span>
+                  <span>Saldo a cobrar</span>
                   <strong>{{ money(checkoutTotalDop()) }}</strong>
                 </div>
               </div>

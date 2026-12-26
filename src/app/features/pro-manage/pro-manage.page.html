@@ -453,6 +453,15 @@
             <label class="pj-field"><span>Minutos (máx 600)</span><input type="number" [(ngModel)]="srvDuration" min="5" max="600" /></label>
           </div>
           <label class="pj-field"><span>Precio (RD$ · opcional)</span><input type="number" [(ngModel)]="srvPrice" min="0" placeholder="A convenir" /></label>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px">
+            <label style="display:flex;align-items:center;gap:8px;color:var(--pj-light);font-size:0.95rem">
+              <input type="checkbox" [(ngModel)]="srvRequiresDeposit" />
+              <span>Requiere depósito para confirmar</span>
+            </label>
+          </div>
+          @if (srvRequiresDeposit) {
+            <label class="pj-field"><span>Depósito requerido (RD$)</span><input type="number" [(ngModel)]="srvDepositDop" min="0" placeholder="Ej. 500" /></label>
+          }
         </div>
 
         <div class="pj-tabbed-footer">

@@ -375,12 +375,15 @@ export class ClientExplorePage implements OnInit, OnDestroy {
     }
   }
 
+  isFavorite(barberId: string): boolean {
+    return this.store.favoriteBarberIds().has(barberId);
+  }
+
   async toggleFavorite(barber: BarberProfile): Promise<void> {
-    const nextId = this.trustedBarberId() === barber.id ? null : barber.id;
-    this.store.setTrustedBarber(nextId);
+    const added = await this.store.toggleFavoriteBarber(barber.id);
     await this.appToast.show(
-      nextId
-        ? `${barber.name} guardado como tu favorito`
+      added
+        ? `${barber.name} agregado a tus favoritos`
         : `${barber.name} quitado de favoritos`
     );
   }
