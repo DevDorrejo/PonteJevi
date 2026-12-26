@@ -30,10 +30,13 @@ import { EmailChangeCardComponent } from '../../shared/components/email-change-c
 import { ReportIssueCardComponent } from '../../shared/components/report-issue-modal/report-issue-modal.component';
 import { PhoneMaskDirective } from '../../shared/directives/phone-mask.directive';
 
+import { NotificationSettingsComponent } from '../../shared/components/notification-settings.component';
+
 @Component({
   selector: 'app-pro-settings',
   standalone: true,
   imports: [
+    NotificationSettingsComponent,
     CommonModule,
     FormsModule,
     RouterLink,

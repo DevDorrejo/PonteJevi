@@ -87,3 +87,11 @@ npx cap sync android
   - **Sensores de movimiento (`@capacitor/motion` + `src/app/core/services/motion-sensor.service.ts`):** lectura en tiempo real de acelerómetro (`X`, `Y`, `Z`, gravedad y rotación) y orientación/giroscopio (`alpha`, `beta`, `gamma`), más gesto de sacudida configurable para refrescar el GPS.
 - **Permisos Android (`android/app/src/main/AndroidManifest.xml`):** `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` y `<uses-feature android:name="android.hardware.location.gps" android:required="false" />`.
 - **Verificación (`npm test`):** **26/26 pruebas unitarias aprobadas** (`tests/location.test.mjs`, `tests/connectivity.test.mjs`, `tests/offline-storage.test.mjs`) y compilación Android validada sobre Samsung Galaxy Tab S10 FE (`SM-X520`, Android 17).
+
+### Sincronización y notificaciones móviles
+
+Los turnos y mensajes pendientes permanecen en el dispositivo y se confirman cuando los acepta Supabase. Agenda e Inicio reciben cambios individuales de turnos. Clientes, Tienda e Historial cargan sus datos al abrirse.
+
+En Android, la configuración de notificaciones está en Perfil para clientes y en Ajustes para profesionales. Con el envío habilitado, los avisos de chat permiten responder desde la notificación en Android 7 o posterior. Explorar permite elegir categorías de servicios de forma opcional. Durante el registro, los usuarios pueden elegir un número disponible en Android o escribirlo en el campo de teléfono.
+
+La configuración de Firebase, el despacho y las comprobaciones por tipo de cuenta están en el [manual de operaciones](docs/ops/ADMIN_RUNBOOK.md#notificaciones-android-de-chat-y-turnos).

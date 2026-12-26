@@ -30,6 +30,8 @@ import { AppToastService } from '../../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../../core/services/barbershop-store.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 
+import { MobilePushService } from '../../../core/services/mobile-push.service';
+
 @Component({
   selector: 'app-client-booking-modal',
   standalone: true,
@@ -38,6 +40,7 @@ import { SupabaseService } from '../../../core/services/supabase.service';
   styleUrls: ['./client-booking-modal.component.scss'],
 })
 export class ClientBookingModalComponent implements OnChanges {
+  private push = inject(MobilePushService);
   private appToast = inject(AppToastService);
   private supabase = inject(SupabaseService);
   store = inject(BarbershopStoreService);
@@ -310,7 +313,10 @@ export class ClientBookingModalComponent implements OnChanges {
     const dismissed = await this.bookingModal?.dismiss();
     if (!dismissed) this.dismissed.emit();
     this.booked.emit(appointment);
-    void this.toast(message);
+    await this.store.waitForSave();
+    const current = this.store.appointments().find((item) => item.id === appointment.id);
+    void this.toast(current?.cloudWrite ? 'Turno guardado. Confirmación pendiente de sincronización.' : message);
+    void this.push.requestInContext();
   }
 
   private initForBarber(barber: BarberProfile): void {

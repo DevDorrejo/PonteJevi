@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ActionSheetController, AlertController, IonContent, IonIcon, IonModal } from '@ionic/angular/standalone';
@@ -31,6 +31,8 @@ import { SubscriptionPaywallGateComponent } from '../../shared/components/subscr
 import { PhoneMaskDirective } from '../../shared/directives/phone-mask.directive';
 import { SubscriptionService } from '../../core/services/subscription.service';
 
+import { MobilePushService } from '../../core/services/mobile-push.service';
+
 @Component({
   selector: 'app-pro-queue',
   standalone: true,
@@ -46,6 +48,7 @@ export class ProQueuePage implements OnInit, OnDestroy {
   private alertCtrl = inject(AlertController);
   private actionSheetCtrl = inject(ActionSheetController);
   private supabase = inject(SupabaseService);
+  private push = inject(MobilePushService);
   private tvClockTimer?: ReturnType<typeof setInterval>;
   store = inject(BarbershopStoreService);
   subscription = inject(SubscriptionService);
@@ -145,6 +148,16 @@ export class ProQueuePage implements OnInit, OnDestroy {
       return acc + dur;
     }, 0)
   );
+
+  constructor() {
+    effect(() => {
+      this.stopTvClock();
+      if (this.isTvBoardOpen() && this.push.foreground()) {
+        this.updateTvClock();
+        this.tvClockTimer = setInterval(() => this.updateTvClock(), 30_000);
+      }
+    });
+  }
 
   ngOnInit(): void {
     this.route.queryParamMap.subscribe((params) => {
@@ -333,15 +346,16 @@ export class ProQueuePage implements OnInit, OnDestroy {
   }
 
   openTvBoard(): void {
-    this.updateTvClock();
-    this.stopTvClock();
-    this.tvClockTimer = setInterval(() => this.updateTvClock(), 30_000);
     this.isTvBoardOpen.set(true);
   }
 
   closeTvBoard(): void {
     this.stopTvClock();
     this.isTvBoardOpen.set(false);
+  }
+
+  ionViewWillLeave(): void {
+    this.closeTvBoard();
   }
 
   ngOnDestroy(): void {
@@ -367,6 +381,8 @@ export class ProQueuePage implements OnInit, OnDestroy {
   }
 
   openBookClientModal(preselectClientId?: string): void {
+    void this.store.loadCloudSection('clients');
+    if (this.plan().hasStore) void this.store.loadCloudSection('products');
     const defaultBarber = this.ownerBarbers()[0] as BarberProfile | undefined;
     this.bookBarberId = defaultBarber?.id ?? '';
     this.bookServiceId = defaultBarber?.services.find((s) => s.active)?.id ?? '';

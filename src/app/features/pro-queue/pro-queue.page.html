@@ -108,6 +108,9 @@
               [class.selected-tablet]="activeDetail()?.id === appt.id"
               (click)="selectedAppointmentId.set(appt.id)"
             >
+              @if (appt.cloudWrite) {
+                <small>{{ appt.cloudWriteFailed ? 'Error de sincronización' : 'Pendiente de sincronización' }}</small>
+              }
               <div class="pj-card-top">
                 <div class="pj-badges">
                   <span class="pj-status-pill" [class.pill-green]="appt.status === 'in_service'" [class.pill-gold]="appt.status === 'called'">
@@ -138,7 +141,7 @@
                     class="pj-mobile-ref-btn"
                     (click)="$event.stopPropagation(); openReferenceZoom(appt.referenceImage)"
                   >
-                    <img [src]="appt.referenceImage" alt="Referencia del cliente" />
+                    <img loading="lazy" decoding="async" [src]="appt.referenceImage" alt="Referencia del cliente" />
                     <span>Ver foto de referencia</span>
                   </button>
                 }
@@ -193,7 +196,7 @@
               <div class="pj-det-right">
                 @if (det.referenceImage) {
                   <button type="button" class="pj-ref-thumb-btn" (click)="openReferenceZoom(det.referenceImage)" aria-label="Ver foto de referencia">
-                    <img [src]="det.referenceImage" alt="Referencia del cliente" />
+                    <img loading="lazy" decoding="async" [src]="det.referenceImage" alt="Referencia del cliente" />
                   </button>
                 }
                 @if (isNearShop(det)) {
@@ -402,7 +405,7 @@
       <div class="pj-tv-screen">
         <header class="pj-tv-header">
           <div class="pj-tv-brand">
-            <img src="assets/brand/ponte-jevi-icon.svg" alt="Ponte Jevi" class="pj-tv-logo" />
+            <img loading="lazy" decoding="async" src="assets/brand/ponte-jevi-icon.svg" alt="Ponte Jevi" class="pj-tv-logo" />
             <div>
               <h1>Turnos en vivo</h1>
               <p class="pj-type-subtitle">Pantalla de sala</p>
@@ -420,7 +423,7 @@
 
         @if (tvQrDataUrl(); as qrSrc) {
           <aside class="pj-tv-qr-card">
-            <img [src]="qrSrc" alt="QR de reserva" />
+            <img loading="lazy" decoding="async" [src]="qrSrc" alt="QR de reserva" />
             <div>
               <strong>Escanea para tu turno</strong>
               <span>Únete a la fila desde tu celular</span>
@@ -654,7 +657,7 @@
                 <input type="file" accept="image/*" hidden (change)="onReceiptPhotoSelected($event)" />
               </label>
               @if (checkoutReceiptImage(); as recUrl) {
-                <img [src]="recUrl" alt="Comprobante" style="width:100%;max-height:160px;object-fit:contain;border-radius:12px;border:1px solid var(--pj-line)" />
+                <img loading="lazy" decoding="async" [src]="recUrl" alt="Comprobante" style="width:100%;max-height:160px;object-fit:contain;border-radius:12px;border:1px solid var(--pj-line)" />
               }
             } @else if (checkoutStep() === 'card') {
               <div class="pj-checkout-summary">
@@ -774,7 +777,7 @@
           </button>
         </div>
         @if (zoomedRefImage(); as imgUrl) {
-          <img [src]="imgUrl" alt="Referencia ampliada" class="pj-zoom-img" />
+          <img loading="lazy" decoding="async" [src]="imgUrl" alt="Referencia ampliada" class="pj-zoom-img" />
         }
       </div>
     </ng-template>
@@ -795,7 +798,7 @@
         </div>
         @if (qrSvgDataUrl(); as qrSrc) {
           <div class="pj-qr-frame">
-            <img [src]="qrSrc" alt="Código QR de reserva" />
+            <img loading="lazy" decoding="async" [src]="qrSrc" alt="Código QR de reserva" />
           </div>
         }
         <p class="pj-qr-caption">

@@ -112,6 +112,9 @@ import { AppConfigService } from './core/services/app-config.service';
 import { AppToastService } from './core/services/app-toast.service';
 import { BarbershopStoreService } from './core/services/barbershop-store.service';
 import { ChatService } from './core/services/chat.service';
+import { GeolocationService } from './core/services/geolocation.service';
+import { RouteSyncService } from './core/services/route-sync.service';
+import { MobilePushService } from './core/services/mobile-push.service';
 import { NativeNotificationService } from './core/services/native-notification.service';
 import { NetworkService } from './core/services/network.service';
 import { SubscriptionService } from './core/services/subscription.service';
@@ -179,6 +182,9 @@ export class AppComponent implements OnInit, OnDestroy {
   private supabase = inject(SupabaseService);
   private chat = inject(ChatService);
   private nativeNotify = inject(NativeNotificationService);
+  private push = inject(MobilePushService);
+  private geo = inject(GeolocationService);
+  private routeSync = inject(RouteSyncService);
   private appToast = inject(AppToastService);
   private telemetry = inject(TelemetryService);
   appConfig = inject(AppConfigService);
@@ -245,6 +251,9 @@ export class AppComponent implements OnInit, OnDestroy {
   private selectBackSub?: Subscription;
   private capBackHandle?: PluginListenerHandle;
   private capUrlHandle?: PluginListenerHandle;
+  private capStateHandle?: PluginListenerHandle;
+  private visibilityChange = () => this.setForeground(!document.hidden);
+  private pushAppointment = signal<string | null>(null);
   private lastBackPressAt = 0;
   private lastHandledBackAt = 0;
   private lastSelectBackAt = 0;
@@ -378,10 +387,17 @@ export class AppComponent implements OnInit, OnDestroy {
       warningOutline,
     });
 
-    // Ask native notification permission once authenticated
     effect(() => {
-      if (this.store.isReady() && this.store.isAuthenticated()) {
-        void this.nativeNotify.ensurePermission();
+      const id = this.pushAppointment();
+      if (id && this.store.isReady() && this.store.isAuthenticated()) {
+        this.pushAppointment.set(null);
+        void this.router.navigate(['/turno', id]);
+      }
+    });
+
+    effect(() => {
+      if (this.currentUrl() === '/pro/queue' && this.push.available() && this.store.isAuthenticated()) {
+        void this.push.requestInContext();
       }
     });
 
@@ -480,6 +496,9 @@ export class AppComponent implements OnInit, OnDestroy {
       });
 
     if (Capacitor.isNativePlatform()) {
+      this.capStateHandle = await App.addListener('appStateChange', ({ isActive }) => {
+        this.ngZone.run(() => this.setForeground(isActive));
+      });
       try {
         await StatusBar.setOverlaysWebView({ overlay: false });
         await StatusBar.setStyle({ style: Style.Dark });
@@ -510,6 +529,7 @@ export class AppComponent implements OnInit, OnDestroy {
       }
     }
 
+    if (!Capacitor.isNativePlatform()) document.addEventListener('visibilitychange', this.visibilityChange);
     this.platformBackSub = this.platform.backButton.subscribeWithPriority(20, () => {
       void this.handleBackNavigation();
     });
@@ -537,6 +557,18 @@ export class AppComponent implements OnInit, OnDestroy {
     window.open(url, '_blank', 'noopener,noreferrer');
   }
 
+  private setForeground(active: boolean): void {
+    this.push.foreground.set(active);
+    this.store.setForeground(active);
+    this.chat.setForeground(active);
+    this.appConfig.setForeground(active);
+    this.subscription.setForeground(active);
+    if (!active) {
+      void this.geo.stopTracking();
+      this.routeSync.cancelPendingRoute();
+    }
+  }
+
   private async showLiveNotice(
     message: string,
     actionLabel: string,
@@ -544,7 +576,7 @@ export class AppComponent implements OnInit, OnDestroy {
     duration = 3800,
     title = 'Ponte Jevi'
   ): Promise<void> {
-    void this.nativeNotify.notify(title, message);
+    if (!this.push.registered() && !this.push.foreground()) void this.nativeNotify.notify(title, message);
     const toast = await this.toastCtrl.create({
       message,
       duration,
@@ -568,6 +600,8 @@ export class AppComponent implements OnInit, OnDestroy {
     this.selectBackSub?.unsubscribe();
     void this.capBackHandle?.remove();
     void this.capUrlHandle?.remove();
+    void this.capStateHandle?.remove();
+    document.removeEventListener('visibilitychange', this.visibilityChange);
     document.removeEventListener('focusin', this.onFocusIn, true);
     window.removeEventListener('pj-keyboard-change', this.onKeyboardChange);
     window.visualViewport?.removeEventListener('resize', this.onViewportResize);
@@ -604,6 +638,11 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   private async handleIncomingDeepLink(rawUrl: string): Promise<void> {
+    const appointmentLink = /^pontejevi:\/\/turno\/([0-9a-f-]{36})(?:\?.*)?$/i.exec(rawUrl);
+    if (appointmentLink) {
+      this.pushAppointment.set(appointmentLink[1]);
+      return;
+    }
     // Handle Supabase Google OAuth PKCE callback on Android
     if (/^pontejevi:\/\/auth-callback/i.test(rawUrl)) {
       try {

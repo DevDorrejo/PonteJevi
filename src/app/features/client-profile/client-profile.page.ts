@@ -16,10 +16,13 @@ import { PhoneMaskDirective } from '../../shared/directives/phone-mask.directive
 
 const DEFAULT_HOME_REF: GeoPoint = { latitude: 18.4721, longitude: -69.9396 };
 
+import { NotificationSettingsComponent } from '../../shared/components/notification-settings.component';
+
 @Component({
   selector: 'app-client-profile',
   standalone: true,
   imports: [
+    NotificationSettingsComponent,
     CommonModule,
     FormsModule,
     IonContent,
@@ -62,6 +65,10 @@ export class ClientProfilePage implements OnInit {
       }))
       .sort((a, b) => (a.distanceMeters ?? 999_999) - (b.distanceMeters ?? 999_999));
   });
+
+  ionViewWillEnter(): void {
+    void this.store.refreshCloudAppointments(true);
+  }
 
   ngOnInit(): void {
     const user = this.store.currentUser();

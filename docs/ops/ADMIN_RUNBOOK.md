@@ -104,3 +104,40 @@ select public.admin_run_ops_maintenance();
 2. Review the attached `DiagnosticSnapshot` (app version, platform, online status, subscription/paywall state, offline queue length, `lastSyncError`, and `recentErrorFingerprints`).
 3. Click **Inspeccionar usuario** to jump to `/admin/users/:id` (read-only view of Auth metadata, subscription/payments/events, shops/barbers, recent appointments, error logs, tickets, and 5-bucket storage counts).
 4. Cross-reference matching fingerprints in `/admin/diagnostics`, resolve once mitigated, and update the ticket status + internal notes.
+
+## Notificaciones Android de chat y turnos
+
+Primero aplica las migraciones `013` a `015` en el entorno de prueba. El APK de ese entorno requiere la configuración Firebase correspondiente al identificador Android `com.pontejevi.app` y la URL y clave pública del proyecto Supabase de pruebas. Proporciona `android/app/google-services.json` al entorno de compilación. Los valores de la cuenta de servicio se cargan exclusivamente en los secretos de la función.
+
+- `FCM_PROJECT_ID` identifica el proyecto de Firebase.
+- `FCM_SERVICE_ACCOUNT` contiene el JSON de una cuenta autorizada para enviar mensajes a ese proyecto.
+- `MOBILE_PUSH_DISPATCH_SECRET` autentica exclusivamente el despacho interno. Usa un valor aleatorio y guarda el mismo valor en Supabase Vault como `mobile_push_dispatch_secret`.
+- Guarda en Vault la URL del endpoint de pruebas, incluido `/functions/v1/mobile-notifications`, como `mobile_push_dispatch_url`.
+- Despliega `mobile-notifications` con `--no-verify-jwt`. La función verifica la sesión de Supabase durante el registro y la credencial restringida a la instalación para vista previa, respuesta y baja.
+
+Programa el despacho en el servidor con Supabase Cron y `pg_net`. Empieza con la bandera `mobile_push` desactivada. La misma bandera controla la captura de eventos y el acceso desde el dispositivo.
+
+```sql
+select cron.schedule('pontejevi-mobile-push', '10 seconds', $job$
+  select net.http_post(
+    url := endpoint.decrypted_secret,
+    headers := jsonb_build_object('Content-Type', 'application/json',
+                                  'Authorization', 'Bearer ' || credential.decrypted_secret),
+    body := '{"operation":"dispatch"}'::jsonb,
+    timeout_milliseconds := 5000
+  )
+  from vault.decrypted_secrets endpoint
+  cross join vault.decrypted_secrets credential
+  where endpoint.name = 'mobile_push_dispatch_url'
+    and credential.name = 'mobile_push_dispatch_secret'
+    and exists (select 1 from public.app_config where id = 1 and feature_flags @> '{"mobile_push":true}');
+$job$);
+```
+
+En el entorno de prueba, habilita `mobile_push` desde la configuración de la aplicación antes de registrar dispositivos. La función reintenta entregas temporales y retira tokens inválidos. Para detener el envío, desactiva la bandera. Revisa la antigüedad de los eventos pendientes, los reintentos y las entregas aceptadas por FCM de forma agregada. La aceptación por FCM y la presentación en el dispositivo son mediciones distintas.
+
+### Verificación en un teléfono y una tableta
+
+1. Con un cliente, un barbero independiente y un propietario con al menos dos sucursales, verifica alta, cambio de hora, cancelación, llamada a silla y chat. Prueba Wi-Fi y datos móviles, la app visible y en segundo plano, y el envío desde una notificación con la pantalla bloqueada.
+2. Prueba que una respuesta pendiente se envíe una sola vez al recuperar conexión. Verifica la pérdida de permiso Android, rotación de token, cambio de cuenta y un cliente sin número disponible en el selector. Android vuelve a recibir avisos después de abrir manualmente una app detenida desde Ajustes.
+3. En cada dispositivo compara tres repeticiones de inicio en frío, cinco minutos de navegación o agenda y quince minutos en segundo plano. Mantén la misma red, brillo y base de datos en las dos versiones. Registra bytes por UID de Android o del perfilador, solicitudes de la app, actividad de ubicación y latencia de un cambio en agenda. Comprueba que un cambio individual de turno no recargue el catálogo, tienda ni finanzas y que no haya rastreo periódico en reposo. Anota resultados por rol y modelo de dispositivo.

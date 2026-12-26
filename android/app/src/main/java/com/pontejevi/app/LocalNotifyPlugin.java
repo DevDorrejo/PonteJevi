@@ -39,6 +39,13 @@ public class LocalNotifyPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void permissionStatus(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("granted", hasNotificationPermission() && NotificationManagerCompat.from(getContext()).areNotificationsEnabled());
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void ensurePermission(PluginCall call) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             JSObject ret = new JSObject();

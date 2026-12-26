@@ -18,6 +18,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DeviceSettingsPlugin.class);
         registerPlugin(GoogleAccountPickerPlugin.class);
         registerPlugin(LocalNotifyPlugin.class);
+        registerPlugin(MobilePushPlugin.class);
         super.onCreate(savedInstanceState);
 
         final int brandBg = Color.parseColor("#101113");
@@ -62,6 +63,18 @@ public class MainActivity extends BridgeActivity {
             });
             ViewCompat.requestApplyInsets(contentView);
         }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        MobileMessagingService.foreground = true;
+    }
+
+    @Override
+    public void onPause() {
+        MobileMessagingService.foreground = false;
+        super.onPause();
     }
 
     private static final class WindowCompatHelper {
