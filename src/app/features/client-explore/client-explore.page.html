@@ -56,6 +56,26 @@
       </div>
     }
 
+    @if (viewMode() === 'list' && serviceCategories().length) {
+      <section class="pj-service-preferences" aria-label="Servicios que te interesan">
+        @if (isEditingServicePreferences() || servicePreferences() === undefined) {
+          <h2>¿Qué servicios te interesan?</h2>
+          <p>Encuentra más rápido quién ofrece los servicios que buscas.</p>
+          <div class="pj-preference-options">
+            @for (category of serviceCategories(); track category) {
+              <button type="button" [attr.aria-pressed]="preferenceDraft().includes(category)"
+                (click)="toggleServicePreference(category)">{{ category }}</button>
+            }
+          </div>
+          <button type="button" (click)="saveServicePreferences(preferenceDraft())">Guardar</button>
+          <button type="button" (click)="saveServicePreferences([])">{{ servicePreferences()?.length ? 'Quitar preferencias' : 'Omitir' }}</button>
+        } @else {
+          <button type="button" (click)="editServicePreferences()">Servicios que te interesan</button>
+          @if (servicePreferences()?.length) { <small>Coincidencias primero</small> }
+        }
+      </section>
+    }
+
     <div class="pj-exp-controls">
       <label class="pj-exp-search">
         <ion-icon name="search-outline" aria-hidden="true"></ion-icon>
@@ -134,7 +154,7 @@
           <div class="pj-card-top">
             <div class="pj-shop-badge">
               @if (item.shop.photos?.length) {
-                <img [src]="item.shop.photos![0]" [alt]="item.shop.name" />
+                <img loading="lazy" decoding="async" [src]="thumbnailUrl(item.shop.photos![0])" [alt]="item.shop.name" />
               } @else {
                 <ion-icon name="storefront-outline" aria-hidden="true"></ion-icon>
               }
@@ -182,7 +202,7 @@
             <div class="pj-card-top">
               <div class="pj-shop-badge">
                 @if (item.shop.photos?.length) {
-                  <img [src]="item.shop.photos![0]" [alt]="item.shop.name" />
+                  <img loading="lazy" decoding="async" [src]="thumbnailUrl(item.shop.photos![0])" [alt]="item.shop.name" />
                 } @else {
                   <ion-icon name="storefront-outline" aria-hidden="true"></ion-icon>
                 }

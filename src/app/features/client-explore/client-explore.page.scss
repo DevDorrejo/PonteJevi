@@ -577,3 +577,38 @@
   border-color: rgba(218, 185, 120, 0.7);
   transform: scale(0.992);
 }
+
+.pj-service-preferences {
+  background: var(--pj-panel);
+  border: 1px solid var(--pj-line);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+
+  h2 {
+    margin: 0;
+    color: var(--pj-gold);
+    font-size: 1.125rem;
+  }
+
+  button {
+    min-height: 48px;
+    margin: 2px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid var(--pj-line);
+    background: var(--pj-bg);
+    color: var(--pj-light);
+    font: inherit;
+  }
+
+  button[aria-pressed='true'] {
+    border-color: var(--pj-gold);
+    color: var(--pj-gold);
+  }
+}
+
+.pj-preference-options {
+  display: flex;
+  flex-wrap: wrap;
+}

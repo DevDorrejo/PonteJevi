@@ -53,6 +53,8 @@ interface BarberWithMeta {
   statusLabel: string;
 }
 
+import { thumbnailUrl } from '../../core/services/supabase.service';
+
 @Component({
   selector: 'app-client-explore',
   standalone: true,
@@ -61,6 +63,7 @@ interface BarberWithMeta {
   styleUrls: ['./client-explore.page.scss'],
 })
 export class ClientExplorePage implements OnInit, OnDestroy {
+  readonly thumbnailUrl = thumbnailUrl;
   @ViewChild('nearbyMap') nearbyMapHost?: ElementRef<HTMLDivElement>;
 
   private route = inject(ActivatedRoute);
@@ -82,11 +85,42 @@ export class ClientExplorePage implements OnInit, OnDestroy {
   isBookingOpen = signal(false);
   bookingBarberId = signal<string | null>(null);
 
+  isEditingServicePreferences = signal(false);
+  preferenceDraft = signal<string[]>([]);
+  servicePreferences = computed(() => this.store.currentUser()?.preferredServiceCategories);
+  serviceCategories = computed(() => [...new Set(this.store.barbers().flatMap((barber) =>
+    barber.services.filter((service) => service.active && !service.deletedAt)
+      .map((service) => service.category.trim()).filter(Boolean)
+  ))].sort((left, right) => left.localeCompare(right, 'es')));
+
+  editServicePreferences(): void {
+    this.preferenceDraft.set(this.servicePreferences() ?? []);
+    this.isEditingServicePreferences.set(true);
+  }
+
+  toggleServicePreference(category: string): void {
+    this.preferenceDraft.update((draft) => draft.includes(category)
+      ? draft.filter((value) => value !== category)
+      : draft.length < 20 ? [...draft, category] : draft);
+  }
+
+  saveServicePreferences(values: string[]): void {
+    this.store.setPreferredServiceCategories(values);
+    this.isEditingServicePreferences.set(false);
+  }
+
+  matchesServicePreferences(barber: BarberProfile): boolean {
+    const preferences = this.servicePreferences() ?? [];
+    return barber.services.some((service) => service.active && !service.deletedAt
+      && preferences.includes(service.category.trim()));
+  }
+
   private map?: L.Map;
   private tileLayer?: L.TileLayer;
   private markersLayer?: L.LayerGroup;
   private userLayer?: L.LayerGroup;
   private hasFittedMap = false;
+  private mapTimer?: ReturnType<typeof setTimeout>;
 
   hasRealLocation = computed(() => Boolean(this.geo.currentPosition()));
   trustedBarberId = computed(() => this.store.currentUser()?.trustedBarberId ?? null);
@@ -135,6 +169,9 @@ export class ClientExplorePage implements OnInit, OnDestroy {
           .includes(q);
       })
       .sort((a, b) => {
+        const preference = Number(b.barbers.some((barber) => this.matchesServicePreferences(barber)))
+          - Number(a.barbers.some((barber) => this.matchesServicePreferences(barber)));
+        if (preference) return preference;
         if (sortMode === 'fastest') {
           const availability = Number(b.isOpen && b.barbers.some((barber) => barber.isAvailable)) -
             Number(a.isOpen && a.barbers.some((barber) => barber.isAvailable));
@@ -190,6 +227,8 @@ export class ClientExplorePage implements OnInit, OnDestroy {
           .includes(q);
       })
       .sort((a, b) => {
+        const preference = Number(this.matchesServicePreferences(b.barber)) - Number(this.matchesServicePreferences(a.barber));
+        if (preference) return preference;
         if (sortMode === 'fastest') {
           const availability = Number(b.isOpen && b.barber.isAvailable) -
             Number(a.isOpen && a.barber.isAvailable);
@@ -226,6 +265,14 @@ export class ClientExplorePage implements OnInit, OnDestroy {
     }
   }
 
+  ionViewDidEnter(): void {
+    if (this.viewMode() === 'map') this.scheduleMap();
+  }
+
+  ionViewWillLeave(): void {
+    this.destroyMap();
+  }
+
   ngOnDestroy(): void {
     this.destroyMap();
   }
@@ -236,7 +283,7 @@ export class ClientExplorePage implements OnInit, OnDestroy {
     if (mode === 'list') {
       this.destroyMap();
     } else {
-      setTimeout(() => this.initMap(), 80);
+      this.scheduleMap();
     }
   }
 
@@ -286,7 +333,7 @@ export class ClientExplorePage implements OnInit, OnDestroy {
   async locateNow(): Promise<void> {
     this.isLocating.set(true);
     try {
-      await this.locationPrompt.requestCurrentLocationWithPrompt();
+      await this.locationPrompt.requestCurrentLocationWithPrompt({ highAccuracy: false });
       const pos = this.geo.currentPosition();
       if (this.map && pos) {
         this.hasFittedMap = false;
@@ -321,7 +368,13 @@ export class ClientExplorePage implements OnInit, OnDestroy {
     void this.router.navigateByUrl('/client/home');
   }
 
+  private scheduleMap(): void {
+    clearTimeout(this.mapTimer);
+    this.mapTimer = setTimeout(() => this.initMap(), 80);
+  }
+
   private destroyMap(): void {
+    clearTimeout(this.mapTimer);
     this.map?.remove();
     this.map = undefined;
     this.tileLayer = undefined;

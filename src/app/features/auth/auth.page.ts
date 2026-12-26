@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import {
   IonContent,
   IonIcon,
@@ -24,6 +24,7 @@ import {
   composeInternationalPhone,
   getCountryOption,
   isValidPhoneNumber,
+  splitPhoneWithCountry,
 } from '../../core/models/phone.model';
 import { environment } from '../../../environments/environment';
 import { AppToastService } from '../../core/services/app-toast.service';
@@ -36,6 +37,8 @@ import {
   GOOGLE_DEMO_ACCOUNTS,
 } from '../../core/services/barbershop-store.service';
 import { PhoneMaskDirective } from '../../shared/directives/phone-mask.directive';
+
+const PhoneHint = registerPlugin<{ pickPhoneNumber(): Promise<{ phone?: string }> }>('GoogleAccountPicker');
 
 @Component({
   selector: 'app-auth',
@@ -349,6 +352,24 @@ export class AuthPage implements OnInit, OnDestroy {
     if (role === 'shop_owner') return 'Propietario de Barbería';
     if (role === 'barber') return 'Barbero Independiente';
     return 'Cliente';
+  }
+
+  readonly canSuggestPhone = Capacitor.getPlatform() === 'android';
+
+  async pickOnboardingPhone(): Promise<void> {
+    if (!this.canSuggestPhone || this.onboardingPhone.trim()) return;
+    try {
+      const { phone } = await PhoneHint.pickPhoneNumber();
+      if (!phone || this.onboardingStep() !== 2 || this.onboardingPhone.trim()) return;
+      const parsed = splitPhoneWithCountry(phone);
+      if (!isValidPhoneNumber(parsed.localNumber, parsed.dialCode)) return;
+      this.onboardingCountryCode = parsed.countryCode;
+      this.onboardingPhone = parsed.localNumber;
+      this.authError.set(null);
+      this.onboardingErrorField.set(null);
+    } catch {
+      // La entrada manual queda disponible.
+    }
   }
 
   async completeOnboarding(): Promise<void> {

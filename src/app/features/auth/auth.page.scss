@@ -576,3 +576,11 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+.pj-phone-hint {
+  min-height: 48px;
+  padding: 0 12px;
+  background: transparent;
+  color: var(--pj-gold);
+  font: inherit;
+}

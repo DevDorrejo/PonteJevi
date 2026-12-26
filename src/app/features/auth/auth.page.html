@@ -218,6 +218,9 @@
               required
             />
           </div>
+            @if (canSuggestPhone && !onboardingPhone.trim()) {
+              <button type="button" class="pj-phone-hint" (click)="pickOnboardingPhone()">Usar mi número</button>
+            }
             @if (onboardingErrorField() === 'phone' && authError()) {
               <small id="onboarding-phone-error" class="pj-error-text" role="alert">{{ authError() }}</small>
             }

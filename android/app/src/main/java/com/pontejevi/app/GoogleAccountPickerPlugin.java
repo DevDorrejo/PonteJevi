@@ -29,6 +29,52 @@ import java.util.concurrent.Executors;
 @CapacitorPlugin(name = "GoogleAccountPicker")
 public class GoogleAccountPickerPlugin extends Plugin {
 
+    private androidx.activity.result.ActivityResultLauncher<androidx.activity.result.IntentSenderRequest> phoneLauncher;
+    private PluginCall phoneCall;
+
+    @Override
+    public void load() {
+        phoneLauncher = bridge.registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult(),
+            this::onPhoneNumberPicked);
+    }
+
+    @PluginMethod
+    public void pickPhoneNumber(PluginCall call) {
+        com.google.android.gms.auth.api.identity.Identity.getSignInClient(getActivity())
+            .getPhoneNumberHintIntent(com.google.android.gms.auth.api.identity.GetPhoneNumberHintIntentRequest.builder().build())
+            .addOnSuccessListener(pending -> {
+                try {
+                    if (phoneCall != null) {
+                        call.resolve(new JSObject());
+                        return;
+                    }
+                    phoneCall = call;
+                    phoneLauncher.launch(new androidx.activity.result.IntentSenderRequest.Builder(pending).build());
+                } catch (Exception ignored) {
+                    phoneCall = null;
+                    call.resolve(new JSObject());
+                }
+            })
+            .addOnFailureListener(error -> call.resolve(new JSObject()));
+    }
+
+    private void onPhoneNumberPicked(androidx.activity.result.ActivityResult result) {
+        PluginCall call = phoneCall;
+        phoneCall = null;
+        if (call == null) return;
+        JSObject response = new JSObject();
+        if (result.getResultCode() == android.app.Activity.RESULT_OK && result.getData() != null) {
+            try {
+                response.put("phone", com.google.android.gms.auth.api.identity.Identity
+                    .getSignInClient(getActivity()).getPhoneNumberFromIntent(result.getData()));
+            } catch (com.google.android.gms.common.api.ApiException ignored) {
+                // La entrada manual queda disponible.
+            }
+        }
+        call.resolve(response);
+    }
+
     @PluginMethod
     public void pickGoogleAccount(PluginCall call) {
         try {
