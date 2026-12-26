@@ -83,6 +83,18 @@ export const routes: Routes = [
       import('./features/client-explore/client-explore.page').then((m) => m.ClientExplorePage),
   },
   {
+    path: 'client/shop/:shopId',
+    canActivate: [requireClientGuard],
+    loadComponent: () =>
+      import('./features/client-shop/client-shop.page').then((m) => m.ClientShopPage),
+  },
+  {
+    path: 'client/store/:shopId',
+    canActivate: [requireClientGuard],
+    loadComponent: () =>
+      import('./features/client-store/client-store.page').then((m) => m.ClientStorePage),
+  },
+  {
     path: 'client/arrival',
     canActivate: [requireClientGuard],
     loadComponent: () =>

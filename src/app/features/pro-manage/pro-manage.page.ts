@@ -7,16 +7,20 @@ import { formatDop } from '../../core/models/analytics.model';
 import { openExternalNavigationApp } from '../../core/models/osm.model';
 import {
   BarberProfile,
-  CUT_PRESETS,
+  BusinessType,
   ChairSlotStatus,
   DEFAULT_GEOFENCE_ALERT_METERS,
   DEFAULT_SHOP_CHAIR_COUNT,
   MAX_SHOP_CHAIR_COUNT,
   ScheduleOverride,
   ServiceItem,
+  ServicePriceType,
   ShopItem,
   formatChairLabel,
   getPresetImageUrl,
+  getServicePresetsForBusiness,
+  normalizeBusinessType,
+  normalizeServicePriceType,
   parseChairNumber,
 } from '../../core/models/barber.model';
 import { AppToastService } from '../../core/services/app-toast.service';
@@ -56,7 +60,8 @@ export class ProManagePage {
   store = inject(BarbershopStoreService);
   subscription = inject(SubscriptionService);
 
-  presets = CUT_PRESETS;
+  verticalCopy = computed(() => this.store.ownerVerticalCopy());
+  presets = computed(() => getServicePresetsForBusiness(this.store.ownerBusinessType()));
   activeTab = signal<ManageTab>('shops');
   shopModalTab = signal<'location' | 'hours'>('location');
   showTempIcons = signal(false);
@@ -75,6 +80,7 @@ export class ProManagePage {
   private allowBarberDismiss = false;
 
   shopName = '';
+  shopBusinessType: BusinessType = 'barbershop';
   shopDistrict = 'Piantini';
   shopAddress = '';
   shopHours = 'Lun - Sáb · 9:00 AM - 7:30 PM';
@@ -96,6 +102,7 @@ export class ProManagePage {
   newBankHolder = '';
 
   barberName = '';
+  barberRoleTitle = '';
   barberSpecialty = 'Skin Fade · Barba';
   barberChair = 'Silla #1';
   barberCommission = 55;
@@ -120,6 +127,7 @@ export class ProManagePage {
   srvCategory = 'Corte';
   srvDuration = 35;
   srvPrice: number | null = null;
+  srvPriceType: ServicePriceType = 'fixed';
   srvPresetKey = 'skin-fade';
   srvImageUrl = '';
 
@@ -145,6 +153,7 @@ export class ProManagePage {
     this.editingShopId.set(shop?.id ?? null);
     this.shopModalTab.set(initialTab);
     this.shopName = shop?.name ?? '';
+    this.shopBusinessType = normalizeBusinessType(shop?.businessType);
     this.shopDistrict = shop?.district ?? 'Santo Domingo';
     this.shopAddress = shop?.address ?? '';
     this.shopHours = shop?.workingHours ?? 'Lun - Sáb · 9:00 AM - 7:30 PM';
@@ -251,6 +260,7 @@ export class ProManagePage {
       if (editId) {
         const res = this.store.updateShop(editId, {
           name: this.shopName,
+          businessType: this.shopBusinessType,
           district: this.shopDistrict,
           address: resolvedAddress,
           workingHours: this.shopHours,
@@ -272,6 +282,7 @@ export class ProManagePage {
 
       const res = this.store.addShop({
         name: this.shopName,
+        businessType: this.shopBusinessType,
         district: this.shopDistrict,
         address: resolvedAddress,
         workingHours: this.shopHours,
@@ -296,7 +307,8 @@ export class ProManagePage {
   openBarberModal(barber?: BarberProfile): void {
     this.editingBarberId.set(barber?.id ?? null);
     this.barberName = barber?.name ?? '';
-    this.barberSpecialty = barber?.specialty ?? 'Skin Fade · Barba';
+    this.barberRoleTitle = barber?.roleTitle ?? '';
+    this.barberSpecialty = barber?.specialty ?? this.verticalCopy().placeholderSpecialty;
     this.barberCommission = barber?.commissionPct ?? 55;
     this.barberShopId = barber?.shopId ?? this.shops()[0]?.id ?? '';
     this.barberShopIdSignal.set(this.barberShopId);
@@ -432,6 +444,7 @@ export class ProManagePage {
         barberId: editId,
         shopId: this.barberShopId,
         name: this.barberName,
+        roleTitle: this.barberRoleTitle,
         specialty: this.barberSpecialty,
         chairLabel: this.barberChair,
         commissionPct: this.barberCommission,
@@ -449,6 +462,7 @@ export class ProManagePage {
     const res = this.store.addShopBarber({
       shopId: this.barberShopId,
       name: this.barberName,
+      roleTitle: this.barberRoleTitle,
       specialty: this.barberSpecialty,
       chairLabel: this.barberChair,
       commissionPct: this.barberCommission,
@@ -528,7 +542,8 @@ export class ProManagePage {
     this.srvCategory = 'Corte';
     this.srvDuration = 35;
     this.srvPrice = null;
-    this.srvPresetKey = 'skin-fade';
+    this.srvPriceType = 'fixed';
+    this.srvPresetKey = this.presets()[0]?.key || 'skin-fade';
     this.srvImageUrl = '';
     this.showTempIcons.set(false);
     this.isServiceModalOpen.set(true);
@@ -542,6 +557,7 @@ export class ProManagePage {
     this.srvCategory = srv.category || 'Corte';
     this.srvDuration = srv.durationMinutes;
     this.srvPrice = srv.priceDop > 0 ? srv.priceDop : null;
+    this.srvPriceType = normalizeServicePriceType(srv.priceType);
     this.srvPresetKey = srv.presetKey || 'skin-fade';
     this.srvImageUrl = srv.imageUrl || '';
     this.showTempIcons.set(false);
@@ -592,7 +608,7 @@ export class ProManagePage {
   }
 
   selectPreset(key: string): void {
-    const p = this.presets.find((item) => item.key === key);
+    const p = this.presets().find((item) => item.key === key);
     if (!p) return;
     this.srvPresetKey = p.key;
     this.srvImageUrl = p.imageUrl;
@@ -622,6 +638,7 @@ export class ProManagePage {
         category: this.srvCategory,
         durationMinutes: this.srvDuration,
         priceDop: resolvedPrice,
+        priceType: this.srvPriceType,
         presetKey: this.srvPresetKey,
         imageUrl: this.srvImageUrl || getPresetImageUrl(this.srvPresetKey),
       });
@@ -641,6 +658,7 @@ export class ProManagePage {
       category: this.srvCategory,
       durationMinutes: this.srvDuration,
       priceDop: resolvedPrice,
+      priceType: this.srvPriceType,
       presetKey: this.srvPresetKey,
       imageUrl: this.srvImageUrl || getPresetImageUrl(this.srvPresetKey),
       active: true,

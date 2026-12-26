@@ -4,7 +4,7 @@
       <h1>
         <img src="assets/brand/ponte-jevi-logo.svg" alt="Ponte Jevi" class="pj-logo-img" />
       </h1>
-      <p>Tu corte al punto, sin esperar en fila.</p>
+      <p>Tu estilo al punto, sin esperar en fila.</p>
     </div>
 
     @if (isCheckingSession() || store.isAuthenticated()) {
@@ -115,7 +115,7 @@
               </span>
               <span class="pj-role-pill">GRATIS</span>
             </div>
-            <p>Agenda turnos, sigue tu ruta y chatea con tu barbero de confianza.</p>
+            <p>Agenda turnos, sigue tu ruta y chatea con tu barbero o estilista.</p>
           </button>
 
           <button
@@ -127,11 +127,11 @@
             <div class="pj-role-head">
               <span class="pj-role-title-icon">
                 <ion-icon name="cut-outline" aria-hidden="true"></ion-icon>
-                <strong>Barbero Independiente</strong>
+                <strong>Profesional Independiente</strong>
               </span>
               <span class="pj-role-pill pj-pill-gold">PLAN GRATIS</span>
             </div>
-            <p>Tu estudio o local propio (1), agenda personal y hasta 6 cortes.</p>
+            <p>Barbero o estilista con estudio propio (1), agenda y hasta 6 servicios.</p>
           </button>
 
           <button
@@ -143,11 +143,11 @@
             <div class="pj-role-head">
               <span class="pj-role-title-icon">
                 <ion-icon name="storefront-outline" aria-hidden="true"></ion-icon>
-                <strong>Propietario de Barbería</strong>
+                <strong>Propietario de Negocio</strong>
               </span>
               <span class="pj-role-pill pj-pill-green">NEGOCIO</span>
             </div>
-            <p>Múltiples barberos, sillas, locales, tienda, gastos y cuadre diario.</p>
+            <p>Barbería, salón de belleza o unisex: equipo, locales, tienda y cuadre.</p>
           </button>
         </div>
 
@@ -227,15 +227,24 @@
         </label>
 
         @if (selectedRole() !== 'client') {
+          <fieldset class="pj-field" style="border:0;padding:0;margin:0">
+            <legend style="font-size:1rem;font-weight:600;color:var(--pj-light);margin-bottom:6px">Tipo de negocio *</legend>
+            <div class="pj-demo-row" style="margin-top:0">
+              <button type="button" class="pj-demo-chip" [class.active]="selectedBusinessType() === 'barbershop'" (click)="selectBusinessType('barbershop')">Barbería</button>
+              <button type="button" class="pj-demo-chip" [class.active]="selectedBusinessType() === 'salon'" (click)="selectBusinessType('salon')">Salón</button>
+              <button type="button" class="pj-demo-chip" [class.active]="selectedBusinessType() === 'unisex'" (click)="selectBusinessType('unisex')">Unisex</button>
+            </div>
+          </fieldset>
+
           <label class="pj-field">
-            <span>{{ selectedRole() === 'shop_owner' ? 'Nombre de tu barbería *' : 'Nombre de tu local o estudio *' }}</span>
+            <span>Nombre de tu negocio o estudio *</span>
             <input
               type="text"
               name="onboardingShopName"
               [attr.aria-invalid]="onboardingErrorField() === 'shopName' && !!authError()"
               [attr.aria-describedby]="onboardingErrorField() === 'shopName' && authError() ? 'onboarding-shopName-error' : null"
               [(ngModel)]="onboardingShopName"
-              [placeholder]="selectedRole() === 'shop_owner' ? 'Barbería El Clásico' : 'Studio Carlos Fade'"
+              [placeholder]="onboardingShopPlaceholder()"
               required
             />
             @if (onboardingErrorField() === 'shopName' && authError()) {
@@ -275,7 +284,7 @@
     }
 
     <p class="pj-auth-foot">
-      ¿Eres barbero o tienes una barbería? Elige tu plan gratis al entrar con Google.
+      ¿Eres barbero, estilista o tienes un local? Elige tu plan gratis al entrar con Google.
     </p>
     <p class="pj-auth-legal">
       Al continuar aceptas los

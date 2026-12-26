@@ -202,8 +202,8 @@ export class AppComponent implements OnInit, OnDestroy {
 
   superAdminModeLabel = computed(() => {
     const role = this.store.currentRole();
-    if (role === 'shop_owner') return 'Barbería';
-    if (role === 'barber') return 'Barbero';
+    if (role === 'shop_owner') return this.store.ownerVerticalCopy().manageTitle;
+    if (role === 'barber') return this.store.ownerVerticalCopy().specialistNoun;
     return 'Cliente';
   });
 
@@ -220,14 +220,25 @@ export class AppComponent implements OnInit, OnDestroy {
   bottomTabs = computed<NavItem[]>(() => {
     const role = this.store.currentRole();
     const hasStore = this.store.currentPlanDefinition().hasStore;
+    const vCopy = this.store.ownerVerticalCopy();
     if (role === 'shop_owner') {
-      return hasStore ? SHOP_TABS : SHOP_TABS.filter((t) => t.url !== '/pro/store');
+      const list = SHOP_TABS.map((t) =>
+        t.url === '/pro/manage' ? { ...t, label: vCopy.manageTitle } : t
+      );
+      return hasStore ? list : list.filter((t) => t.url !== '/pro/store');
     }
     if (role === 'barber') {
-      return hasStore ? BARBER_TABS : BARBER_TABS.filter((t) => t.url !== '/pro/store');
+      const list = BARBER_TABS.map((t) =>
+        t.url === '/pro/services' ? { ...t, label: vCopy.servicesTitle } : t
+      );
+      return hasStore ? list : list.filter((t) => t.url !== '/pro/store');
     }
     return CLIENT_TABS;
   });
+
+  pendingStoreOrdersCount = computed<number>(() =>
+    this.store.isProUser() ? this.store.ownerPendingStoreOrdersCount() : 0
+  );
 
   unreadNotificationCount = computed<number>(() => {
     const role = this.store.currentRole();

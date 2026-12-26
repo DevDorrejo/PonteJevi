@@ -116,7 +116,11 @@
             >
               <span class="pj-tab-icon-wrap">
                 <ion-icon [name]="tab.icon" aria-hidden="true"></ion-icon>
-                @if (tab.showAlertDot && unreadNotificationCount() > 0) {
+                @if (tab.url === '/pro/store' && pendingStoreOrdersCount() > 0) {
+                  <span class="pj-tab-count" aria-hidden="true">
+                    {{ pendingStoreOrdersCount() > 9 ? '9+' : pendingStoreOrdersCount() }}
+                  </span>
+                } @else if (tab.showAlertDot && unreadNotificationCount() > 0) {
                   <span class="pj-tab-count" aria-hidden="true">
                     {{ unreadNotificationCount() > 9 ? '9+' : unreadNotificationCount() }}
                   </span>

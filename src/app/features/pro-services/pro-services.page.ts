@@ -6,11 +6,15 @@ import { AlertController, IonContent, IonIcon, IonModal } from '@ionic/angular/s
 import { formatDop } from '../../core/models/analytics.model';
 import { openExternalNavigationApp } from '../../core/models/osm.model';
 import {
-  CUT_PRESETS,
+  BusinessType,
   DEFAULT_GEOFENCE_ALERT_METERS,
   ScheduleOverride,
   ServiceItem,
+  ServicePriceType,
   getPresetImageUrl,
+  getServicePresetsForBusiness,
+  normalizeBusinessType,
+  normalizeServicePriceType,
 } from '../../core/models/barber.model';
 import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
@@ -48,7 +52,8 @@ export class ProServicesPage {
   store = inject(BarbershopStoreService);
   subscription = inject(SubscriptionService);
 
-  presets = CUT_PRESETS;
+  verticalCopy = computed(() => this.store.ownerVerticalCopy());
+  presets = computed(() => getServicePresetsForBusiness(this.store.ownerBusinessType()));
   isCutModalOpen = signal(false);
   isShopModalOpen = signal(false);
   shopModalTab = signal<'location' | 'hours'>('location');
@@ -65,10 +70,12 @@ export class ProServicesPage {
   cutCategory = 'Corte';
   cutDuration = 35;
   cutPrice: number | null = null;
+  cutPriceType: ServicePriceType = 'fixed';
   cutPresetKey = 'skin-fade';
   cutImageUrl = '';
 
   shopName = '';
+  shopBusinessType: BusinessType = 'barbershop';
   shopDistrict = '';
   shopAddress = '';
   shopHours = '';
@@ -97,7 +104,8 @@ export class ProServicesPage {
     this.cutCategory = 'Corte';
     this.cutDuration = 35;
     this.cutPrice = null;
-    this.cutPresetKey = 'skin-fade';
+    this.cutPriceType = 'fixed';
+    this.cutPresetKey = this.presets()[0]?.key || 'skin-fade';
     this.cutImageUrl = '';
     this.showTempIcons.set(false);
     this.isCutModalOpen.set(true);
@@ -109,6 +117,7 @@ export class ProServicesPage {
     this.cutCategory = srv.category;
     this.cutDuration = srv.durationMinutes;
     this.cutPrice = srv.priceDop > 0 ? srv.priceDop : null;
+    this.cutPriceType = normalizeServicePriceType(srv.priceType);
     this.cutPresetKey = srv.presetKey || 'skin-fade';
     this.cutImageUrl = srv.imageUrl || '';
     this.showTempIcons.set(false);
@@ -116,7 +125,7 @@ export class ProServicesPage {
   }
 
   selectPreset(key: string): void {
-    const preset = this.presets.find((p) => p.key === key);
+    const preset = this.presets().find((p) => p.key === key);
     if (!preset) return;
     this.cutPresetKey = preset.key;
     this.cutImageUrl = preset.imageUrl;
@@ -212,6 +221,7 @@ export class ProServicesPage {
           category: this.cutCategory,
           durationMinutes: this.cutDuration,
           priceDop: resolvedPrice,
+          priceType: this.cutPriceType,
           presetKey: this.cutPresetKey,
           imageUrl: finalImg,
         })
@@ -220,6 +230,7 @@ export class ProServicesPage {
           category: this.cutCategory,
           durationMinutes: this.cutDuration,
           priceDop: resolvedPrice,
+          priceType: this.cutPriceType,
           presetKey: this.cutPresetKey,
           imageUrl: finalImg,
           active: true,
@@ -292,6 +303,7 @@ export class ProServicesPage {
     const s = this.shop();
     this.shopModalTab.set(initialTab);
     this.shopName = s?.name ?? this.barber()?.shopName ?? '';
+    this.shopBusinessType = normalizeBusinessType(s?.businessType);
     this.shopDistrict = s?.district ?? this.barber()?.district ?? '';
     this.shopAddress = s?.address ?? this.barber()?.address ?? '';
     this.shopHours = s?.workingHours ?? this.barber()?.workingHours ?? '';
@@ -308,6 +320,7 @@ export class ProServicesPage {
     if (s) {
       const res = this.store.updateShop(s.id, {
         name: this.shopName,
+        businessType: this.shopBusinessType,
         district: this.shopDistrict,
         address: this.shopAddress,
         workingHours: this.shopHours,

@@ -49,9 +49,9 @@
       <!-- Right column: Trusted Barber, History & Support -->
       <div class="pj-profile-col">
         <section class="pj-card-box">
-          <h2 class="pj-type-section">Mi barbero de confianza</h2>
+          <h2 class="pj-type-section">Mi profesional de confianza</h2>
           <label class="pj-field">
-            <span id="trusted-barber-label">Barbero favorito (ordenado por cercanía)</span>
+            <span id="trusted-barber-label">Barbero o estilista favorito</span>
             <select aria-labelledby="trusted-barber-label" [(ngModel)]="trustedBarberId">
               <option [ngValue]="null">Sin barbero fijado</option>
               @for (item of sortedBarbers(); track item.barber.id) {
@@ -115,6 +115,31 @@
                     <button type="button" class="pj-repeat-mini-btn" (click)="repeatCutFromHistory(item)">
                       Repetir
                     </button>
+                  </div>
+                </article>
+              }
+            </div>
+          }
+        </section>
+
+        <section class="pj-card-box">
+          <div class="pj-history-head">
+            <h2 class="pj-type-section">Pedidos de tienda</h2>
+            <span class="pj-history-count">{{ storeOrderHistory().length }}</span>
+          </div>
+          @if (storeOrderHistory().length === 0) {
+            <p class="pj-helper-text">Aquí verás tus pedidos de tienda completados, cancelados o vencidos.</p>
+          } @else {
+            <div class="pj-passport-list">
+              @for (ord of storeOrderHistory(); track ord.id) {
+                <article class="pj-passport-item">
+                  <div class="pj-passport-icon">
+                    <ion-icon name="bag-handle-outline" aria-hidden="true"></ion-icon>
+                  </div>
+                  <div class="pj-passport-meta">
+                    <strong>{{ ord.orderCode }} · {{ ord.shopName }}</strong>
+                    <span>{{ orderStatusLabel(ord.status) }} · {{ money(ord.totalDop) }}</span>
+                    <small>{{ ord.items.length === 1 ? '1 producto' : ord.items.length + ' productos' }}</small>
                   </div>
                 </article>
               }

@@ -4,7 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AlertController, IonContent, IonIcon } from '@ionic/angular/standalone';
 import { Capacitor } from '@capacitor/core';
-import { AppointmentItem, BarberProfile } from '../../core/models/barber.model';
+import { formatDop } from '../../core/models/analytics.model';
+import { AppointmentItem, BarberProfile, StoreOrderItem } from '../../core/models/barber.model';
 import { GeoPoint, formatDistance } from '../../core/models/location.model';
 import { formatPhoneNumber, isValidPhoneNumber, splitPhoneWithCountry } from '../../core/models/phone.model';
 import { AppToastService } from '../../core/services/app-toast.service';
@@ -50,6 +51,7 @@ export class ClientProfilePage implements OnInit {
 
   trustedBarber = computed(() => this.store.getBarberById(this.trustedBarberId));
   cutHistory = computed<AppointmentItem[]>(() => this.store.clientCompletedHistory().slice(0, 6));
+  storeOrderHistory = computed<StoreOrderItem[]>(() => this.store.clientStoreOrderHistory().slice(0, 6));
 
   hasRealLocation = computed(() => Boolean(this.geo.currentPosition()));
 
@@ -68,6 +70,18 @@ export class ClientProfilePage implements OnInit {
 
   ionViewWillEnter(): void {
     void this.store.refreshCloudAppointments(true);
+    void this.store.refreshStoreOrders();
+  }
+
+  money(amount: number): string {
+    return formatDop(amount);
+  }
+
+  orderStatusLabel(status: StoreOrderItem['status']): string {
+    if (status === 'completed') return 'Entregado';
+    if (status === 'cancelled') return 'Cancelado';
+    if (status === 'expired') return 'Vencido';
+    return 'Activo';
   }
 
   ngOnInit(): void {

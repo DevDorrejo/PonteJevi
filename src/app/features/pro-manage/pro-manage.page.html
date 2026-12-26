@@ -5,7 +5,7 @@
   <div class="pj-mgr-wrap">
     <header class="pj-mgr-header">
       <div>
-        <h1>Barbería</h1>
+        <h1>{{ verticalCopy().manageTitle }}</h1>
         <p class="pj-type-subtitle">{{ plan().shortBadge }} · Gestión</p>
       </div>
       <button type="button" class="pj-avatar-btn" (click)="openSettings()">
@@ -15,8 +15,8 @@
 
     <div class="pj-seg-row" role="tablist">
       <button type="button" [class.active]="activeTab() === 'shops'" (click)="activeTab.set('shops')">Locales</button>
-      <button type="button" [class.active]="activeTab() === 'barbers'" (click)="activeTab.set('barbers')">Barberos</button>
-      <button type="button" [class.active]="activeTab() === 'cuts'" (click)="activeTab.set('cuts')">Catálogo</button>
+      <button type="button" [class.active]="activeTab() === 'barbers'" (click)="activeTab.set('barbers')">{{ verticalCopy().specialistPlural }}</button>
+      <button type="button" [class.active]="activeTab() === 'cuts'" (click)="activeTab.set('cuts')">{{ verticalCopy().serviceCatalogTab }}</button>
     </div>
 
     @if (activeTab() === 'shops') {
@@ -93,7 +93,7 @@
     @if (activeTab() === 'barbers') {
       <button type="button" class="pj-add-btn" (click)="openBarberModal()">
         <ion-icon name="add-outline"></ion-icon>
-        <span>Agregar barbero</span>
+        <span>{{ verticalCopy().addSpecialistLabel }}</span>
       </button>
       <div class="pj-cards-grid">
         @for (barber of barbers(); track barber.id) {
@@ -258,6 +258,13 @@
               </div>
             }
 
+            <label class="pj-field"><span>Tipo de negocio</span>
+              <select [(ngModel)]="shopBusinessType">
+                <option value="barbershop">Barbería</option>
+                <option value="salon">Salón de belleza</option>
+                <option value="unisex">Salón y Barbería (Unisex)</option>
+              </select>
+            </label>
             <label class="pj-field"><span>Nombre</span><input type="text" [(ngModel)]="shopName" placeholder="Sucursal Naco" /></label>
             <label class="pj-field"><span>Sector</span><input type="text" [(ngModel)]="shopDistrict" /></label>
             <label class="pj-field"><span>Dirección</span><input type="text" [(ngModel)]="shopAddress" /></label>
@@ -380,6 +387,7 @@
             }
           </div>
           <label class="pj-field"><span>Comisión (%)</span><input type="number" [(ngModel)]="barberCommission" min="0" max="100" /></label>
+          <label class="pj-field"><span>Rol o puesto (ej. Barbero, Estilista, Colorista)</span><input type="text" [(ngModel)]="barberRoleTitle" [placeholder]="verticalCopy().specialistNoun" /></label>
           <label class="pj-field"><span>Especialidad</span><input type="text" [(ngModel)]="barberSpecialty" /></label>
         </div>
         <div class="pj-tabbed-footer">
@@ -417,7 +425,7 @@
           </button>
           @if (showTempIcons()) {
             <div class="pj-preset-row">
-              @for (p of presets; track p.key) {
+              @for (p of presets(); track p.key) {
                 <button type="button" class="pj-preset-btn" [class.selected]="srvPresetKey === p.key" (click)="selectPreset(p.key)">
                   <img loading="lazy" decoding="async" [src]="p.imageUrl" [alt]="p.label" />
                   <span>{{ p.label }}</span>
@@ -426,18 +434,25 @@
             </div>
           }
 
-          <label class="pj-field"><span>Barbero y sucursal</span>
+          <label class="pj-field"><span>{{ verticalCopy().specialistNoun }} y sucursal</span>
             <select [(ngModel)]="srvBarberId" [disabled]="editingServiceId() !== null">
               @for (b of barbers(); track b.id) {
                 <option [value]="b.id">{{ b.name }} · {{ b.shopName }}</option>
               }
             </select>
           </label>
-          <label class="pj-field"><span>Nombre</span><input type="text" [(ngModel)]="srvName" /></label>
+          <label class="pj-field"><span>Nombre</span><input type="text" [(ngModel)]="srvName" [placeholder]="verticalCopy().placeholderServiceName" /></label>
           <div class="pj-two-col">
-            <label class="pj-field"><span>Precio (RD$ · opcional)</span><input type="number" [(ngModel)]="srvPrice" min="0" placeholder="A convenir" /></label>
-            <label class="pj-field"><span>Minutos</span><input type="number" [(ngModel)]="srvDuration" /></label>
+            <label class="pj-field"><span>Tipo de precio</span>
+              <select [(ngModel)]="srvPriceType">
+                <option value="fixed">Precio fijo</option>
+                <option value="from">Desde (variable)</option>
+                <option value="quote">A convenir</option>
+              </select>
+            </label>
+            <label class="pj-field"><span>Minutos (máx 600)</span><input type="number" [(ngModel)]="srvDuration" min="5" max="600" /></label>
           </div>
+          <label class="pj-field"><span>Precio (RD$ · opcional)</span><input type="number" [(ngModel)]="srvPrice" min="0" placeholder="A convenir" /></label>
         </div>
 
         <div class="pj-tabbed-footer">

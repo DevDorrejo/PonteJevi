@@ -12,6 +12,7 @@ import {
   computeSavingsAndInvestable,
   filterAppointmentsByPeriod,
   filterExpensesByPeriod,
+  filterStoreOrdersByPeriod,
   findInactiveClientsForRebooking,
   formatDop,
   summarizeExpensesByCategory,
@@ -76,6 +77,7 @@ export class ProHistoryPage {
   ionViewWillEnter(): void {
     void this.store.refreshCloudAppointments(true);
     void this.store.loadCloudSection('finance');
+    void this.store.refreshStoreOrders();
   }
 
   constructor() {
@@ -149,11 +151,20 @@ export class ProHistoryPage {
     return cat === 'all' ? list : list.filter((e) => e.category === cat);
   });
 
+  filteredStoreOrders = computed(() =>
+    filterStoreOrdersByPeriod(
+      this.store.ownerStoreOrders(),
+      this.period(),
+      this.plan().historyDaysLimit
+    )
+  );
+
   stats = computed(() =>
     computeBusinessStats(
       this.filteredAppointments(),
       this.store.currentOwnerBarbers(),
-      this.plan().hasExpenses ? this.filteredExpenses() : []
+      this.plan().hasExpenses ? this.filteredExpenses() : [],
+      this.filteredStoreOrders()
     )
   );
 
@@ -165,7 +176,8 @@ export class ProHistoryPage {
     computeDailyCashSummary(
       this.store.ownerAllAppointments(),
       this.store.ownerExpenses(),
-      this.closeDateKey()
+      this.closeDateKey(),
+      this.store.ownerStoreOrders()
     )
   );
 

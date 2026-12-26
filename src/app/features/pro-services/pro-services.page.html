@@ -5,7 +5,7 @@
   <div class="pj-srv-wrap">
     <header class="pj-srv-header">
       <div>
-        <h1>Mis cortes</h1>
+        <h1>{{ verticalCopy().servicesTitle }}</h1>
         <p class="pj-type-subtitle">{{ plan().shortBadge }} · Catálogo personal</p>
       </div>
       <button type="button" class="pj-avatar-btn" (click)="openSettings()">
@@ -16,7 +16,7 @@
     <div class="pj-catalog-actions">
       <button type="button" class="pj-add-btn" (click)="openNewCutModal()">
         <ion-icon name="add-outline" aria-hidden="true"></ion-icon>
-        <span>Agregar corte</span>
+        <span>{{ verticalCopy().addServiceLabel }}</span>
       </button>
       @if (plan().maxActiveServices; as limit) {
         <span class="pj-plan-badge">{{ activeCount() }}/{{ limit }} cortes activos</span>
@@ -141,7 +141,7 @@
 
           @if (showTempIcons()) {
             <div class="pj-preset-row">
-              @for (p of presets; track p.key) {
+              @for (p of presets(); track p.key) {
                 <button type="button" class="pj-preset-btn" [class.selected]="cutPresetKey === p.key" (click)="selectPreset(p.key)">
                   <img loading="lazy" decoding="async" [src]="p.imageUrl" [alt]="p.label" />
                   <span>{{ p.label }}</span>
@@ -150,11 +150,18 @@
             </div>
           }
 
-          <label class="pj-field"><span>Nombre del corte</span><input type="text" [(ngModel)]="cutName" placeholder="Ej. Skin Fade + Barba" /></label>
+          <label class="pj-field"><span>Nombre del servicio</span><input type="text" [(ngModel)]="cutName" [placeholder]="verticalCopy().placeholderServiceName" /></label>
           <div class="pj-two-col">
-            <label class="pj-field"><span>Precio (RD$ · opcional)</span><input type="number" [(ngModel)]="cutPrice" min="0" placeholder="A convenir" /></label>
-            <label class="pj-field"><span>Duración (min)</span><input type="number" [(ngModel)]="cutDuration" min="5" /></label>
+            <label class="pj-field"><span>Tipo de precio</span>
+              <select [(ngModel)]="cutPriceType">
+                <option value="fixed">Precio fijo</option>
+                <option value="from">Desde (variable)</option>
+                <option value="quote">A convenir</option>
+              </select>
+            </label>
+            <label class="pj-field"><span>Duración (min, máx 600)</span><input type="number" [(ngModel)]="cutDuration" min="5" max="600" /></label>
           </div>
+          <label class="pj-field"><span>Precio (RD$ · opcional)</span><input type="number" [(ngModel)]="cutPrice" min="0" placeholder="A convenir" /></label>
         </div>
 
         <div class="pj-tabbed-footer">
@@ -215,6 +222,13 @@
               <small style="color:var(--pj-muted);font-size:0.68rem">Toca cualquier foto para ampliarla.</small>
             </div>
 
+            <label class="pj-field"><span>Tipo de negocio</span>
+              <select [(ngModel)]="shopBusinessType">
+                <option value="barbershop">Barbería</option>
+                <option value="salon">Salón de belleza</option>
+                <option value="unisex">Salón y Barbería (Unisex)</option>
+              </select>
+            </label>
             <label class="pj-field"><span>Nombre</span><input type="text" [(ngModel)]="shopName" /></label>
             <label class="pj-field"><span>Sector</span><input type="text" [(ngModel)]="shopDistrict" /></label>
             <label class="pj-field"><span>Dirección</span><input type="text" [(ngModel)]="shopAddress" /></label>

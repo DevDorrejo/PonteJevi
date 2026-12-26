@@ -17,7 +17,7 @@ import {
   IonIcon,
   IonModal,
 } from '@ionic/angular/standalone';
-import { UserRole } from '../../core/models/barber.model';
+import { BusinessType, UserRole, getVerticalCopy } from '../../core/models/barber.model';
 import {
   COUNTRY_DIAL_OPTIONS,
   DEFAULT_COUNTRY_CODE,
@@ -102,6 +102,7 @@ export class AuthPage implements OnInit, OnDestroy {
   onboardingIsSuperAdmin = signal(false);
   onboardingStep = signal<1 | 2>(1);
   selectedRole = signal<UserRole | null>(null);
+  selectedBusinessType = signal<BusinessType>('barbershop');
   onboardingName = '';
   onboardingCountryCode = DEFAULT_COUNTRY_CODE;
   onboardingPhone = '';
@@ -378,6 +379,7 @@ export class AuthPage implements OnInit, OnDestroy {
     this.authError.set(null);
     const email = this.onboardingEmail();
     const role = this.selectedRole();
+    const vCopy = getVerticalCopy(this.selectedBusinessType());
     if (!email || !role) {
       this.authError.set('Selecciona tu tipo de cuenta.');
       return;
@@ -401,7 +403,7 @@ export class AuthPage implements OnInit, OnDestroy {
       this.onboardingErrorField.set('shopName');
       this.authError.set(
         role === 'shop_owner'
-          ? 'Escribe el nombre de tu barbería.'
+          ? `Escribe el nombre de tu ${vCopy.businessNoun.toLowerCase()}.`
           : 'Escribe el nombre de tu local o estudio.'
       );
       return;
@@ -421,6 +423,7 @@ export class AuthPage implements OnInit, OnDestroy {
         email,
         name: cleanName,
         role,
+        businessType: role !== 'client' ? this.selectedBusinessType() : undefined,
         shopName: role !== 'client' ? this.onboardingShopName.trim() : undefined,
         district: role !== 'client' ? this.onboardingDistrict.trim() : undefined,
         phone,
@@ -444,6 +447,14 @@ export class AuthPage implements OnInit, OnDestroy {
     } finally {
       this.isSubmittingOnboarding.set(false);
     }
+  }
+
+  onboardingShopPlaceholder(): string {
+    return getVerticalCopy(this.selectedBusinessType()).placeholderShopName;
+  }
+
+  selectBusinessType(type: BusinessType): void {
+    this.selectedBusinessType.set(type);
   }
 
   async cancelOnboarding(): Promise<void> {

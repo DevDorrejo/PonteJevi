@@ -3,7 +3,15 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AlertController, IonContent, IonIcon } from '@ionic/angular/standalone';
-import { AppointmentItem, BarberProfile } from '../../core/models/barber.model';
+import { formatDop } from '../../core/models/analytics.model';
+import {
+  AppointmentItem,
+  BankAccountInfo,
+  BarberProfile,
+  StoreOrderItem,
+  getVerticalCopy,
+} from '../../core/models/barber.model';
+import { SupabaseService } from '../../core/services/supabase.service';
 import {
   GeoPoint,
   filterNearbyCompletedBarbers,
@@ -38,6 +46,7 @@ export class ClientHomePage implements OnInit {
   private route = inject(ActivatedRoute);
   private appToast = inject(AppToastService);
   private alertCtrl = inject(AlertController);
+  private supabase = inject(SupabaseService);
   geo = inject(GeolocationService);
   private routeSync = inject(RouteSyncService);
   store = inject(BarbershopStoreService);
@@ -59,6 +68,15 @@ export class ClientHomePage implements OnInit {
   );
   trustedBarber = computed(() => this.store.trustedBarber());
   trustedLoyalty = computed(() => this.store.trustedBarberLoyalty());
+  trustedHasStore = computed(() => this.store.shopHasActiveStore(this.trustedBarber()?.shopId));
+  trustedLabel = computed(() => {
+    const shop = this.trustedBarber() ? this.store.getShopForBarber(this.trustedBarber()!.id) : null;
+    return getVerticalCopy(shop?.businessType).trustedLabel;
+  });
+  activeStoreOrders = computed<StoreOrderItem[]>(() => this.store.clientActiveStoreOrders());
+  expandedPaymentOrderId = signal<string | null>(null);
+  orderRefDraft = signal<Record<string, string>>({});
+  uploadingReceiptOrderId = signal<string | null>(null);
   loyaltySlots = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
   clientFirstName = computed(
@@ -148,6 +166,10 @@ export class ClientHomePage implements OnInit {
     if (autoOpen && !this.activeAppointment() && this.trustedBarber()) {
       this.openBookingModal(this.trustedBarber()!.id);
     }
+  }
+
+  ionViewWillEnter(): void {
+    void this.store.refreshStoreOrders();
   }
 
   openProfile(): void {
@@ -330,6 +352,117 @@ export class ClientHomePage implements OnInit {
       .filter((item) => item.status !== 'completed' && item.status !== 'cancelled' && item.status !== 'no_show');
     const idx = queue.findIndex((item) => item.id === appt.id);
     return `#${idx >= 0 ? idx + 1 : 1} EN TURNO`;
+  }
+
+  money(amount: number): string {
+    return formatDop(amount);
+  }
+
+  orderStatusLabel(status: StoreOrderItem['status']): string {
+    if (status === 'ready') return 'Listo para recoger';
+    if (status === 'confirmed') return 'Confirmado';
+    if (status === 'completed') return 'Entregado';
+    if (status === 'cancelled') return 'Cancelado';
+    if (status === 'expired') return 'Vencido';
+    return 'Pendiente';
+  }
+
+  orderShopAddress(order: StoreOrderItem): string {
+    const shop = this.store.getShopById(order.shopId);
+    return shop ? `${shop.address} · ${shop.workingHours}` : order.shopName;
+  }
+
+  orderExpiryLabel(iso: string): string {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleString('es-DO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  }
+
+  orderBankAccounts(order: StoreOrderItem): BankAccountInfo[] {
+    return this.store.getBankAccountsForShop(order.shopId);
+  }
+
+  orderCardLink(order: StoreOrderItem): string | undefined {
+    return this.store.getShopById(order.shopId)?.cardPaymentLink;
+  }
+
+  toggleOrderPayment(order: StoreOrderItem): void {
+    const next = this.expandedPaymentOrderId() === order.id ? null : order.id;
+    this.expandedPaymentOrderId.set(next);
+    if (next) {
+      void this.store.loadShopBankAccounts(order.shopId);
+    }
+  }
+
+  setOrderRefDraft(orderId: string, value: string): void {
+    this.orderRefDraft.update((prev) => ({ ...prev, [orderId]: value }));
+  }
+
+  async copyBankAccount(accountNumber: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(accountNumber);
+      await this.toast('Número de cuenta copiado');
+    } catch {
+      await this.toast(accountNumber);
+    }
+  }
+
+  async uploadOrderReceipt(order: StoreOrderItem, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    const userId = this.store.currentUser()?.id;
+    if (!file || !userId) {
+      input.value = '';
+      return;
+    }
+    this.uploadingReceiptOrderId.set(order.id);
+    try {
+      const path = await this.supabase.uploadClientOrderReceipt(userId, file);
+      const ref = (this.orderRefDraft()[order.id] ?? order.paymentReference ?? '').trim() || undefined;
+      const res = await this.store.attachStoreOrderPaymentProof({
+        orderId: order.id,
+        paymentMethod: 'transfer',
+        paymentReference: ref,
+        paymentReceiptImage: path,
+      });
+      await this.toast(res.ok ? 'Comprobante enviado para verificación' : (res.error || 'No se pudo enviar el comprobante'));
+    } catch {
+      await this.toast('No se pudo subir el comprobante');
+    } finally {
+      this.uploadingReceiptOrderId.set(null);
+      input.value = '';
+    }
+  }
+
+  async saveOrderTransferRef(order: StoreOrderItem): Promise<void> {
+    const ref = (this.orderRefDraft()[order.id] ?? '').trim();
+    if (!ref) return;
+    const res = await this.store.attachStoreOrderPaymentProof({
+      orderId: order.id,
+      paymentMethod: 'transfer',
+      paymentReference: ref,
+    });
+    await this.toast(res.ok ? 'Referencia guardada' : (res.error || 'No se pudo guardar'));
+  }
+
+  async confirmCancelOrder(order: StoreOrderItem): Promise<void> {
+    const alert = await this.alertCtrl.create({
+      header: '¿Cancelar pedido?',
+      message: `Se liberará el stock reservado del pedido ${order.orderCode}.`,
+      buttons: [
+        { text: 'No', role: 'cancel' },
+        {
+          text: 'Cancelar pedido',
+          role: 'destructive',
+          handler: () => {
+            void this.store
+              .transitionStoreOrderStatus({ orderId: order.id, nextStatus: 'cancelled' })
+              .then((res) => this.toast(res.ok ? 'Pedido cancelado y stock liberado' : (res.error || 'No se pudo cancelar')));
+          },
+        },
+      ],
+    });
+    await alert.present();
   }
 
   private async toast(message: string): Promise<void> {

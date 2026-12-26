@@ -16,7 +16,9 @@ import { IonIcon, IonModal } from '@ionic/angular/standalone';
 import {
   AppointmentItem,
   BarberProfile,
+  ProductItem,
   ServiceItem,
+  formatServicePrice,
   getPresetImageUrl,
 } from '../../../core/models/barber.model';
 import {
@@ -63,9 +65,30 @@ export class ClientBookingModalComponent implements OnChanges {
   isBooking = signal(false);
   bookingError = signal('');
   isRefLightboxOpen = signal(false);
+  isProductsExpanded = signal(false);
+  selectedProductQtys = signal<Record<string, number>>({});
 
   bookingNotes = '';
   clientRefPriceInput: number | null = null;
+
+  shopHasStore = computed(() => {
+    const shopId = this.selectedBarber()?.shopId;
+    return this.store.shopHasActiveStore(shopId);
+  });
+
+  availableShopProducts = computed<ProductItem[]>(() => {
+    const shopId = this.selectedBarber()?.shopId;
+    if (!shopId) return [];
+    return this.store.getActiveProductsForShop(shopId).filter((p) => p.active && p.stockQty > 0);
+  });
+
+  selectedProductsTotalDop = computed(() => {
+    const qtys = this.selectedProductQtys();
+    return this.availableShopProducts().reduce(
+      (sum, p) => sum + (qtys[p.id] ?? 0) * p.priceDop,
+      0
+    );
+  });
 
   selectedBarber = computed<BarberProfile | null>(() => {
     const id = this.selectedBarberId();
@@ -129,6 +152,8 @@ export class ClientBookingModalComponent implements OnChanges {
         this.store.barbers()[0] ??
         null;
       this.referenceImage.set(null);
+      this.isProductsExpanded.set(false);
+      this.selectedProductQtys.set({});
       this.isBooking.set(false);
       this.bookingError.set('');
       this.bookingNotes = this.store.currentUser()?.preferredCutNote ?? '';
@@ -157,7 +182,32 @@ export class ClientBookingModalComponent implements OnChanges {
     const barberId = this.selectedBarber()?.id ?? srv.barberId;
     const personal = this.store.getClientCutPrice(barberId, srv.id);
     if (personal) return `Mi ref: RD$ ${personal}`;
-    return srv.priceDop > 0 ? `RD$ ${srv.priceDop}` : 'Precio a convenir';
+    return formatServicePrice(srv.priceDop, srv.priceType);
+  }
+
+  toggleProductsDrawer(): void {
+    const next = !this.isProductsExpanded();
+    this.isProductsExpanded.set(next);
+    const shopId = this.selectedBarber()?.shopId;
+    if (next && shopId) {
+      void this.store.loadShopStorefront(shopId);
+    }
+  }
+
+  productQty(productId: string): number {
+    return this.selectedProductQtys()[productId] ?? 0;
+  }
+
+  stepProductQty(product: ProductItem, delta: number): void {
+    this.selectedProductQtys.update((current) => {
+      const next = Math.min(product.stockQty, 25, Math.max(0, (current[product.id] ?? 0) + delta));
+      if (next === 0) {
+        const copy = { ...current };
+        delete copy[product.id];
+        return copy;
+      }
+      return { ...current, [product.id]: next };
+    });
   }
 
   selectService(srv: ServiceItem): void {
@@ -309,11 +359,21 @@ export class ClientBookingModalComponent implements OnChanges {
   }
 
   private async finishBooking(appointment: AppointmentItem, message: string): Promise<void> {
+    const addonItems = Object.entries(this.selectedProductQtys())
+      .filter(([, qty]) => qty > 0)
+      .map(([productId, qty]) => ({ productId, qty }));
     this.referenceImage.set(null);
+    this.selectedProductQtys.set({});
     const dismissed = await this.bookingModal?.dismiss();
     if (!dismissed) this.dismissed.emit();
     this.booked.emit(appointment);
     await this.store.waitForSave();
+    if (addonItems.length > 0) {
+      const res = await this.store.reserveProductsForAppointment(appointment.id, addonItems);
+      if (!res.ok) {
+        void this.toast(res.error || 'La cita se agendó, pero no se pudieron reservar los productos.');
+      }
+    }
     const current = this.store.appointments().find((item) => item.id === appointment.id);
     void this.toast(current?.cloudWrite ? 'Turno guardado. Confirmación pendiente de sincronización.' : message);
     void this.push.requestInContext();

@@ -9,7 +9,7 @@
         <p class="pj-type-subtitle">{{ plan().shortBadge }} · Productos e inventario</p>
       </div>
 
-      @if (plan().hasStore) {
+      @if (plan().hasStore && activeTab() === 'inventory') {
         <div class="pj-head-btns">
           <button type="button" class="pj-sale-head-btn" (click)="openQuickSaleModal()">
             <ion-icon name="flash-outline"></ion-icon>
@@ -22,6 +22,17 @@
         </div>
       }
     </header>
+
+    @if (plan().hasStore) {
+      <div class="pj-cats-row" role="tablist" aria-label="Vista de tienda" style="margin-bottom:8px">
+        <button type="button" role="tab" class="pj-cat-chip" [class.active]="activeTab() === 'inventory'" [attr.aria-selected]="activeTab() === 'inventory'" (click)="activeTab.set('inventory')">
+          Inventario
+        </button>
+        <button type="button" role="tab" class="pj-cat-chip" [class.active]="activeTab() === 'orders'" [attr.aria-selected]="activeTab() === 'orders'" (click)="activeTab.set('orders')">
+          Pedidos ({{ pendingOrdersCount() }})
+        </button>
+      </div>
+    }
 
     @if (!plan().hasStore) {
       <section class="pj-lock-card">
@@ -39,6 +50,73 @@
           <a routerLink="/pro/settings" class="pj-outline-btn">Ver todos los planes</a>
         </div>
       </section>
+    } @else if (activeTab() === 'orders') {
+      <div class="pj-cats-row" role="group" aria-label="Filtrar pedidos">
+        <button type="button" class="pj-cat-chip" [class.active]="orderFilter() === 'active'" (click)="orderFilter.set('active')">Activos</button>
+        <button type="button" class="pj-cat-chip" [class.active]="orderFilter() === 'ready'" (click)="orderFilter.set('ready')">Listos</button>
+        <button type="button" class="pj-cat-chip" [class.active]="orderFilter() === 'completed'" (click)="orderFilter.set('completed')">Completados</button>
+        <button type="button" class="pj-cat-chip" [class.active]="orderFilter() === 'cancelled'" (click)="orderFilter.set('cancelled')">Cancelados</button>
+      </div>
+
+      @if (filteredOrders().length === 0) {
+        <div class="pj-empty-box">
+          <ion-icon name="bag-handle-outline"></ion-icon>
+          <p>No hay pedidos en esta sección.</p>
+        </div>
+      } @else {
+        <div class="pj-products-grid">
+          @for (ord of filteredOrders(); track ord.id) {
+            <article class="pj-prod-card" style="padding:14px;gap:10px;display:flex;flex-direction:column">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                <strong style="color:var(--pj-light)">{{ ord.orderCode }} · {{ ord.clientName }}</strong>
+                <span class="pj-cat-pill" style="position:static">{{ orderStatusLabel(ord.status) }}</span>
+              </div>
+              <small style="color:var(--pj-muted)">{{ ord.shopName }} · {{ paymentMethodLabel(ord.paymentMethod) }} @if (ord.paymentVerified) { · Pago verificado }</small>
+              <div style="display:flex;flex-direction:column;gap:2px;font-size:0.9rem;color:var(--pj-light)">
+                @for (line of ord.items; track line.productId) {
+                  <span>{{ line.qty }}× {{ line.name }} · {{ money(line.qty * line.unitPriceDop) }}</span>
+                }
+              </div>
+              @if (ord.clientNote) {
+                <small style="color:var(--pj-muted)">Nota: {{ ord.clientNote }}</small>
+              }
+              @if (ord.paymentReference) {
+                <small style="color:var(--pj-gold)">Ref.: {{ ord.paymentReference }}</small>
+              }
+              <strong style="color:var(--pj-gold)">Total: {{ money(ord.totalDop) }}</strong>
+
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                @if (ord.paymentReceiptImage) {
+                  <button type="button" class="pj-outline-btn" (click)="openOrderReceipt(ord)">Ver comprobante</button>
+                }
+                @if (orderWhatsappUrl(ord); as waUrl) {
+                  <a [href]="waUrl" target="_blank" rel="noopener noreferrer" class="pj-outline-btn" style="text-decoration:none">
+                    <ion-icon name="logo-whatsapp" aria-hidden="true"></ion-icon>
+                    <span>WhatsApp</span>
+                  </a>
+                }
+              </div>
+
+              @if (ord.status === 'pending' || ord.status === 'confirmed' || ord.status === 'ready') {
+                <div style="display:flex;flex-wrap:wrap;gap:8px">
+                  @if (ord.status !== 'ready') {
+                    <button type="button" class="pj-gold-btn" (click)="markOrderReady(ord)">Listo para recoger</button>
+                  } @else {
+                    <button type="button" class="pj-gold-btn" (click)="completeOrder(ord)">Entregado y cobrado</button>
+                  }
+                  @if (ord.status === 'pending') {
+                    <button type="button" class="pj-outline-btn" (click)="confirmOrder(ord)">Confirmar</button>
+                  }
+                  <button type="button" class="pj-outline-btn" (click)="verifyOrderPayment(ord)">
+                    {{ ord.paymentVerified ? 'Quitar verificado' : 'Confirmar pago recibido' }}
+                  </button>
+                  <button type="button" class="pj-outline-btn" (click)="cancelOrderByOwner(ord)">Cancelar</button>
+                </div>
+              }
+            </article>
+          }
+        </div>
+      }
     } @else {
       <div class="pj-cats-row">
         <button
@@ -357,6 +435,21 @@
           }
         </div>
       }
+    </ng-template>
+  </ion-modal>
+  <ion-modal [isOpen]="isReceiptModalOpen()" (didDismiss)="isReceiptModalOpen.set(false)" cssClass="pj-dialog-modal">
+    <ng-template>
+      <div class="pj-modal-sheet">
+        <div class="pj-modal-head">
+          <h2>Comprobante de pago</h2>
+          <button type="button" class="pj-close-btn" (click)="isReceiptModalOpen.set(false)" aria-label="Cerrar comprobante">
+            <ion-icon name="close-outline"></ion-icon>
+          </button>
+        </div>
+        @if (receiptPreviewUrl(); as url) {
+          <img [src]="url" alt="Comprobante de transferencia" style="width:100%;max-height:65vh;object-fit:contain;border-radius:12px" />
+        }
+      </div>
     </ng-template>
   </ion-modal>
     }

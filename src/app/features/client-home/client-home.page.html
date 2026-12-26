@@ -56,6 +56,11 @@
                 <strong class="pj-gold-meta">
                   {{ appt.serviceName }} · {{ appt.durationMinutes }} min · {{ appt.priceDop > 0 ? ('RD$ ' + appt.priceDop) : 'Precio a convenir' }}
                 </strong>
+                @if (appt.productItems?.length) {
+                  <small style="display:block;color:var(--pj-light);font-size:0.875rem;margin-top:4px">
+                    Productos incluidos: {{ appt.productItems!.length }} · RD$ {{ appt.productsTotalDop || 0 }}
+                  </small>
+                }
                 <div class="pj-personal-price-row">
                   @if (clientPersonalPrice(appt.barberId, appt.serviceId); as myPrice) {
                     <span class="pj-personal-price-pill">Mi precio: RD$ {{ myPrice }} (solo tú)</span>
@@ -191,7 +196,7 @@
             <div class="pj-trusted-top">
               <h2 class="pj-type-section pj-trusted-title">
                 <ion-icon name="star" aria-hidden="true"></ion-icon>
-                Mi barbero de confianza
+                {{ trustedLabel() }}
               </h2>
               <button type="button" class="pj-text-action" (click)="goToExplore({ tab: 'barbers', locate: true })">
                 Cambiar
@@ -205,9 +210,23 @@
                 <span>Abre su catálogo primero al iniciar</span>
               </div>
               <button type="button" class="pj-gold-mini-btn" (click)="openBookingModal(trusted.id)">
-                Ver cortes →
+                Ver servicios →
               </button>
             </div>
+            @if (trusted.shopId) {
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+                <a [routerLink]="['/client/shop', trusted.shopId]" class="pj-fastest-inline-btn" style="text-decoration:none">
+                  <ion-icon name="storefront-outline" aria-hidden="true"></ion-icon>
+                  <span>Ver local</span>
+                </a>
+                @if (trustedHasStore()) {
+                  <a [routerLink]="['/client/store', trusted.shopId]" class="pj-fastest-inline-btn" style="text-decoration:none">
+                    <ion-icon name="bag-handle-outline" aria-hidden="true"></ion-icon>
+                    <span>Ver tienda</span>
+                  </a>
+                }
+              </div>
+            }
 
             @if (trustedLoyalty(); as loy) {
               <div class="pj-loyalty-row">
@@ -235,6 +254,99 @@
               <button type="button" class="pj-gold-mini-btn" (click)="goToExplore({ tab: 'barbers', locate: true })">
                 Elegir →
               </button>
+            </div>
+          </section>
+        }
+
+        @if (activeStoreOrders().length > 0) {
+          <section class="pj-trusted-card" aria-label="Mis pedidos de tienda">
+            <div class="pj-trusted-top">
+              <h2 class="pj-type-section pj-trusted-title">
+                <ion-icon name="bag-handle-outline" aria-hidden="true"></ion-icon>
+                Mis pedidos de tienda ({{ activeStoreOrders().length }})
+              </h2>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:12px">
+              @for (ord of activeStoreOrders(); track ord.id) {
+                <article style="background:var(--pj-bg);border:1px solid var(--pj-line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                    <strong style="color:var(--pj-light)">{{ ord.orderCode }} · {{ ord.shopName }}</strong>
+                    <span style="padding:3px 10px;border-radius:999px;font-size:0.8rem;font-weight:700;background:rgba(218,185,120,0.16);color:var(--pj-gold)">
+                      {{ orderStatusLabel(ord.status) }}
+                    </span>
+                  </div>
+
+                  <div style="display:flex;flex-direction:column;gap:2px;color:var(--pj-muted);font-size:0.9rem">
+                    @for (line of ord.items; track line.productId) {
+                      <span>{{ line.qty }}× {{ line.name }} · {{ money(line.qty * line.unitPriceDop) }}</span>
+                    }
+                  </div>
+
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                    <strong style="color:var(--pj-gold)">Total: {{ money(ord.totalDop) }}</strong>
+                    <small style="color:var(--pj-muted)">
+                      {{ ord.paymentVerified ? 'Pago verificado' : 'Reserva válida hasta ' + orderExpiryLabel(ord.expiresAt) }}
+                    </small>
+                  </div>
+                  <small style="color:var(--pj-muted)">Recoger en: {{ orderShopAddress(ord) }}</small>
+
+                  <div style="display:flex;flex-wrap:wrap;gap:8px">
+                    <button type="button" class="pj-fastest-inline-btn" (click)="toggleOrderPayment(ord)">
+                      <ion-icon name="card-outline" aria-hidden="true"></ion-icon>
+                      <span>{{ expandedPaymentOrderId() === ord.id ? 'Ocultar pago' : 'Cómo pagar' }}</span>
+                    </button>
+                    <button type="button" class="pj-cancel-turn-btn" (click)="confirmCancelOrder(ord)">
+                      <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+                      <span>Cancelar pedido</span>
+                    </button>
+                  </div>
+
+                  @if (expandedPaymentOrderId() === ord.id) {
+                    <div style="border-top:1px solid var(--pj-line);padding-top:10px;display:flex;flex-direction:column;gap:8px">
+                      @if (orderBankAccounts(ord).length > 0) {
+                        @for (acc of orderBankAccounts(ord); track acc.id) {
+                          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--pj-panel);border:1px solid var(--pj-line);border-radius:10px;padding:8px 10px">
+                            <div style="font-size:0.875rem;color:var(--pj-light)">
+                              <strong>{{ acc.bankName }}</strong> · {{ acc.accountType }}
+                              <div style="color:var(--pj-gold)">{{ acc.accountNumber }}</div>
+                              <small style="color:var(--pj-muted)">{{ acc.holderName }}</small>
+                            </div>
+                            <button type="button" class="pj-text-action" (click)="copyBankAccount(acc.accountNumber)">Copiar</button>
+                          </div>
+                        }
+                      } @else {
+                        <small style="color:var(--pj-muted)">Puedes pagar al recoger en efectivo o tarjeta en el local.</small>
+                      }
+
+                      <div style="display:flex;gap:8px;flex-wrap:wrap">
+                        <input
+                          type="text"
+                          [ngModel]="orderRefDraft()[ord.id] || ord.paymentReference || ''"
+                          (ngModelChange)="setOrderRefDraft(ord.id, $event)"
+                          placeholder="Referencia de transferencia"
+                          style="flex:1;min-width:160px;min-height:44px;border-radius:10px;border:1px solid var(--pj-line);background:var(--pj-panel);color:var(--pj-light);padding:0 10px"
+                        />
+                        <button type="button" class="pj-gold-mini-btn" (click)="saveOrderTransferRef(ord)">Guardar ref.</button>
+                      </div>
+
+                      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                        <label class="pj-fastest-inline-btn" style="cursor:pointer">
+                          <ion-icon name="camera-outline" aria-hidden="true"></ion-icon>
+                          <span>{{ uploadingReceiptOrderId() === ord.id ? 'Subiendo...' : (ord.paymentReceiptImage ? 'Cambiar comprobante' : 'Subir comprobante') }}</span>
+                          <input type="file" accept="image/*" hidden (change)="uploadOrderReceipt(ord, $event)" />
+                        </label>
+                        @if (orderCardLink(ord); as cardUrl) {
+                          <a [href]="cardUrl" target="_blank" rel="noopener noreferrer" class="pj-fastest-inline-btn" style="text-decoration:none">
+                            <ion-icon name="open-outline" aria-hidden="true"></ion-icon>
+                            <span>Pagar con tarjeta</span>
+                          </a>
+                        }
+                      </div>
+                    </div>
+                  }
+                </article>
+              }
             </div>
           </section>
         }

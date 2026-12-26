@@ -1390,6 +1390,7 @@ export class BarbershopStoreService {
     email: string;
     name: string;
     role: UserRole;
+    businessType?: BusinessType;
     shopName?: string;
     district?: string;
     phone?: string;
@@ -1425,6 +1426,7 @@ export class BarbershopStoreService {
       email: normalized,
       password: '',
       role: input.role,
+      businessType: input.businessType,
       shopName: input.shopName,
       district: input.district,
       phone: input.phone,
@@ -2438,6 +2440,7 @@ export class BarbershopStoreService {
     name?: string;
     shopName?: string;
     specialty?: string;
+    roleTitle?: string;
     district?: string;
     address?: string;
     chairLabel?: string;
@@ -2518,6 +2521,7 @@ export class BarbershopStoreService {
             : {}),
           ...(!shopChanged && input.shopName !== undefined ? { shopName: input.shopName.trim() } : {}),
           ...(input.specialty !== undefined ? { specialty: input.specialty.trim() } : {}),
+          ...(input.roleTitle !== undefined ? { roleTitle: input.roleTitle.trim() || undefined } : {}),
           ...(!shopChanged && input.district !== undefined ? { district: input.district.trim() } : {}),
           ...(!shopChanged && input.address !== undefined ? { address: input.address.trim() } : {}),
           ...(resolvedChairLabel !== undefined ? { chairLabel: resolvedChairLabel.trim() } : {}),
@@ -2544,6 +2548,7 @@ export class BarbershopStoreService {
     shopId: string;
     name: string;
     specialty: string;
+    roleTitle?: string;
     chairLabel?: string;
     commissionPct?: number;
   }): { ok: boolean; error?: string; barber?: BarberProfile } {
@@ -2639,6 +2644,7 @@ export class BarbershopStoreService {
       name: cleanName,
       shopName: shop?.name ?? 'Barbería',
       specialty: input.specialty.trim() || 'Cortes modernos y barba',
+      roleTitle: input.roleTitle?.trim() || undefined,
       kind: 'barbershop',
       district: shop?.district ?? 'Santo Domingo',
       address: shop?.address ?? '',

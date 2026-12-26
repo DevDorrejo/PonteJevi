@@ -7,7 +7,7 @@
           <span>Volver</span>
         </a>
         <div>
-          <h1>Barberos cercanos</h1>
+          <h1>Cercanos</h1>
           <p class="pj-type-subtitle">{{ referenceLabel() }}</p>
         </div>
       </div>
@@ -44,17 +44,37 @@
           [class.active]="activeTab() === 'shops'"
           (click)="activeTab.set('shops')"
         >
-          Barberías ({{ sortedShops().length }})
+          Locales ({{ sortedShops().length }})
         </button>
         <button
           type="button"
           [class.active]="activeTab() === 'barbers'"
           (click)="activeTab.set('barbers')"
         >
-          Barberos ({{ sortedBarbers().length }})
+          Equipo ({{ sortedBarbers().length }})
         </button>
       </div>
     }
+
+    <div class="pj-sort-row" style="flex-wrap:wrap;gap:8px;margin-bottom:8px" role="group" aria-label="Filtrar por tipo de negocio y tienda">
+      <div class="pj-sort-toggle" style="flex-wrap:wrap">
+        <button type="button" [class.active]="businessFilter() === 'all'" [attr.aria-pressed]="businessFilter() === 'all'" (click)="businessFilter.set('all')">Todos</button>
+        <button type="button" [class.active]="businessFilter() === 'barbershop'" [attr.aria-pressed]="businessFilter() === 'barbershop'" (click)="businessFilter.set('barbershop')">Barberías</button>
+        <button type="button" [class.active]="businessFilter() === 'salon'" [attr.aria-pressed]="businessFilter() === 'salon'" (click)="businessFilter.set('salon')">Salones</button>
+        <button type="button" [class.active]="businessFilter() === 'unisex'" [attr.aria-pressed]="businessFilter() === 'unisex'" (click)="businessFilter.set('unisex')">Unisex</button>
+      </div>
+      <button
+        type="button"
+        class="pj-loc-chip"
+        [style.border-color]="onlyWithStore() ? 'var(--pj-gold)' : ''"
+        [style.color]="onlyWithStore() ? 'var(--pj-gold)' : ''"
+        [attr.aria-pressed]="onlyWithStore()"
+        (click)="onlyWithStore.set(!onlyWithStore())"
+      >
+        <ion-icon name="bag-handle-outline" aria-hidden="true"></ion-icon>
+        <span>Con tienda</span>
+      </button>
+    </div>
 
     @if (viewMode() === 'list' && serviceCategories().length) {
       <section class="pj-service-preferences" aria-label="Servicios que te interesan">
@@ -218,6 +238,9 @@
             </div>
 
             <div class="pj-status-strip">
+              <span class="pj-open-pill" style="background:rgba(218,185,120,0.14);color:var(--pj-gold);border-color:rgba(218,185,120,0.4)">
+                {{ verticalBadge(item.shop) }}
+              </span>
               <span class="pj-open-pill" [class.closed]="!item.isOpen">
                 {{ item.statusLabel }}
               </span>
@@ -225,6 +248,12 @@
                 <span class="pj-wait-pill" [class.free]="item.isOpen && (item.waitMinutes <= 0 || item.queueCount === 0)">
                   {{ waitLabel(item.waitMinutes, item.queueCount, item.isOpen) }}
                 </span>
+              }
+              @if (hasStore(item.shop.id)) {
+                <button type="button" class="pj-mini-fastest-btn" (click)="$event.stopPropagation(); openShopStore(item.shop.id)">
+                  <ion-icon name="bag-handle-outline" aria-hidden="true"></ion-icon>
+                  <span>Tienda</span>
+                </button>
               }
             </div>
 
@@ -289,8 +318,14 @@
                 <span>{{ trustedBarberId() === item.barber.id ? 'Favorito' : 'Favorito' }}</span>
               </button>
               <button type="button" class="pj-book-btn" (click)="$event.stopPropagation(); bookBarber(item.barber.id)">
-                Ver cortes →
+                Ver servicios →
               </button>
+              @if (hasStore(item.barber.shopId)) {
+                <button type="button" class="pj-fav-btn" (click)="$event.stopPropagation(); openShopStore(item.barber.shopId!)">
+                  <ion-icon name="bag-handle-outline" aria-hidden="true"></ion-icon>
+                  <span>Tienda</span>
+                </button>
+              }
             </div>
           </article>
         } @empty {

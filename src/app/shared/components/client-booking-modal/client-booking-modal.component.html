@@ -182,20 +182,63 @@
           </label>
 
           <label class="pj-note-field">
-            <span>Nota para tu barbero (opcional)</span>
+            <span>Nota para tu barbero o estilista (opcional)</span>
             <input
               type="text"
               [(ngModel)]="bookingNotes"
-              placeholder="Ej. fade medio con barba natural"
+              placeholder="Ej. fade medio, blower suave o detalle especial"
             />
           </label>
+
+          @if (shopHasStore()) {
+            <div style="border:1px solid var(--pj-line);border-radius:12px;padding:10px 12px;background:var(--pj-panel)">
+              <button
+                type="button"
+                (click)="toggleProductsDrawer()"
+                [attr.aria-expanded]="isProductsExpanded()"
+                style="width:100%;display:flex;align-items:center;justify-content:space-between;background:transparent;border:0;color:var(--pj-gold);font-weight:700;font-size:0.95rem;min-height:44px;cursor:pointer"
+              >
+                <span style="display:inline-flex;align-items:center;gap:6px">
+                  <ion-icon name="bag-handle-outline" aria-hidden="true"></ion-icon>
+                  Agregar productos a tu cita (opcional)
+                </span>
+                <ion-icon [name]="isProductsExpanded() ? 'chevron-down-outline' : 'chevron-forward-outline'" aria-hidden="true"></ion-icon>
+              </button>
+              @if (isProductsExpanded()) {
+                @if (availableShopProducts().length === 0) {
+                  <p style="margin:6px 0 0;color:var(--pj-muted);font-size:0.875rem">No hay productos con stock en este momento.</p>
+                } @else {
+                  <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+                    @for (prod of availableShopProducts(); track prod.id) {
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--pj-line)">
+                        <div style="min-width:0;flex:1">
+                          <strong style="display:block;color:var(--pj-light);font-size:0.9rem">{{ prod.name }}</strong>
+                          <small style="color:var(--pj-muted)">RD$ {{ prod.priceDop }} · Disp: {{ prod.stockQty }}</small>
+                        </div>
+                        <div style="display:inline-flex;align-items:center;gap:8px">
+                          <button type="button" class="pj-circle-close" (click)="stepProductQty(prod, -1)" [disabled]="productQty(prod.id) === 0" [attr.aria-label]="'Quitar ' + prod.name">−</button>
+                          <span style="min-width:20px;text-align:center;color:var(--pj-light);font-weight:700">{{ productQty(prod.id) }}</span>
+                          <button type="button" class="pj-circle-close" (click)="stepProductQty(prod, 1)" [disabled]="productQty(prod.id) >= prod.stockQty" [attr.aria-label]="'Agregar ' + prod.name">+</button>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                }
+              }
+            </div>
+          }
         }
       </div>
 
       <div class="pj-tabbed-footer pj-book-footer">
         @if (selectedServiceObj(); as selSrv) {
           <div class="pj-book-summary">
-            <strong>{{ selSrv.name }} · {{ selSrv.priceDop > 0 ? ('RD$ ' + selSrv.priceDop) : (clientRefPriceInput && clientRefPriceInput > 0 ? ('Mi ref: RD$ ' + clientRefPriceInput) : 'Precio a convenir') }}</strong>
+            <strong>
+              {{ selSrv.name }} · {{ cutPriceLabel(selSrv) }}
+              @if (selectedProductsTotalDop() > 0) {
+                + Prod. RD$ {{ selectedProductsTotalDop() }}
+              }
+            </strong>
             <span>
               @if (selectedDaySlots()?.isClosed) {
                 No se estará laborando este día

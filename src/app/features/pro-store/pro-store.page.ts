@@ -1,10 +1,16 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AlertController, IonContent, IonIcon, IonModal } from '@ionic/angular/standalone';
 import { formatDop } from '../../core/models/analytics.model';
-import { MAX_PRODUCT_PHOTOS, ProductItem } from '../../core/models/barber.model';
+import {
+  MAX_PRODUCT_PHOTOS,
+  PaymentMethod,
+  ProductItem,
+  StoreOrderItem,
+} from '../../core/models/barber.model';
+import { normalizePhoneForWhatsApp } from '../../core/models/phone.model';
 import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 import { SubscriptionService } from '../../core/services/subscription.service';
@@ -20,6 +26,7 @@ import { SubscriptionPaywallGateComponent } from '../../shared/components/subscr
 })
 export class ProStorePage {
   readonly thumbnailUrl = thumbnailUrl;
+  private route = inject(ActivatedRoute);
   private router = inject(Router);
   private appToast = inject(AppToastService);
   private alertCtrl = inject(AlertController);
@@ -28,6 +35,10 @@ export class ProStorePage {
   subscription = inject(SubscriptionService);
 
   readonly maxProductPhotos = MAX_PRODUCT_PHOTOS;
+  activeTab = signal<'inventory' | 'orders'>('inventory');
+  orderFilter = signal<'active' | 'ready' | 'completed' | 'cancelled'>('active');
+  receiptPreviewUrl = signal<string | null>(null);
+  isReceiptModalOpen = signal(false);
   selectedCategoryId = signal<string>('all');
   productCount = computed(() => this.store.ownerProducts().length);
   isProductModalOpen = signal(false);
@@ -83,9 +94,21 @@ export class ProStorePage {
   lowStockCount = computed(
     () => this.store.ownerProducts().filter((p) => p.stockQty <= p.lowStockThreshold).length
   );
+  pendingOrdersCount = computed(() => this.store.ownerPendingStoreOrdersCount());
+
+  filteredOrders = computed<StoreOrderItem[]>(() => {
+    const f = this.orderFilter();
+    return this.store.ownerStoreOrders().filter((o) => {
+      if (f === 'active') return o.status === 'pending' || o.status === 'confirmed';
+      if (f === 'ready') return o.status === 'ready';
+      if (f === 'completed') return o.status === 'completed';
+      return o.status === 'cancelled' || o.status === 'expired';
+    });
+  });
+
   monthlyProductSalesDop = computed(() => {
     const cutoff = Date.now() - 30 * 86_400_000;
-    return this.store
+    const fromAppointments = this.store
       .ownerAllAppointments()
       .filter(
         (a) =>
@@ -93,6 +116,15 @@ export class ProStorePage {
           Date.parse(a.completedAt || a.createdAt) >= cutoff
       )
       .reduce((acc, a) => acc + (a.productsTotalDop || 0), 0);
+    const fromStoreOrders = this.store
+      .ownerStoreOrders()
+      .filter(
+        (o) =>
+          o.status === 'completed' &&
+          Date.parse(o.completedAt || o.createdAt) >= cutoff
+      )
+      .reduce((acc, o) => acc + (o.totalDop || 0), 0);
+    return fromAppointments + fromStoreOrders;
   });
 
   money(amount: number): string {
@@ -433,8 +465,126 @@ export class ProStorePage {
 
   private async toast(message: string): Promise<void> {
     await this.appToast.show(message);
-  }  ionViewWillEnter(): void {
+  }
+
+  orderStatusLabel(status: StoreOrderItem['status']): string {
+    if (status === 'ready') return 'Listo para recoger';
+    if (status === 'confirmed') return 'Confirmado';
+    if (status === 'completed') return 'Entregado';
+    if (status === 'cancelled') return 'Cancelado';
+    if (status === 'expired') return 'Vencido';
+    return 'Pendiente';
+  }
+
+  paymentMethodLabel(method: PaymentMethod): string {
+    if (method === 'transfer') return 'Transferencia';
+    if (method === 'card') return 'Tarjeta';
+    return 'Efectivo';
+  }
+
+  orderWhatsappUrl(order: StoreOrderItem): string | null {
+    const normalized = normalizePhoneForWhatsApp(order.clientPhone);
+    if (!normalized) return null;
+    const msg = encodeURIComponent(`Hola ${order.clientName}, te escribimos sobre tu pedido ${order.orderCode} en ${order.shopName}.`);
+    return `https://wa.me/${normalized}?text=${msg}`;
+  }
+
+  async openOrderReceipt(order: StoreOrderItem): Promise<void> {
+    if (!order.paymentReceiptImage) return;
+    const url = await this.supabase.getSignedPaymentReceiptUrl(order.paymentReceiptImage);
+    if (!url) {
+      await this.toast('No se pudo cargar el comprobante.');
+      return;
+    }
+    this.receiptPreviewUrl.set(url);
+    this.isReceiptModalOpen.set(true);
+  }
+
+  async confirmOrder(order: StoreOrderItem): Promise<void> {
+    const res = await this.store.transitionStoreOrderStatus({ orderId: order.id, nextStatus: 'confirmed' });
+    await this.toast(res.ok ? `Pedido ${order.orderCode} confirmado` : (res.error || 'No se pudo actualizar'));
+  }
+
+  async markOrderReady(order: StoreOrderItem): Promise<void> {
+    const res = await this.store.transitionStoreOrderStatus({ orderId: order.id, nextStatus: 'ready' });
+    await this.toast(res.ok ? `Pedido ${order.orderCode} listo para recoger` : (res.error || 'No se pudo actualizar'));
+  }
+
+  async verifyOrderPayment(order: StoreOrderItem): Promise<void> {
+    const nextVal = !order.paymentVerified;
+    const res = await this.store.transitionStoreOrderStatus({
+      orderId: order.id,
+      nextStatus: order.status === 'pending' ? 'confirmed' : (order.status as 'confirmed' | 'ready'),
+      paymentVerified: nextVal,
+    });
+    await this.toast(
+      res.ok ? (nextVal ? 'Pago marcado como verificado' : 'Verificación removida') : (res.error || 'No se pudo actualizar')
+    );
+  }
+
+  async completeOrder(order: StoreOrderItem): Promise<void> {
+    const alert = await this.alertCtrl.create({
+      header: 'Confirmar entrega y cobro',
+      message: `Total: ${formatDop(order.totalDop)} (${order.orderCode})`,
+      inputs: [
+        { type: 'radio', label: 'Efectivo', value: 'cash', checked: order.paymentMethod === 'cash' },
+        { type: 'radio', label: 'Transferencia', value: 'transfer', checked: order.paymentMethod === 'transfer' },
+        { type: 'radio', label: 'Tarjeta', value: 'card', checked: order.paymentMethod === 'card' },
+      ],
+      buttons: [
+        { text: 'Cancelar', role: 'cancel' },
+        {
+          text: 'Entregado y cobrado',
+          handler: (method: PaymentMethod) => {
+            void this.store
+              .transitionStoreOrderStatus({
+                orderId: order.id,
+                nextStatus: 'completed',
+                paymentMethod: method || order.paymentMethod,
+                paymentVerified: true,
+              })
+              .then((res) =>
+                this.toast(res.ok ? `Pedido ${order.orderCode} completado` : (res.error || 'No se pudo completar'))
+              );
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  async cancelOrderByOwner(order: StoreOrderItem): Promise<void> {
+    const alert = await this.alertCtrl.create({
+      header: '¿Cancelar pedido?',
+      message: `Se restaurará el stock reservado de ${order.orderCode}.`,
+      buttons: [
+        { text: 'No', role: 'cancel' },
+        {
+          text: 'Cancelar',
+          role: 'destructive',
+          handler: () => {
+            void this.store
+              .transitionStoreOrderStatus({
+                orderId: order.id,
+                nextStatus: 'cancelled',
+                cancelReason: 'Cancelado por el establecimiento.',
+              })
+              .then((res) =>
+                this.toast(res.ok ? 'Pedido cancelado y stock restaurado' : (res.error || 'No se pudo cancelar'))
+              );
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  ionViewWillEnter(): void {
+    if (this.route.snapshot.queryParamMap.get('tab') === 'orders') {
+      this.activeTab.set('orders');
+    }
     void this.store.loadCloudSection('products');
+    void this.store.refreshStoreOrders();
   }
 
 

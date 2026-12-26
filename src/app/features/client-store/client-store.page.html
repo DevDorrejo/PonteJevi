@@ -1,0 +1,207 @@
+<ion-content class="pj-store-content">
+  <div class="pj-store-wrap">
+    <header class="pj-top-bar">
+      <a [routerLink]="shop() ? ['/client/shop', shop()!.id] : ['/client/explore']" class="pj-back-btn" aria-label="Volver">
+        <ion-icon name="arrow-back-outline" aria-hidden="true"></ion-icon>
+        <span>Volver</span>
+      </a>
+      <div class="pj-head-copy">
+        <h1>Tienda</h1>
+        <p>{{ shop()?.name || 'Productos para recoger' }}</p>
+      </div>
+    </header>
+
+    @if (shop(); as s) {
+      <section class="pj-pickup-banner">
+        <ion-icon name="bag-handle-outline" aria-hidden="true"></ion-icon>
+        <div>
+          <strong>Recoger en {{ s.name }}</strong>
+          <span>{{ s.address }} · {{ s.workingHours }}</span>
+        </div>
+      </section>
+    }
+
+    <label class="pj-search-box">
+      <ion-icon name="search-outline" aria-hidden="true"></ion-icon>
+      <input
+        type="search"
+        [ngModel]="search()"
+        (ngModelChange)="search.set($event)"
+        placeholder="Buscar producto..."
+        aria-label="Buscar producto"
+      />
+    </label>
+
+    @if (categories().length > 0) {
+      <div class="pj-cats-row" role="group" aria-label="Categorías de productos">
+        <button
+          type="button"
+          class="pj-cat-chip"
+          [class.active]="selectedCategoryId() === 'all'"
+          [attr.aria-pressed]="selectedCategoryId() === 'all'"
+          (click)="selectedCategoryId.set('all')"
+        >
+          Todos
+        </button>
+        @for (cat of categories(); track cat.id) {
+          <button
+            type="button"
+            class="pj-cat-chip"
+            [class.active]="selectedCategoryId() === cat.id"
+            [attr.aria-pressed]="selectedCategoryId() === cat.id"
+            (click)="selectedCategoryId.set(cat.id)"
+          >
+            {{ cat.name }}
+          </button>
+        }
+      </div>
+    }
+
+    @if (isLoading()) {
+      <p class="pj-helper-text">Cargando catálogo de tienda...</p>
+    } @else if (filteredProducts().length === 0) {
+      <div class="pj-empty-box">
+        <ion-icon name="cube-outline" aria-hidden="true"></ion-icon>
+        <p>No encontramos productos disponibles con ese filtro.</p>
+      </div>
+    } @else {
+      <div class="pj-products-grid">
+        @for (p of filteredProducts(); track p.id) {
+          <article class="pj-prod-card" [class.out]="p.stockQty <= 0">
+            <div class="pj-prod-media" (click)="openGallery(p)">
+              @if (productCover(p); as cover) {
+                <img loading="lazy" decoding="async" [src]="thumbnailUrl(cover)" [alt]="p.name" />
+              } @else {
+                <div class="pj-prod-placeholder">
+                  <ion-icon name="cube-outline" aria-hidden="true"></ion-icon>
+                </div>
+              }
+              <span class="pj-cat-pill">{{ categoryName(p.categoryId) }}</span>
+            </div>
+
+            <div class="pj-prod-body">
+              <strong>{{ p.name }}</strong>
+              <div class="pj-prod-meta">
+                <span class="pj-price">{{ money(p.priceDop) }}</span>
+                <span class="pj-stock" [class.low]="p.stockQty > 0 && p.stockQty <= p.lowStockThreshold" [class.empty]="p.stockQty <= 0">
+                  {{ p.stockQty <= 0 ? 'Agotado' : p.stockQty <= p.lowStockThreshold ? 'Últimas ' + p.stockQty : 'Disponibles: ' + p.stockQty }}
+                </span>
+              </div>
+
+              @if (p.stockQty > 0) {
+                @if (qtyInCart(p.id) === 0) {
+                  <button type="button" class="pj-add-btn" (click)="increment(p)">
+                    <ion-icon name="add-outline" aria-hidden="true"></ion-icon>
+                    <span>Agregar</span>
+                  </button>
+                } @else {
+                  <div class="pj-stepper">
+                    <button type="button" (click)="decrement(p)" [attr.aria-label]="'Quitar uno de ' + p.name">−</button>
+                    <span>{{ qtyInCart(p.id) }}</span>
+                    <button type="button" [disabled]="qtyInCart(p.id) >= p.stockQty" (click)="increment(p)" [attr.aria-label]="'Agregar uno más de ' + p.name">+</button>
+                  </div>
+                }
+              }
+            </div>
+          </article>
+        }
+      </div>
+    }
+  </div>
+
+  @if (cartCount() > 0) {
+    <div class="pj-cart-bar">
+      <div class="pj-cart-info">
+        <strong>{{ cartCount() === 1 ? '1 producto' : cartCount() + ' productos' }}</strong>
+        <span>{{ money(cartTotalDop()) }}</span>
+      </div>
+      <button type="button" class="pj-primary-btn" (click)="openCheckout()">
+        Confirmar pedido
+      </button>
+    </div>
+  }
+
+  <ion-modal [isOpen]="isCheckoutOpen()" (didDismiss)="isCheckoutOpen.set(false)" cssClass="pj-dialog-modal">
+    <ng-template>
+      <div class="pj-checkout-modal">
+        <div class="pj-modal-head">
+          <h2>Confirmar pedido</h2>
+          <button type="button" class="pj-close-btn" (click)="isCheckoutOpen.set(false)" aria-label="Cerrar">
+            <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+          </button>
+        </div>
+
+        <div class="pj-modal-body">
+          <div class="pj-summary-list">
+            @for (line of cartLines(); track line.product.id) {
+              <div class="pj-summary-row">
+                <span>{{ line.qty }}× {{ line.product.name }}</span>
+                <strong>{{ money(line.subtotalDop) }}</strong>
+              </div>
+            }
+            <div class="pj-summary-total">
+              <span>Total a pagar</span>
+              <strong>{{ money(cartTotalDop()) }}</strong>
+            </div>
+          </div>
+
+          <p class="pj-reserve-note">
+            El stock queda reservado por 48 horas al confirmar para recoger en <strong>{{ shop()?.name }}</strong>.
+          </p>
+
+          <fieldset class="pj-pay-options">
+            <legend>¿Cómo prefieres pagar?</legend>
+            <button type="button" [class.active]="paymentMethod() === 'cash'" (click)="paymentMethod.set('cash')">
+              Pagar al recoger (efectivo / tarjeta)
+            </button>
+            <button type="button" [class.active]="paymentMethod() === 'transfer'" (click)="paymentMethod.set('transfer')">
+              Transferencia bancaria (ver cuentas al confirmar)
+            </button>
+          </fieldset>
+
+          <label class="pj-field">
+            <span>Nota para el local (opcional)</span>
+            <input
+              type="text"
+              [(ngModel)]="clientNote"
+              maxlength="400"
+              placeholder="Ej. Paso hoy a las 5:00 PM"
+            />
+          </label>
+
+          @if (checkoutError()) {
+            <p class="pj-error-text" role="alert">{{ checkoutError() }}</p>
+          }
+        </div>
+
+        <div class="pj-modal-footer">
+          <button type="button" class="pj-primary-btn full" [disabled]="isSubmitting()" (click)="submitOrder()">
+            {{ isSubmitting() ? 'Reservando pedido...' : 'Reservar pedido · ' + money(cartTotalDop()) }}
+          </button>
+        </div>
+      </div>
+    </ng-template>
+  </ion-modal>
+
+  <ion-modal [isOpen]="galleryProduct() !== null" (didDismiss)="galleryProduct.set(null)" cssClass="pj-dialog-modal">
+    <ng-template>
+      @if (galleryProduct(); as gp) {
+        <div class="pj-checkout-modal">
+          <div class="pj-modal-head">
+            <h2>{{ gp.name }}</h2>
+            <button type="button" class="pj-close-btn" (click)="galleryProduct.set(null)" aria-label="Cerrar galería">
+              <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+            </button>
+          </div>
+          <img [src]="productPhotos(gp)[galleryIndex()]" [alt]="gp.name" class="pj-gallery-img" />
+          @if (productPhotos(gp).length > 1) {
+            <div class="pj-gallery-nav">
+              <button type="button" class="pj-outline-btn" (click)="stepGallery(-1)">Anterior</button>
+              <button type="button" class="pj-outline-btn" (click)="stepGallery(1)">Siguiente</button>
+            </div>
+          }
+        </div>
+      }
+    </ng-template>
+  </ion-modal>
+</ion-content>

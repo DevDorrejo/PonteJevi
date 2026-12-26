@@ -15,7 +15,14 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular/standalone';
 import * as L from 'leaflet';
-import { AppointmentItem, BarberProfile, ShopItem } from '../../core/models/barber.model';
+import {
+  AppointmentItem,
+  BarberProfile,
+  BusinessType,
+  ShopItem,
+  getVerticalCopy,
+  normalizeBusinessType,
+} from '../../core/models/barber.model';
 import { GeoPoint, formatDistance, haversineDistanceMeters } from '../../core/models/location.model';
 import {
   CLEAN_DARK_MAP_ATTRIBUTION,
@@ -75,6 +82,8 @@ export class ClientExplorePage implements OnInit, OnDestroy {
   store = inject(BarbershopStoreService);
 
   activeTab = signal<'shops' | 'barbers'>('shops');
+  businessFilter = signal<'all' | BusinessType>('all');
+  onlyWithStore = signal(false);
   viewMode = signal<'list' | 'map'>('list');
   mapStyle = signal<'street' | 'satellite'>('street');
   sortChoice = signal<'nearest' | 'fastest'>('nearest');
@@ -128,8 +137,24 @@ export class ClientExplorePage implements OnInit, OnDestroy {
   referencePoint = computed<GeoPoint>(() => this.geo.currentPosition() ?? DEFAULT_REF_POINT);
 
   referenceLabel = computed(() =>
-    this.hasRealLocation() ? 'Encuentra un barbero o barbería' : 'Activa tu ubicación para ordenar por cercanía'
+    this.hasRealLocation() ? 'Encuentra barberías, salones y estilistas' : 'Activa tu ubicación para ordenar por cercanía'
   );
+
+  verticalBadge(shop: ShopItem): string {
+    return getVerticalCopy(shop.businessType).verticalBadge;
+  }
+
+  hasStore(shopId?: string): boolean {
+    return this.store.shopHasActiveStore(shopId);
+  }
+
+  openShopProfile(shopId: string): void {
+    void this.router.navigate(['/client/shop', shopId]);
+  }
+
+  openShopStore(shopId: string): void {
+    void this.router.navigate(['/client/store', shopId]);
+  }
 
   sortedShops = computed<ShopWithMeta[]>(() => {
     const ref = this.referencePoint();
@@ -160,6 +185,12 @@ export class ClientExplorePage implements OnInit, OnDestroy {
         return { shop, barbers, distanceMeters, waitMinutes, queueCount, isOpen, statusLabel };
       })
       .filter(({ shop, barbers }) => {
+        if (this.businessFilter() !== 'all' && normalizeBusinessType(shop.businessType) !== this.businessFilter()) {
+          return false;
+        }
+        if (this.onlyWithStore() && !this.store.shopHasActiveStore(shop.id)) {
+          return false;
+        }
         if (!q) return true;
         const barberHaystack = barbers
           .map((b) => `${b.name} ${b.specialty} ${b.services.map((s) => s.name).join(' ')}`)
@@ -220,6 +251,13 @@ export class ClientExplorePage implements OnInit, OnDestroy {
         };
       })
       .filter(({ barber }) => {
+        const shop = this.store.getShopForBarber(barber.id);
+        if (this.businessFilter() !== 'all' && normalizeBusinessType(shop?.businessType) !== this.businessFilter()) {
+          return false;
+        }
+        if (this.onlyWithStore() && !this.store.shopHasActiveStore(barber.shopId)) {
+          return false;
+        }
         if (!q) return true;
         const srv = barber.services.map((s) => s.name).join(' ');
         return `${barber.name} ${barber.shopName} ${barber.district} ${barber.specialty} ${srv}`
@@ -266,6 +304,7 @@ export class ClientExplorePage implements OnInit, OnDestroy {
   }
 
   ionViewDidEnter(): void {
+    void this.store.loadStorefrontSummaries();
     if (this.viewMode() === 'map') this.scheduleMap();
   }
 
@@ -306,15 +345,7 @@ export class ClientExplorePage implements OnInit, OnDestroy {
   }
 
   async openShopBooking(item: ShopWithMeta): Promise<void> {
-    if (item.barbers.length === 1) {
-      this.bookBarber(item.barbers[0].id);
-      return;
-    }
-    if (item.barbers.length > 1) {
-      await this.bookFastest(item.shop.id);
-      return;
-    }
-    await this.appToast.show('Esta barbería aún no tiene barberos disponibles.');
+    this.openShopProfile(item.shop.id);
   }
 
   async bookFastest(shopId?: string): Promise<void> {

@@ -1,0 +1,228 @@
+<ion-content class="pj-shop-content">
+  <div class="pj-shop-wrap">
+    <header class="pj-top-bar">
+      <a routerLink="/client/explore" class="pj-back-btn" aria-label="Volver a Explorar">
+        <ion-icon name="arrow-back-outline" aria-hidden="true"></ion-icon>
+        <span>Volver</span>
+      </a>
+      @if (shop()) {
+        <button type="button" class="pj-icon-action" (click)="shareShop()" aria-label="Compartir local">
+          <ion-icon name="share-social-outline" aria-hidden="true"></ion-icon>
+        </button>
+      }
+    </header>
+
+    @if (!shop(); as missing) {
+      <section class="pj-empty-state">
+        <ion-icon name="storefront-outline" aria-hidden="true"></ion-icon>
+        <h1>Local no disponible</h1>
+        <p>No encontramos este establecimiento en el catálogo actual.</p>
+        <a routerLink="/client/explore" class="pj-primary-btn">Explorar locales</a>
+      </section>
+    } @else {
+      @let s = shop()!;
+      <section class="pj-hero-card">
+        @if (photos().length > 0) {
+          <div class="pj-hero-media">
+            <img
+              [src]="photos()[0]"
+              [alt]="s.name"
+              class="pj-hero-cover"
+              (click)="openGallery(0)"
+            />
+            @if (photos().length > 1) {
+              <div class="pj-thumb-strip">
+                @for (url of photos().slice(1, 6); track url; let i = $index) {
+                  <button type="button" class="pj-thumb-btn" (click)="openGallery(i + 1)" [attr.aria-label]="'Ver foto ' + (i + 2)">
+                    <img [src]="thumbnailUrl(url)" [alt]="s.name + ' foto ' + (i + 2)" />
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        <div class="pj-hero-body">
+          <div class="pj-badge-row">
+            <span class="pj-vertical-pill">{{ verticalCopy().verticalBadge }}</span>
+            <span class="pj-open-pill" [class.closed]="!shopStatus().isOpen">{{ shopStatus().label }}</span>
+            <span class="pj-rating-pill">★ {{ ratingSummary().avg }} @if (ratingSummary().count > 0) { ({{ ratingSummary().count }}) }</span>
+          </div>
+
+          <h1>{{ s.name }}</h1>
+          <p class="pj-meta-line">{{ s.district }} · {{ s.address }}</p>
+          <p class="pj-meta-line">{{ s.workingHours }}</p>
+
+          <div class="pj-hero-actions">
+            @if (barbers().length > 0) {
+              <button type="button" class="pj-primary-btn" (click)="openBooking()">
+                <ion-icon name="calendar-outline" aria-hidden="true"></ion-icon>
+                <span>Agendar cita</span>
+              </button>
+            }
+            @if (hasActiveStore()) {
+              <button type="button" class="pj-outline-btn" (click)="openStorefront()">
+                <ion-icon name="bag-handle-outline" aria-hidden="true"></ion-icon>
+                <span>Ver tienda</span>
+              </button>
+            }
+            <button type="button" class="pj-outline-btn" (click)="openMap()">
+              <ion-icon name="location-outline" aria-hidden="true"></ion-icon>
+              <span>Cómo llegar</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div class="pj-seg-tabs" role="tablist" aria-label="Secciones del local">
+        <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'services'" [class.active]="activeTab() === 'services'" (click)="selectTab('services')">
+          {{ verticalCopy().servicePlural }}
+        </button>
+        <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'team'" [class.active]="activeTab() === 'team'" (click)="selectTab('team')">
+          {{ verticalCopy().specialistPlural }} ({{ barbers().length }})
+        </button>
+        @if (hasActiveStore()) {
+          <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'store'" [class.active]="activeTab() === 'store'" (click)="selectTab('store')">
+            Tienda
+          </button>
+        }
+        <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'reviews'" [class.active]="activeTab() === 'reviews'" (click)="selectTab('reviews')">
+          Reseñas
+        </button>
+      </div>
+
+      @if (activeTab() === 'services') {
+        @if (groupedServices().length === 0) {
+          <div class="pj-empty-box">
+            <p>Este local aún no tiene servicios publicados.</p>
+          </div>
+        } @else {
+          @for (group of groupedServices(); track group.category) {
+            <section class="pj-section-block">
+              <h2>{{ group.category }}</h2>
+              <div class="pj-grid">
+                @for (srv of group.items; track srv.id) {
+                  <article class="pj-service-card">
+                    <img [src]="serviceImage(srv)" [alt]="srv.name" class="pj-srv-thumb" />
+                    <div class="pj-srv-meta">
+                      <strong>{{ srv.name }}</strong>
+                      <span class="pj-srv-sub">{{ srv.durationMinutes }} min</span>
+                      <span class="pj-srv-price">{{ servicePrice(srv) }}</span>
+                    </div>
+                    <button type="button" class="pj-mini-gold-btn" (click)="openBooking(srv.barberId)">
+                      Agendar
+                    </button>
+                  </article>
+                }
+              </div>
+            </section>
+          }
+        }
+      } @else if (activeTab() === 'team') {
+        <div class="pj-grid">
+          @for (b of barbers(); track b.id) {
+            <article class="pj-team-card">
+              <div class="pj-avatar">{{ b.initials }}</div>
+              <div class="pj-team-meta">
+                <strong>{{ b.name }}</strong>
+                <span>{{ b.roleTitle || verticalCopy().specialistNoun }} · {{ b.specialty }}</span>
+                <small>★ {{ b.rating.toFixed(1) }} · {{ barberWaitLabel(b.id) }}</small>
+              </div>
+              <button type="button" class="pj-mini-gold-btn" (click)="openBooking(b.id)">
+                Agendar
+              </button>
+            </article>
+          }
+        </div>
+      } @else if (activeTab() === 'store') {
+        <section class="pj-section-block">
+          <div class="pj-section-head">
+            <h2>Productos para recoger en tienda</h2>
+            <button type="button" class="pj-mini-gold-btn" (click)="openStorefront()">
+              Ver tienda completa →
+            </button>
+          </div>
+          @if (isLoadingStore()) {
+            <p class="pj-helper-text">Cargando productos...</p>
+          } @else if (storePreviewProducts().length === 0) {
+            <div class="pj-empty-box"><p>No hay productos disponibles en este momento.</p></div>
+          } @else {
+            <div class="pj-grid">
+              @for (p of storePreviewProducts(); track p.id) {
+                <article class="pj-service-card" (click)="openStorefront()">
+                  @if (p.photos?.[0] || p.imageUrl; as img) {
+                    <img [src]="thumbnailUrl(img)" [alt]="p.name" class="pj-srv-thumb" />
+                  } @else {
+                    <div class="pj-srv-placeholder">
+                      <ion-icon name="cube-outline" aria-hidden="true"></ion-icon>
+                    </div>
+                  }
+                  <div class="pj-srv-meta">
+                    <strong>{{ p.name }}</strong>
+                    <span class="pj-srv-sub">Disponibles: {{ p.stockQty }}</span>
+                    <span class="pj-srv-price">{{ money(p.priceDop) }}</span>
+                  </div>
+                </article>
+              }
+            </div>
+          }
+        </section>
+      } @else {
+        <section class="pj-section-block">
+          <h2>Reseñas de clientes</h2>
+          @if (isLoadingReviews()) {
+            <p class="pj-helper-text">Cargando reseñas...</p>
+          } @else if (reviews().length === 0) {
+            <div class="pj-empty-box">
+              <p>Aún no hay reseñas escritas para este local.</p>
+            </div>
+          } @else {
+            <div class="pj-reviews-list">
+              @for (rev of reviews(); track rev.id) {
+                <article class="pj-review-card">
+                  <div class="pj-review-head">
+                    <strong>{{ rev.reviewerName }}</strong>
+                    <span class="pj-stars">★ {{ rev.rating }}/5</span>
+                  </div>
+                  <small class="pj-review-meta">{{ rev.serviceName }} · {{ rev.barberName }} · {{ reviewDate(rev.completedAt) }}</small>
+                  @if (rev.reviewNote) {
+                    <p>{{ rev.reviewNote }}</p>
+                  }
+                </article>
+              }
+            </div>
+          }
+        </section>
+      }
+    }
+  </div>
+
+  <app-client-booking-modal
+    [isOpen]="isBookingOpen()"
+    [barberId]="bookingBarberId()"
+    (dismissed)="closeBooking()"
+    (booked)="onBooked()"
+  ></app-client-booking-modal>
+
+  <ion-modal [isOpen]="isGalleryOpen()" (didDismiss)="isGalleryOpen.set(false)" cssClass="pj-dialog-modal">
+    <ng-template>
+      <div class="pj-gallery-modal">
+        <div class="pj-gallery-head">
+          <h2>Fotos ({{ galleryIndex() + 1 }}/{{ photos().length }})</h2>
+          <button type="button" class="pj-icon-action" (click)="isGalleryOpen.set(false)" aria-label="Cerrar galería">
+            <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+          </button>
+        </div>
+        @if (photos()[galleryIndex()]; as activeUrl) {
+          <img [src]="activeUrl" [alt]="shop()?.name || 'Foto del local'" class="pj-gallery-img" />
+        }
+        @if (photos().length > 1) {
+          <div class="pj-gallery-nav">
+            <button type="button" class="pj-outline-btn" (click)="stepGallery(-1)">Anterior</button>
+            <button type="button" class="pj-outline-btn" (click)="stepGallery(1)">Siguiente</button>
+          </div>
+        }
+      </div>
+    </ng-template>
+  </ion-modal>
+</ion-content>
