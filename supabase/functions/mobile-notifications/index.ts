@@ -41,11 +41,14 @@ async function participant(appointmentId: string, userId: string): Promise<boole
   return data.client_id === userId || barber?.owner_id === userId || barber?.profile_id === userId;
 }
 
-async function storeOrderParticipant(storeOrderId: string, userId: string): Promise<boolean> {
+async function storeOrderParticipant(storeOrderId: string, userId: string, allowAnonymizedOwner = false): Promise<boolean> {
   const { data, error } = await supabase.from('store_orders')
     .select('client_id,owner_id').eq('id', storeOrderId).maybeSingle();
   if (error) throw error;
   if (!data) return false;
+  if (allowAnonymizedOwner && data.client_id === null) {
+    return data.owner_id === userId;
+  }
   return data.client_id === userId || data.owner_id === userId;
 }
 
@@ -60,20 +63,23 @@ async function dispatch(): Promise<Response> {
     try {
       const isStoreOrder = Boolean(event.store_order_id);
       if (isStoreOrder) {
-        if (event.kind !== 'order_cancelled' && event.kind !== 'order_expired'
-            && !await storeOrderParticipant(event.store_order_id, event.recipient_id)) {
-          await supabase.from('mobile_push_events').update({ processed_at: new Date().toISOString() }).eq('id', event.id);
+        const allowAnonymized = event.kind === 'order_cancelled' || event.kind === 'order_expired';
+        if (!await storeOrderParticipant(event.store_order_id, event.recipient_id, allowAnonymized)) {
+          const { error: skipErr } = await supabase.from('mobile_push_events').update({ processed_at: new Date().toISOString() }).eq('id', event.id);
+          if (skipErr) throw skipErr;
           continue;
         }
       } else if (event.kind !== 'cancelled' && !await participant(event.appointment_id, event.recipient_id)) {
-        await supabase.from('mobile_push_events').update({ processed_at: new Date().toISOString() }).eq('id', event.id);
+        const { error: skipErr } = await supabase.from('mobile_push_events').update({ processed_at: new Date().toISOString() }).eq('id', event.id);
+        if (skipErr) throw skipErr;
         continue;
       }
       if (!isStoreOrder && event.kind === 'called') {
         const { data, error } = await supabase.from('appointments').select('status').eq('id', event.appointment_id).maybeSingle();
         if (error) throw error;
         if (data?.status !== 'called') {
-          await supabase.from('mobile_push_events').update({ processed_at: new Date().toISOString() }).eq('id', event.id);
+          const { error: skipErr } = await supabase.from('mobile_push_events').update({ processed_at: new Date().toISOString() }).eq('id', event.id);
+          if (skipErr) throw skipErr;
           continue;
         }
       }
@@ -123,7 +129,8 @@ async function dispatch(): Promise<Response> {
         if (recordError) throw recordError;
         sent++;
       }
-      await supabase.from('mobile_push_events').update({ processed_at: new Date().toISOString() }).eq('id', event.id);
+      const { error: markErr } = await supabase.from('mobile_push_events').update({ processed_at: new Date().toISOString() }).eq('id', event.id);
+      if (markErr) throw markErr;
     } catch {
       // La reserva se libera aunque falle el proveedor o se interrumpa la función.
       const delay = Math.min(900, 15 * 2 ** Math.min(event.attempts, 6));

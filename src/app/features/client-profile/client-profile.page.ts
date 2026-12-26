@@ -88,13 +88,11 @@ export class ClientProfilePage implements OnInit {
     void this.store.loadClientFavorites();
   }
 
-  setPrimaryFavorite(barberId: string): void {
-    void this.store.toggleFavoriteBarber(barberId, true);
-    this.trustedBarberId = barberId;
-  }
-
   removeFavorite(barberId: string): void {
     void this.store.toggleFavoriteBarber(barberId, false);
+    if (this.trustedBarberId === barberId) {
+      this.trustedBarberId = null;
+    }
   }
 
   openVisitReceipt(item: AppointmentItem): void {

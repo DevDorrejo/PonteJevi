@@ -30,7 +30,7 @@
 .pj-row-head p { margin: 2px 0; font-size: 0.78rem; color: var(--pj-muted); }
 .pj-row-head small { display: block; margin-top: 2px; font-size: 0.72rem; color: var(--pj-gold); }
 .pj-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-.pj-edit-mini { height: 32px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--pj-line); background: var(--pj-panel-2); color: var(--pj-light); font-size: 0.74rem; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.pj-edit-mini { min-height: 48px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--pj-line); background: var(--pj-panel-2); color: var(--pj-light); font-size: 0.78rem; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .pj-edit-mini.gold { border-color: rgba(218, 185, 120, 0.45); background: rgba(218, 185, 120, 0.12); color: var(--pj-gold); }
 .pj-loyalty-toggle-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .pj-loyalty-toggle-card strong { font-size: 0.88rem; }
@@ -39,7 +39,7 @@
 .pj-switch.on { background: var(--pj-green); }
 .pj-knob { display: block; width: 20px; height: 20px; border-radius: 999px; background: #101113; transition: transform 140ms ease; }
 .pj-switch.on .pj-knob { transform: translateX(20px); }
-.pj-del-mini { height: 32px; padding: 0 11px; border-radius: 9px; border: 1px solid rgba(226, 109, 109, 0.4); background: rgba(226, 109, 109, 0.1); color: var(--pj-danger); font-size: 0.74rem; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.pj-del-mini { min-height: 48px; padding: 0 14px; border-radius: 9px; border: 1px solid rgba(226, 109, 109, 0.4); background: rgba(226, 109, 109, 0.1); color: var(--pj-danger); font-size: 0.78rem; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 
 .pj-barber-flex { display: flex; align-items: center; gap: 10px; }
 .pj-mini-av { width: 38px; height: 38px; border-radius: 999px; border: 1.5px solid var(--pj-gold); background: rgba(218, 185, 120, 0.14); color: var(--pj-gold); font-size: 0.78rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
@@ -56,7 +56,7 @@
 .pj-modal-sheet { background: var(--pj-bg); height: 100%; padding: 18px 16px 48px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
 .pj-modal-head { display: flex; align-items: center; justify-content: space-between; }
 .pj-modal-head h2 { margin: 0; font-size: 1.15rem; font-weight: 800; }
-.pj-close-btn { width: 36px; height: 36px; border-radius: 999px; border: 1px solid var(--pj-line); background: var(--pj-panel); color: var(--pj-light); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.pj-close-btn { width: 48px; height: 48px; border-radius: 999px; border: 1px solid var(--pj-line); background: var(--pj-panel); color: var(--pj-light); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 
 .pj-photo-drop { height: 112px; border-radius: 14px; border: 1.5px dashed rgba(218, 185, 120, 0.6); background: var(--pj-panel); color: var(--pj-gold); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; overflow: hidden; cursor: pointer; }
 .pj-photo-drop ion-icon { font-size: 1.8rem; }

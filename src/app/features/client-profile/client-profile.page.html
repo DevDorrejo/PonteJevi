@@ -85,10 +85,7 @@
                     <small style="display:block;color:var(--pj-muted)">{{ entry.barber.shopName }} @if (entry.fav.isPrimary) { · Principal }</small>
                   </div>
                   <div style="display:flex;gap:6px">
-                    @if (!entry.fav.isPrimary) {
-                      <button type="button" class="pj-price-mini-btn" (click)="setPrimaryFavorite(entry.barber.id)">Principal</button>
-                    }
-                    <button type="button" class="pj-price-mini-btn" (click)="removeFavorite(entry.barber.id)">Quitar</button>
+                    <button type="button" class="pj-price-mini-btn" style="min-height:48px;min-width:48px" (click)="removeFavorite(entry.barber.id)">Quitar</button>
                   </div>
                 </div>
               }

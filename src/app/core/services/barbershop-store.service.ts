@@ -3962,10 +3962,10 @@ export class BarbershopStoreService {
     if (currentCount >= limit) {
       return { ok: false, error: `Límite de ${limit} fotos de portafolio alcanzado para tu plan.` };
     }
-    if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(barber.id) && isUuid(user.id)) {
+    if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(barber.id) && isUuid(barber.ownerId)) {
       const res = await this.cloudSync.insertPortfolioPhoto({
         barberId: barber.id,
-        ownerId: user.id,
+        ownerId: barber.ownerId,
         shopId: barber.shopId,
         imageUrl: input.imageUrl,
         caption: input.caption?.trim() || '',

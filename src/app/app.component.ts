@@ -661,6 +661,16 @@ export class AppComponent implements OnInit, OnDestroy {
       this.pushAppointment.set(appointmentLink[1]);
       return;
     }
+    const orderLink = /^pontejevi:\/\/pedido\/([0-9a-f-]{36})(?:\?.*)?$/i.exec(rawUrl);
+    if (orderLink) {
+      const role = this.store.currentUser()?.role;
+      if (role === 'barber' || role === 'shop_owner') {
+        await this.router.navigate(['/pro/store'], { queryParams: { tab: 'orders' } });
+      } else {
+        await this.router.navigate(['/client/home']);
+      }
+      return;
+    }
     // Handle Supabase Google OAuth PKCE callback on Android
     if (/^pontejevi:\/\/auth-callback/i.test(rawUrl)) {
       try {

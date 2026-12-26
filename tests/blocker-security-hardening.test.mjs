@@ -9,6 +9,18 @@ const migration020Src = readFileSync('supabase/migrations/020_close_reaudit_bloc
 const migration021Src = readFileSync('supabase/migrations/021_final_blocker_closure.sql', 'utf8');
 const migration022Src = readFileSync('supabase/migrations/022_micro_edge_closure.sql', 'utf8');
 const migration023Src = readFileSync('supabase/migrations/023_lock_service_name_and_notifications.sql', 'utf8');
+const migration024Src = readFileSync('supabase/migrations/024_staff_portfolio_reschedule_hardening.sql', 'utf8');
+const mobileNotifySrc = readFileSync('supabase/functions/mobile-notifications/index.ts', 'utf8');
+const androidMessagingSrc = readFileSync('android/app/src/main/java/com/pontejevi/app/MobileMessagingService.java', 'utf8');
+const appComponentSrc = readFileSync('src/app/app.component.ts', 'utf8');
+const storeSrc = readFileSync('src/app/core/services/barbershop-store.service.ts', 'utf8');
+const clientProfileHtml = readFileSync('src/app/features/client-profile/client-profile.page.html', 'utf8');
+const clientShopHtml = readFileSync('src/app/features/client-shop/client-shop.page.html', 'utf8');
+const clientHomeHtml = readFileSync('src/app/features/client-home/client-home.page.html', 'utf8');
+const clientStoreScss = readFileSync('src/app/features/client-store/client-store.page.scss', 'utf8');
+const clientExploreScss = readFileSync('src/app/features/client-explore/client-explore.page.scss', 'utf8');
+const proManageScss = readFileSync('src/app/features/pro-manage/pro-manage.page.scss', 'utf8');
+const proServicesHtml = readFileSync('src/app/features/pro-services/pro-services.page.html', 'utf8');
 
 test('saveAppointment no envía ni actualiza campos protegidos de depósito o reserva', () => {
   const start = cloudSyncSrc.indexOf('async saveAppointment(');
@@ -102,4 +114,26 @@ test('migración 023 bloquea service_name/duration_minutes, protege user_notific
   assert.ok(migration023Src.includes('grant update (read_at) on public.user_notifications to authenticated;'), 'permite UPDATE solo en read_at');
   assert.ok(migration023Src.includes("a.client_name = 'Cuenta eliminada'"), 'redacta notificaciones de citas ya anonimizadas');
   assert.ok(migration023Src.includes("o.client_name = 'Cuenta eliminada'"), 'redacta notificaciones de pedidos ya anonimizados');
+});
+
+test('migración 024, push Android/Edge y reglas UI cierran hallazgos restantes', () => {
+  assert.ok(migration024Src.includes('idx_barbers_profile_id_unique'), 'garantiza estación única por cuenta');
+  assert.ok(migration024Src.includes('trg_guard_barber_profile_link'), 'bloquea cambio directo de profile_id');
+  assert.ok(migration024Src.includes('u.email_confirmed_at'), 'exige correo verificado de Auth');
+  assert.ok(migration024Src.includes('new.shop_id := v_barber.shop_id;'), 'deriva shop_id del especialista');
+  assert.ok(migration024Src.includes('before insert or update of barber_id, shop_id, owner_id'), 'revalida límite en traslados');
+  assert.ok(migration024Src.includes('other.scheduled_at < v_new_end'), 'valida solape de intervalo completo');
+  assert.ok(mobileNotifySrc.includes('if (markErr) throw markErr;'), 'reintenta si falla marcar evento procesado');
+  assert.ok(mobileNotifySrc.includes('allowAnonymizedOwner'), 'resuelve participante en pedidos cancelados/vencidos');
+  assert.ok(androidMessagingSrc.includes('case "order_ready" ->'), 'Android procesa avisos de pedidos');
+  assert.ok(androidMessagingSrc.includes('.authority("pedido")'), 'Android enlaza a pedido');
+  assert.ok(appComponentSrc.includes('pontejevi:\\/\\/pedido\\/'), 'deep link de pedido en app');
+  assert.ok(storeSrc.includes('ownerId: barber.ownerId'), 'portafolio envía ownerId del dueño');
+  assert.ok(!clientProfileHtml.includes('setPrimaryFavorite('), 'sin botón Principal duplicado en Perfil');
+  assert.ok((clientShopHtml.match(/Ver tienda/g) ?? []).length === 1, 'un solo botón Ver tienda en perfil del local');
+  assert.ok(clientHomeHtml.includes('perfil público del local'), 'aviso de privacidad en reseñas');
+  assert.ok(clientStoreScss.includes('min-height: 48px;'), 'filtros de Tienda >= 48px');
+  assert.ok(clientExploreScss.includes('min-height: 48px;'), 'acciones de Explorar >= 48px');
+  assert.ok(proServicesHtml.includes('width:48px;height:48px'), 'botón borrar foto >= 48px');
+  assert.ok(proManageScss.includes('.pj-edit-mini { min-height: 48px;'), 'controles de Gestión >= 48px');
 });

@@ -112,7 +112,7 @@
       <summary class="pj-type-section">Portafolio de trabajos ({{ portfolioPhotos().length }})</summary>
       <div style="display:flex;flex-direction:column;gap:10px;padding-top:10px">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-          <input type="text" [(ngModel)]="portfolioCaption" placeholder="Descripción breve (opcional)" style="flex:1;min-width:160px;min-height:44px;border-radius:10px;border:1px solid var(--pj-line);background:var(--pj-bg);color:var(--pj-light);padding:0 10px" />
+          <input type="text" [(ngModel)]="portfolioCaption" placeholder="Descripción breve (opcional)" style="flex:1;min-width:160px;min-height:48px;border-radius:10px;border:1px solid var(--pj-line);background:var(--pj-bg);color:var(--pj-light);padding:0 10px" />
           <label class="pj-add-btn" style="cursor:pointer;margin:0">
             <ion-icon name="camera-outline" aria-hidden="true"></ion-icon>
             <span>Subir foto</span>
@@ -124,7 +124,7 @@
             @for (ph of portfolioPhotos(); track ph.id) {
               <div style="position:relative;border-radius:10px;overflow:hidden;border:1px solid var(--pj-line)">
                 <img [src]="ph.imageUrl" [alt]="ph.caption || 'Trabajo'" style="width:100%;height:88px;object-fit:cover;display:block" />
-                <button type="button" (click)="deletePortfolioPhoto(ph.id)" aria-label="Eliminar foto" style="position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:999px;border:0;background:rgba(16,17,19,0.85);color:#fff;cursor:pointer">×</button>
+                <button type="button" (click)="deletePortfolioPhoto(ph.id)" aria-label="Eliminar foto" style="position:absolute;top:0;right:0;width:48px;height:48px;border-radius:0 0 0 12px;border:0;background:rgba(16,17,19,0.78);color:#fff;font-size:1.25rem;cursor:pointer">×</button>
               </div>
             }
           </div>

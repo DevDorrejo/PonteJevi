@@ -44,13 +44,19 @@ public class MobileMessagingService extends FirebaseMessagingService {
         String kind = value(data, "kind");
         String event = value(data, "eventId");
         String appointment = value(data, "appointmentId");
+        String storeOrder = value(data, "storeOrderId");
         try {
             long expiresAt = Long.parseLong(value(data, "expiresAt"));
             UUID.fromString(event);
-            UUID.fromString(appointment);
+            boolean isOrder = !storeOrder.isEmpty();
+            if (isOrder) {
+                UUID.fromString(storeOrder);
+            } else {
+                UUID.fromString(appointment);
+            }
             if (state == null || !state.optString("installationId").equals(data.get("installationId"))
                 || expiresAt <= System.currentTimeMillis()) return;
-            if ("call_ended".equals(kind) || "cancelled".equals(kind)) {
+            if (!isOrder && ("call_ended".equals(kind) || "cancelled".equals(kind))) {
                 manager(this).cancel("call:" + appointment, POST_ID);
                 if ("call_ended".equals(kind)) return;
             }
@@ -64,8 +70,8 @@ public class MobileMessagingService extends FirebaseMessagingService {
                         && Long.parseLong(expiry) <= System.currentTimeMillis()) editor.remove(entry.getKey());
             }
             editor.putString("seen:" + event, Long.toString(expiresAt)).apply();
-            post(this, details, title(kind), "Toca para ver el turno", true);
-            if ("chat".equals(kind)) {
+            post(this, details, title(kind), isOrder ? "Toca para ver el pedido" : "Toca para ver el turno", !isOrder);
+            if (!isOrder && "chat".equals(kind)) {
                 MobilePushStorage.write(this, "event:" + appointment, details);
                 enqueue(this, "preview", appointment);
             }
@@ -86,6 +92,10 @@ public class MobileMessagingService extends FirebaseMessagingService {
             case "rescheduled" -> "Turno actualizado";
             case "cancelled" -> "Turno cancelado";
             case "called" -> "¡Es tu turno!";
+            case "order_created" -> "Nuevo pedido en tienda";
+            case "order_ready" -> "Pedido listo para recoger";
+            case "order_cancelled" -> "Pedido cancelado";
+            case "order_expired" -> "Reserva vencida";
             default -> "";
         };
     }
@@ -122,16 +132,23 @@ public class MobileMessagingService extends FirebaseMessagingService {
             manager.createNotificationChannel(new NotificationChannel(channel,
                 chat ? "Chat" : "Turnos y reservas", NotificationManager.IMPORTANCE_HIGH));
         }
+        String storeOrder = event.optString("storeOrderId");
+        boolean isOrder = !storeOrder.isEmpty();
         String appointment = event.optString("appointmentId");
-        String tag = (chat ? "chat:" : "called".equals(event.optString("kind")) ? "call:" : "booking:") + appointment;
-        Uri target = new Uri.Builder().scheme("pontejevi").authority("turno").appendPath(appointment)
-            .appendQueryParameter("chat", chat ? "1" : "0").build();
+        String tag = isOrder
+            ? "order:" + storeOrder
+            : (chat ? "chat:" : "called".equals(event.optString("kind")) ? "call:" : "booking:") + appointment;
+        Uri target = isOrder
+            ? new Uri.Builder().scheme("pontejevi").authority("pedido").appendPath(storeOrder).build()
+            : new Uri.Builder().scheme("pontejevi").authority("turno").appendPath(appointment)
+                .appendQueryParameter("chat", chat ? "1" : "0").build();
         Intent open = new Intent(Intent.ACTION_VIEW, target, context, MainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         var tap = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         int icon = android.R.drawable.ic_dialog_info;
         var publicVersion = new NotificationCompat.Builder(context, channel).setSmallIcon(icon)
-            .setContentTitle("Ponte Jevi").setContentText(chat ? "Nuevo mensaje" : "Actualización de turno").build();
+            .setContentTitle("Ponte Jevi")
+            .setContentText(isOrder ? "Actualización de pedido" : (chat ? "Nuevo mensaje" : "Actualización de turno")).build();
         var builder = new NotificationCompat.Builder(context, channel)
             .setSmallIcon(icon).setContentTitle(headline).setContentText(body)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
