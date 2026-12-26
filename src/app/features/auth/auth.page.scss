@@ -17,18 +17,14 @@
 }
 
 .pj-logo-img {
-  width: 76px;
-  height: 76px;
+  width: min(100%, 280px);
+  height: auto;
   display: block;
-  margin: 0 auto 14px;
+  margin: 0 auto;
 }
 
 .pj-brand-hero h1 {
   margin: 0;
-  font-size: 1.5rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  color: var(--pj-light);
 }
 
 .pj-brand-hero p {

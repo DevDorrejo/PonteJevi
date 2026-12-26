@@ -28,12 +28,9 @@ interface RecoveryTotpFactor {
     <ion-content class="pj-auth-content">
       <div class="pj-auth-wrap">
         <div class="pj-brand-hero">
-          <img
-            src="assets/brand/ponte-jevi-logo.svg"
-            alt="Logo Ponte Jevi"
-            class="pj-logo-img"
-          />
-          <h1>PONTE JEVI</h1>
+          <h1>
+            <img src="assets/brand/ponte-jevi-logo.svg" alt="Ponte Jevi" class="pj-logo-img" />
+          </h1>
           <p>Recuperación segura de acceso</p>
         </div>
 
