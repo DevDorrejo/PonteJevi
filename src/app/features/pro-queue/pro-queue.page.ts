@@ -311,7 +311,12 @@ export class ProQueuePage implements OnInit, OnDestroy {
   }
 
   async verifyDeposit(appt: AppointmentItem, verified = true): Promise<void> {
-    const res = await this.store.verifyAppointmentDeposit(appt.id, verified);
+    const res = await this.store.verifyAppointmentDeposit(
+      appt.id,
+      verified,
+      appt.depositReceiptImage ?? null,
+      appt.depositReceiptVersion ?? null
+    );
     await this.toast(
       res.ok
         ? (verified ? 'Depósito verificado y cita confirmada' : 'Verificación de depósito removida')

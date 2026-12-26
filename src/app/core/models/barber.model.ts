@@ -482,6 +482,7 @@ export interface AppointmentItem {
   depositRequiredDop?: number;
   depositPaidDop?: number;
   depositReceiptImage?: string;
+  depositReceiptVersion?: string;
   depositVerified?: boolean;
   rescheduledFrom?: string;
   rescheduledCount?: number;

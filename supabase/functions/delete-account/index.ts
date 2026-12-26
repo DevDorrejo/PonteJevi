@@ -26,7 +26,7 @@ function groupStorageObjects(raw: unknown): Map<string, string[]> {
     if (!entry || typeof entry !== 'object') continue;
     const bucket = typeof entry.bucket_id === 'string' ? entry.bucket_id.trim() : '';
     const name = typeof entry.name === 'string' ? entry.name.trim() : '';
-    if (!bucket || !name || name.includes('..')) continue;
+    if (!bucket || !name || /(^|\/)\.\.(\/|$)/.test(name)) continue;
     let set = byBucket.get(bucket);
     if (!set) {
       set = new Set<string>();
@@ -111,7 +111,12 @@ Deno.serve(async (request) => {
       });
     }
 
-    await supabase.rpc('complete_account_deletion', { p_user_id: userId });
+    const { error: completeError } = await supabase.rpc('complete_account_deletion', { p_user_id: userId });
+    if (completeError) {
+      return json(500, {
+        error: 'La cuenta se eliminó, pero no se pudo finalizar el registro de limpieza.',
+      });
+    }
     return json(200, { ok: true });
   } catch {
     return json(500, { error: 'Error inesperado al eliminar la cuenta.' });

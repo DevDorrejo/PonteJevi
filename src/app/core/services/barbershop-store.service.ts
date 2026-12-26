@@ -3825,9 +3825,19 @@ export class BarbershopStoreService {
     return { ok: true };
   }
 
-  async verifyAppointmentDeposit(appointmentId: string, verified: boolean): Promise<{ ok: boolean; error?: string }> {
+  async verifyAppointmentDeposit(
+    appointmentId: string,
+    verified: boolean,
+    expectedReceipt?: string | null,
+    expectedVersion?: string | null
+  ): Promise<{ ok: boolean; error?: string }> {
     if (this.cloudSync && this.supabase?.isCloudReady() && isUuid(appointmentId)) {
-      const res = await this.cloudSync.verifyAppointmentDepositRpc(appointmentId, verified);
+      const res = await this.cloudSync.verifyAppointmentDepositRpc(
+        appointmentId,
+        verified,
+        expectedReceipt,
+        expectedVersion
+      );
       if (!res.ok || !res.row) return { ok: false, error: res.error || 'No se pudo verificar el depósito.' };
       const current = this.state();
       const updated = this.cloudSync.appointmentFromRow(

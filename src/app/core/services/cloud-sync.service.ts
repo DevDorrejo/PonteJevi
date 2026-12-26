@@ -455,6 +455,7 @@ export class CloudSyncService {
       depositRequiredDop: Number(a['deposit_required_dop'] ?? 0),
       depositPaidDop: Number(a['deposit_paid_dop'] ?? 0),
       depositReceiptImage: a['deposit_receipt_image'] ? String(a['deposit_receipt_image']) : undefined,
+      depositReceiptVersion: a['deposit_receipt_version'] ? String(a['deposit_receipt_version']) : undefined,
       depositVerified: Boolean(a['deposit_verified'] ?? false),
       rescheduledFrom: a['rescheduled_from'] ? String(a['rescheduled_from']) : undefined,
       rescheduledCount: Number(a['rescheduled_count'] ?? 0),
@@ -556,6 +557,7 @@ export class CloudSyncService {
       'deposit_required_dop',
       'deposit_paid_dop',
       'deposit_receipt_image',
+      'deposit_receipt_version',
       'deposit_verified',
       'products_stock_reserved',
     ]);
@@ -981,7 +983,9 @@ export class CloudSyncService {
 
   async verifyAppointmentDepositRpc(
     appointmentId: string,
-    verified: boolean
+    verified: boolean,
+    expectedReceipt?: string | null,
+    expectedVersion?: string | null
   ): Promise<{ ok: boolean; row?: Record<string, unknown>; error?: string }> {
     const client = this.supabase.client;
     if (!client || !this.supabase.isCloudReady()) {
@@ -990,6 +994,8 @@ export class CloudSyncService {
     const { data, error } = await client.rpc('verify_appointment_deposit', {
       p_appointment_id: appointmentId,
       p_verified: verified,
+      p_expected_receipt: expectedReceipt ?? null,
+      p_expected_version: expectedVersion ?? null,
     });
     if (error || !data) {
       return { ok: false, error: error?.message || 'No se pudo verificar el depósito.' };
