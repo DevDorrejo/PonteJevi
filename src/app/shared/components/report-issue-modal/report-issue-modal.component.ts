@@ -1,11 +1,8 @@
-// Reusable "Reportar un problema" card & modal with auto-attached DiagnosticSnapshot.
-
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonIcon, IonModal } from '@ionic/angular/standalone';
 import {
-  DiagnosticSnapshot,
   SupportTicketCategory,
   generateSupportTicketCode,
 } from '../../../core/models/admin-ops.model';
@@ -31,18 +28,13 @@ interface MyTicketSummary {
     <section class="pj-help-card" aria-label="Soporte y reporte de problemas">
       <div class="pj-help-head">
         <div>
-          <span class="pj-help-kicker">SOPORTE Y DIAGNÓSTICO</span>
-          <strong>¿Algo no funciona bien?</strong>
+          <strong>Ayuda</strong>
         </div>
         <button type="button" class="pj-help-btn" (click)="openModal()">
           <ion-icon name="help-buoy-outline" aria-hidden="true"></ion-icon>
           <span>Reportar problema</span>
         </button>
       </div>
-      <p class="pj-help-sub">
-        Envía un reporte con el estado técnico de tu dispositivo para ayudarte más rápido.
-      </p>
-
       @if (recentTickets().length > 0) {
         <div class="pj-ticket-mini-list">
           @for (t of recentTickets(); track t.id) {
@@ -65,6 +57,7 @@ interface MyTicketSummary {
 
     <ion-modal
       [isOpen]="isOpen()"
+      [canDismiss]="canDismiss"
       (didDismiss)="isOpen.set(false)"
       cssClass="pj-dialog-compact"
     >
@@ -79,6 +72,7 @@ interface MyTicketSummary {
               type="button"
               class="pj-help-close"
               (click)="isOpen.set(false)"
+              [disabled]="isSubmitting()"
               aria-label="Cerrar"
             >
               <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
@@ -102,15 +96,17 @@ interface MyTicketSummary {
               </button>
             </div>
           } @else {
-            <div class="pj-help-form">
+            <form class="pj-help-form" (ngSubmit)="submitTicket()">
               <label class="pj-help-field">
                 <span>Categoría</span>
-                <select [(ngModel)]="category">
+                <select name="category" [(ngModel)]="category" [disabled]="isSubmitting()">
                   <option value="bug">Fallo en la app</option>
-                  <option value="sync">Problema de sincronización / datos</option>
-                  <option value="billing">Suscripción o comprobante de pago</option>
+                  <option value="sync">Mis turnos no se actualizan</option>
                   <option value="account">Cuenta o acceso</option>
-                  <option value="abuse">Reportar contenido o abuso</option>
+                  <option value="abuse">Contenido o comportamiento inapropiado</option>
+                  @if (store.isProUser()) {
+                    <option value="billing">Suscripción o comprobante de pago</option>
+                  }
                   <option value="other">Otro</option>
                 </select>
               </label>
@@ -119,7 +115,9 @@ interface MyTicketSummary {
                 <span>Asunto *</span>
                 <input
                   type="text"
+                  name="subject"
                   [(ngModel)]="subject"
+                  [readOnly]="isSubmitting()"
                   maxlength="160"
                   placeholder="Ej. No cargan mis turnos de hoy"
                 />
@@ -128,29 +126,43 @@ interface MyTicketSummary {
               <label class="pj-help-field">
                 <span>Descripción detallada *</span>
                 <textarea
+                  name="description"
                   [(ngModel)]="description"
+                  [readOnly]="isSubmitting()"
                   rows="4"
                   maxlength="2000"
                   placeholder="Cuéntanos qué estabas haciendo y qué ocurrió..."
                 ></textarea>
               </label>
 
-              @if (snapshot()) {
-                <details class="pj-diag-preview">
-                  <summary>Diagnóstico técnico adjunto automáticamente</summary>
-                  <pre>{{ snapshotJson() }}</pre>
-                </details>
+              <label class="pj-diag-choice">
+                <input
+                  type="checkbox"
+                  name="includeDiagnostics"
+                  [(ngModel)]="includeDiagnostics"
+                  [disabled]="isSubmitting()"
+                  aria-describedby="report-diagnostics-description"
+                />
+                <span>
+                  <strong>Adjuntar información técnica</strong>
+                  <small id="report-diagnostics-description">
+                    Comparte la versión de la app, la pantalla actual y datos de conexión, cuenta y errores recientes con soporte.
+                  </small>
+                </span>
+              </label>
+
+              @if (submitError(); as error) {
+                <p class="pj-help-error" role="alert">{{ error }}</p>
               }
 
               <button
-                type="button"
+                type="submit"
                 class="pj-help-submit"
                 [disabled]="isSubmitting()"
-                (click)="submitTicket()"
               >
                 {{ isSubmitting() ? 'Enviando...' : 'Enviar reporte' }}
               </button>
-            </div>
+            </form>
           }
         </div>
       </ng-template>
@@ -184,11 +196,6 @@ interface MyTicketSummary {
       .pj-help-head strong {
         font-size: 0.96rem;
         color: var(--pj-text, #f3f4f6);
-      }
-      .pj-help-sub {
-        margin: 0;
-        font-size: 0.8rem;
-        color: var(--pj-muted, #9aa0a6);
       }
       .pj-help-btn {
         display: inline-flex;
@@ -263,6 +270,8 @@ interface MyTicketSummary {
       }
       .pj-help-modal {
         padding: 16px;
+        max-height: min(70dvh, 100%);
+        overflow-y: auto;
         background: #14161a;
         color: #f3f4f6;
         display: flex;
@@ -314,27 +323,29 @@ interface MyTicketSummary {
         color: #f3f4f6;
         font-size: 0.88rem;
       }
-      .pj-diag-preview {
+      .pj-diag-choice {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
         border-radius: 10px;
         border: 1px solid rgba(255, 255, 255, 0.1);
         background: #0d0f12;
         padding: 8px 10px;
-        font-size: 0.74rem;
-        color: #9aa0a6;
-      }
-      .pj-diag-preview summary {
+        font-size: 0.82rem;
         cursor: pointer;
-        font-weight: 700;
-        color: var(--pj-gold, #dab978);
       }
-      .pj-diag-preview pre {
-        margin: 8px 0 0;
-        max-height: 140px;
-        overflow: auto;
-        font-size: 0.7rem;
-        color: #d1d5db;
-        white-space: pre-wrap;
-        word-break: break-word;
+      .pj-diag-choice input {
+        accent-color: var(--pj-gold, #dab978);
+      }
+      .pj-diag-choice small {
+        display: block;
+        margin-top: 3px;
+        color: var(--pj-muted, #9aa0a6);
+      }
+      .pj-help-error {
+        margin: 0;
+        font-size: 0.82rem;
+        color: #ff9b9b;
       }
       .pj-help-submit {
         height: 42px;
@@ -402,36 +413,35 @@ interface MyTicketSummary {
 })
 export class ReportIssueCardComponent implements OnInit {
   private supabase = inject(SupabaseService);
-  private store = inject(BarbershopStoreService);
+  store = inject(BarbershopStoreService);
   private diagnostics = inject(DiagnosticsService);
   private appToast = inject(AppToastService);
 
   isOpen = signal(false);
   isSubmitting = signal(false);
-  snapshot = signal<DiagnosticSnapshot | null>(null);
+  submitError = signal('');
   createdTicketCode = signal<string | null>(null);
   recentTickets = signal<MyTicketSummary[]>([]);
 
   category: SupportTicketCategory = 'bug';
   subject = '';
   description = '';
+  includeDiagnostics = false;
+
+  readonly canDismiss = async (): Promise<boolean> => !this.isSubmitting();
 
   async ngOnInit(): Promise<void> {
     await this.loadMyRecentTickets();
   }
 
-  async openModal(): Promise<void> {
+  openModal(): void {
     this.createdTicketCode.set(null);
+    this.submitError.set('');
     this.subject = '';
     this.description = '';
     this.category = 'bug';
-    this.snapshot.set(await this.diagnostics.captureSnapshot());
+    this.includeDiagnostics = false;
     this.isOpen.set(true);
-  }
-
-  snapshotJson(): string {
-    const snap = this.snapshot();
-    return snap ? JSON.stringify(snap, null, 2) : '';
   }
 
   statusLabel(status: string): string {
@@ -443,7 +453,7 @@ export class ReportIssueCardComponent implements OnInit {
 
   async copyCode(code: string): Promise<void> {
     try {
-      await navigator.clipboard?.writeText(code);
+      await navigator.clipboard.writeText(code);
       await this.appToast.show(`Código ${code} copiado.`);
     } catch {
       await this.appToast.show(`Código: ${code}`);
@@ -451,41 +461,41 @@ export class ReportIssueCardComponent implements OnInit {
   }
 
   async submitTicket(): Promise<void> {
+    if (this.isSubmitting()) return;
+    this.submitError.set('');
     const subject = this.subject.trim();
     const description = this.description.trim();
     if (subject.length < 3) {
-      await this.appToast.show('Escribe un asunto breve (mínimo 3 caracteres).');
+      this.submitError.set('Escribe un asunto breve (mínimo 3 caracteres).');
       return;
     }
     if (description.length < 5) {
-      await this.appToast.show('Describe el problema con al menos 5 caracteres.');
+      this.submitError.set('Describe el problema con al menos 5 caracteres.');
       return;
     }
 
     const client = this.supabase.client;
     const user = this.store.currentUser();
     if (!client || !this.supabase.isCloudReady() || !user) {
-      await this.appToast.show('Necesitas conexión a internet para enviar el reporte.');
+      this.submitError.set('Conéctate a internet e intenta enviar el reporte de nuevo.');
       return;
     }
 
     this.isSubmitting.set(true);
     try {
-      const snap = this.snapshot() ?? (await this.diagnostics.captureSnapshot());
+      const diagnostics = this.includeDiagnostics ? await this.diagnostics.captureSnapshot() : {};
+      const category = this.category === 'billing' && !this.store.isProUser() ? 'other' : this.category;
       const ticketCode = generateSupportTicketCode();
       const { error } = await client.from('support_tickets').insert({
         ticket_code: ticketCode,
         user_id: user.id,
-        category: this.category,
+        category,
         subject,
         description,
-        diagnostics: snap,
+        diagnostics,
       });
 
-      if (error) {
-        await this.appToast.show(`No se pudo enviar el reporte: ${error.message}`);
-        return;
-      }
+      if (error) throw error;
 
       // Best-effort non-blocking webhook alert relay
       void client.functions
@@ -493,14 +503,16 @@ export class ReportIssueCardComponent implements OnInit {
           body: {
             kind: 'support_ticket',
             title: `Nuevo ticket ${ticketCode}`,
-            message: `[${this.category}] ${subject} — ${user.email}`,
-            metadata: { ticketCode, userId: user.id, category: this.category },
+            message: `[${category}] ${subject} — ${user.email}`,
+            metadata: { ticketCode, userId: user.id, category },
           },
         })
         .catch(() => null);
 
       this.createdTicketCode.set(ticketCode);
-      await this.loadMyRecentTickets();
+      void this.loadMyRecentTickets();
+    } catch {
+      this.submitError.set('No pudimos enviar el reporte. Revisa tu conexión e inténtalo de nuevo.');
     } finally {
       this.isSubmitting.set(false);
     }
