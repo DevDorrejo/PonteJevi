@@ -249,6 +249,21 @@ select:focus {
   box-shadow: 0 0 0 2px rgba(218, 185, 120, 0.22);
 }
 
+select[data-pj-select-attached][aria-expanded='true'] {
+  border-color: var(--pj-gold) !important;
+  box-shadow: none;
+}
+
+select[data-pj-select-placement='below'] {
+  border-bottom-right-radius: 0 !important;
+  border-bottom-left-radius: 0 !important;
+}
+
+select[data-pj-select-placement='above'] {
+  border-top-right-radius: 0 !important;
+  border-top-left-radius: 0 !important;
+}
+
 select option,
 select optgroup {
   background-color: #202532 !important;

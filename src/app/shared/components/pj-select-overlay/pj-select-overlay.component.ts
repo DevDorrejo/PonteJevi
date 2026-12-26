@@ -19,7 +19,10 @@ interface SelectOptionItem {
       <div
         id="pj-select-options"
         class="pj-sel-menu"
+        [class.pj-sel-attached]="attached()"
+        [class.pj-sel-above]="bottom() !== null"
         role="listbox"
+        [attr.aria-labelledby]="labelledBy()"
         [style.left.px]="left()"
         [style.width.px]="width()"
         [style.top.px]="top()"
@@ -70,6 +73,29 @@ interface SelectOptionItem {
         padding: 4px 0;
       }
 
+      .pj-sel-menu.pj-sel-attached {
+        --pj-select-reveal: inset(0 0 100%);
+        border-radius: 0 0 12px 12px;
+        padding: 0;
+        animation: pj-select-reveal 180ms ease-out;
+      }
+
+      .pj-sel-menu.pj-sel-attached.pj-sel-above {
+        --pj-select-reveal: inset(100% 0 0);
+        border-radius: 12px 12px 0 0;
+      }
+
+      @keyframes pj-select-reveal {
+        from { clip-path: var(--pj-select-reveal); opacity: 0.65; }
+        to { clip-path: inset(0); opacity: 1; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .pj-sel-menu.pj-sel-attached {
+          animation: none;
+        }
+      }
+
       .pj-sel-option {
         width: 100%;
         min-height: 46px;
@@ -90,6 +116,11 @@ interface SelectOptionItem {
 
       .pj-sel-option:last-child {
         border-bottom: 0;
+      }
+
+      .pj-sel-attached .pj-sel-option {
+        min-height: 48px;
+        font-size: 1rem;
       }
 
       .pj-sel-option:active {
@@ -129,6 +160,8 @@ export class PjSelectOverlayComponent implements OnInit, OnDestroy {
   private ngZone = inject(NgZone);
 
   isOpen = signal(false);
+  attached = signal(false);
+  labelledBy = signal<string | null>(null);
   options = signal<SelectOptionItem[]>([]);
   activeIndex = signal<number | null>(null);
   left = signal(12);
@@ -218,16 +251,19 @@ export class PjSelectOverlayComponent implements OnInit, OnDestroy {
     const sel = this.activeSelect;
     const item = this.options().find((o) => o.index === index);
     if (!sel || !item || item.disabled) return;
+    const restoreFocus = this.attached();
     sel.selectedIndex = index;
     sel.dispatchEvent(new Event('input', { bubbles: true }));
     sel.dispatchEvent(new Event('change', { bubbles: true }));
     this.close();
+    if (restoreFocus) sel.focus({ preventScroll: true });
   }
 
   close(): void {
     this.activeSelect?.removeAttribute('aria-controls');
     this.activeSelect?.removeAttribute('aria-expanded');
     this.activeSelect?.removeAttribute('aria-activedescendant');
+    this.activeSelect?.removeAttribute('data-pj-select-placement');
     this.isOpen.set(false);
     this.activeSelect = null;
     this.options.set([]);
@@ -263,26 +299,29 @@ export class PjSelectOverlayComponent implements OnInit, OnDestroy {
     const rect = selectEl.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const menuWidth = Math.min(Math.max(rect.width, 220), vw - 24);
+    const attached = selectEl.hasAttribute('data-pj-select-attached');
+    const gap = attached ? -1 : 6;
+    const menuWidth = Math.min(attached ? rect.width : Math.max(rect.width, 220), vw - 24);
     const menuLeft = Math.max(12, Math.min(rect.left, vw - menuWidth - 12));
     const spaceBelow = vh - rect.bottom - 14;
     const spaceAbove = rect.top - 14;
     const estimated = Math.min(opts.length * 48 + 12, 280);
+    const opensBelow = spaceBelow >= Math.min(estimated, 180) || spaceBelow >= spaceAbove;
+    const availableSpace = opensBelow ? spaceBelow : spaceAbove;
 
     this.close();
     this.activeSelect = selectEl;
     this.options.set(opts);
+    this.attached.set(attached);
+    this.labelledBy.set(selectEl.getAttribute('aria-labelledby'));
     this.width.set(menuWidth);
     this.left.set(menuLeft);
 
-    if (spaceBelow >= Math.min(estimated, 180) || spaceBelow >= spaceAbove) {
-      this.top.set(rect.bottom + 6);
-      this.bottom.set(null);
-      this.maxHeight.set(Math.min(280, Math.max(120, spaceBelow)));
-    } else {
-      this.top.set(null);
-      this.bottom.set(vh - rect.top + 6);
-      this.maxHeight.set(Math.min(280, Math.max(120, spaceAbove)));
+    this.top.set(opensBelow ? rect.bottom + gap : null);
+    this.bottom.set(opensBelow ? null : vh - rect.top + gap);
+    this.maxHeight.set(Math.min(280, Math.max(attached ? 0 : 120, availableSpace)));
+    if (attached) {
+      selectEl.setAttribute('data-pj-select-placement', opensBelow ? 'below' : 'above');
     }
 
     this.isOpen.set(true);

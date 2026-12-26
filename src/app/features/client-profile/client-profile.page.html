@@ -50,8 +50,8 @@
         <section class="pj-card-box">
           <span class="pj-kicker">MI BARBERO DE CONFIANZA</span>
           <label class="pj-field">
-            <span>Barbero favorito (ordenado por cercanía)</span>
-            <select [(ngModel)]="trustedBarberId">
+            <span id="trusted-barber-label">Barbero favorito (ordenado por cercanía)</span>
+            <select data-pj-select-attached aria-labelledby="trusted-barber-label" [(ngModel)]="trustedBarberId">
               <option [ngValue]="null">Sin barbero fijado</option>
               @for (item of sortedBarbers(); track item.barber.id) {
                 <option [ngValue]="item.barber.id">

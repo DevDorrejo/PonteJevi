@@ -151,6 +151,11 @@
   border-color: rgba(218, 185, 120, 0.52);
 }
 
+.pj-field select[data-pj-select-attached] {
+  min-height: 48px;
+  font-size: 1rem;
+}
+
 .pj-toggle-row {
   display: flex;
   align-items: center;
