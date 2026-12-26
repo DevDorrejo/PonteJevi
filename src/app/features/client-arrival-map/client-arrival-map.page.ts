@@ -6,8 +6,10 @@ import {
   OnDestroy,
   ViewChild,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { IonContent, IonIcon } from '@ionic/angular/standalone';
@@ -27,7 +29,7 @@ import { LocationPromptService } from '../../core/services/location-prompt.servi
 import { RouteSyncService } from '../../core/services/route-sync.service';
 import { environment } from '../../../environments/environment';
 
-const DEFAULT_CLIENT_ORIGIN: GeoPoint = { latitude: 18.4628, longitude: -69.9182 };
+const DEFAULT_MAP_CENTER: GeoPoint = { latitude: 18.4628, longitude: -69.9182 };
 
 @Component({
   selector: 'app-client-arrival-map',
@@ -55,6 +57,8 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
   private shopHalo?: L.CircleMarker;
   private simTimer?: ReturnType<typeof setInterval>;
   private hasAutoPromptedLocation = false;
+  private readonly isVisible = signal(false);
+  private refreshSequence = 0;
 
   simulating = signal(false);
   readonly showDemoShortcuts = environment.showDemoShortcuts;
@@ -63,39 +67,30 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
 
   targetShop = computed(() => {
     const appt = this.activeAppointment();
-    if (appt) {
-      return this.store.getShopForBarber(appt.barberId);
-    }
-    const trusted = this.store.trustedBarber();
-    if (trusted) {
-      return this.store.getShopForBarber(trusted.id);
-    }
-    return this.store.shops()[0] ?? null;
+    return appt ? this.store.getShopForBarber(appt.barberId) : null;
   });
 
-  destinationPoint = computed<GeoPoint>(() => {
+  destinationPoint = computed<GeoPoint | null>(() => {
     const shop = this.targetShop();
     if (shop) {
       return { latitude: shop.latitude, longitude: shop.longitude };
     }
-    return { latitude: 18.4721, longitude: -69.9396 };
+    return null;
   });
 
-  originPoint = computed<GeoPoint>(() => {
-    const sim = this.geo.simulatedGeofencePoint();
-    if (sim) {
-      return sim;
-    }
-    const pos = this.geo.currentPosition();
-    if (pos) {
-      return { latitude: pos.latitude, longitude: pos.longitude };
-    }
-    return DEFAULT_CLIENT_ORIGIN;
+  originPoint = computed<GeoPoint | null>(() =>
+    this.geo.simulatedGeofencePoint() ?? this.geo.currentPosition()
+  );
+
+  routeEstimate = computed(() => {
+    const origin = this.originPoint();
+    const destination = this.destinationPoint();
+    return origin && destination ? this.routeSync.estimateFor(origin, destination) : null;
   });
 
   arrivalEval = computed<ArrivalSyncEvaluation | null>(() => {
     const appt = this.activeAppointment();
-    const route = this.routeSync.routeEstimate();
+    const route = this.routeEstimate();
     if (!appt || !route) {
       return null;
     }
@@ -106,6 +101,16 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
       this.targetShop()?.geofenceRadiusMeters ?? 250
     );
   });
+
+  constructor() {
+    effect(() => {
+      if (!this.isVisible()) return;
+      const origin = this.originPoint();
+      const destination = this.destinationPoint();
+      const mode = this.routeSync.travelMode();
+      untracked(() => void this.refreshRoute(origin, destination, mode));
+    });
+  }
 
   stateChipLabel(state: ArrivalSyncEvaluation['state']): string {
     switch (state) {
@@ -126,15 +131,21 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     this.initMap();
-    void this.refreshRoute();
   }
 
   ionViewDidEnter(): void {
+    this.isVisible.set(true);
     setTimeout(() => this.map?.invalidateSize(), 120);
-    if (!this.hasAutoPromptedLocation) {
+    if (this.targetShop() && !this.originPoint() && !this.hasAutoPromptedLocation) {
       this.hasAutoPromptedLocation = true;
       void this.locateUser(true);
     }
+  }
+
+  ionViewWillLeave(): void {
+    this.isVisible.set(false);
+    this.refreshSequence++;
+    this.stopSimulation();
   }
 
   ngOnDestroy(): void {
@@ -143,20 +154,21 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
     this.map = undefined;
   }
 
-  async selectMode(mode: TravelMode): Promise<void> {
+  selectMode(mode: TravelMode): void {
     this.routeSync.setTravelMode(mode);
-    await this.refreshRoute();
   }
 
   selectAlternativeRoute(index: number): void {
     this.routeSync.selectRouteAlternative(index);
-    const estimate = this.routeSync.routeEstimate();
-    if (!estimate) return;
+    const estimate = this.routeEstimate();
+    const origin = this.originPoint();
+    const destination = this.destinationPoint();
+    if (!estimate || !origin || !destination) return;
     const appt = this.activeAppointment();
     if (appt && this.routeSync.shareEtaLive()) {
       this.store.updateClientLiveEta(appt.id, estimate.durationMinutes, estimate.distanceMeters, true);
     }
-    this.drawOverlay(this.originPoint(), this.destinationPoint(), estimate.polyline);
+    this.drawOverlay(origin, destination, estimate.polyline);
   }
 
   kmText(meters: number): string {
@@ -167,7 +179,6 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
     this.stopSimulation();
     this.geo.clearSimulatedGeofencePoint();
     await this.locationPrompt.requestCurrentLocationWithPrompt({ silentIfDenied });
-    await this.refreshRoute();
   }
 
   recenterRoute(): void {
@@ -184,6 +195,7 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
   openExternalNavigation(): void {
     const dest = this.destinationPoint();
     const orig = this.originPoint();
+    if (!dest) return;
     const label = encodeURIComponent(this.targetShop()?.name || 'Barbería');
     const isAndroid = /android/i.test(navigator.userAgent);
     if (isAndroid) {
@@ -194,9 +206,9 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
       }
       return;
     }
-    const osmUrl =
-      `https://www.openstreetmap.org/directions?route=` +
-      `${orig.latitude}%2C${orig.longitude}%3B${dest.latitude}%2C${dest.longitude}`;
+    const osmUrl = orig
+      ? `https://www.openstreetmap.org/directions?route=${orig.latitude}%2C${orig.longitude}%3B${dest.latitude}%2C${dest.longitude}`
+      : `https://www.openstreetmap.org/?mlat=${dest.latitude}&mlon=${dest.longitude}#map=17/${dest.latitude}/${dest.longitude}`;
     window.open(osmUrl, '_blank', 'noopener');
   }
 
@@ -206,8 +218,9 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
       return;
     }
 
-    const start = this.originPoint();
+    const start = this.originPoint() ?? DEFAULT_MAP_CENTER;
     const end = this.destinationPoint();
+    if (!end) return;
     const steps = 10;
     let currentStep = 0;
     this.simulating.set(true);
@@ -220,7 +233,6 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
         longitude: start.longitude + (end.longitude - start.longitude) * t,
       };
       this.geo.setSimulatedGeofencePoint(next);
-      void this.refreshRoute();
       if (t >= 1) {
         this.stopSimulation();
       }
@@ -231,7 +243,7 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
     const next = !this.routeSync.shareEtaLive();
     this.routeSync.setShareEtaLive(next);
     const appt = this.activeAppointment();
-    const route = this.routeSync.routeEstimate();
+    const route = this.routeEstimate();
     if (appt) {
       this.store.updateClientLiveEta(
         appt.id,
@@ -252,7 +264,9 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
     }
     const text = ev?.isArrived
       ? 'Ya llegué al local.'
-      : `Voy en camino, llego en ${ev?.routeMinutes ?? 10} min.`;
+      : ev
+        ? `Voy en camino, llego en aproximadamente ${ev.routeMinutes} min.`
+        : 'Voy en camino.';
     this.chat.sendMessage({
       appointmentId: appt.id,
       senderId: user.id,
@@ -281,7 +295,7 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
     if (!host || this.map) {
       return;
     }
-    const dest = this.destinationPoint();
+    const dest = this.destinationPoint() ?? DEFAULT_MAP_CENTER;
     this.map = L.map(host, {
       center: [dest.latitude, dest.longitude],
       zoom: 14,
@@ -296,10 +310,19 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
     }).addTo(this.map);
   }
 
-  private async refreshRoute(): Promise<void> {
-    const origin = this.originPoint();
-    const dest = this.destinationPoint();
-    const estimate = await this.routeSync.fetchRoute(origin, dest, this.routeSync.travelMode());
+  private async refreshRoute(origin: GeoPoint | null, dest: GeoPoint | null, mode: TravelMode): Promise<void> {
+    const sequence = ++this.refreshSequence;
+    this.clearRouteOverlay();
+    if (!origin || !dest) {
+      if (dest) this.map?.setView([dest.latitude, dest.longitude], 14);
+      const appt = this.activeAppointment();
+      if (appt && (appt.clientEtaMinutes != null || appt.clientDistanceMeters != null)) {
+        this.store.updateClientLiveEta(appt.id, null, null, this.routeSync.shareEtaLive());
+      }
+      return;
+    }
+    const estimate = this.routeSync.estimateFor(origin, dest) ?? await this.routeSync.fetchRoute(origin, dest, mode);
+    if (sequence !== this.refreshSequence) return;
 
     const appt = this.activeAppointment();
     if (appt && this.routeSync.shareEtaLive()) {
@@ -309,16 +332,19 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
     this.drawOverlay(origin, dest, estimate.polyline);
   }
 
-  private drawOverlay(origin: GeoPoint, dest: GeoPoint, polyline: GeoPoint[]): void {
-    if (!this.map) {
-      return;
-    }
+  private clearRouteOverlay(): void {
     this.routeLine?.remove();
+    this.routeLine = undefined;
     for (const alt of this.altRouteLines) alt.remove();
     this.altRouteLines = [];
     this.originMarker?.remove();
     this.shopMarker?.remove();
     this.shopHalo?.remove();
+  }
+
+  private drawOverlay(origin: GeoPoint, dest: GeoPoint, polyline: GeoPoint[]): void {
+    if (!this.map) return;
+    this.clearRouteOverlay();
 
     const selectedIdx = this.routeSync.selectedRouteIndex();
     const alts = this.routeSync.routeAlternatives();

@@ -67,10 +67,13 @@
               <span class="pj-route-pill">
                 <ion-icon name="time-outline" aria-hidden="true"></ion-icon>
                 <span>
-                  @if (leaveInMinutes() > 0) {
-                    Sal en {{ leaveInMinutes() }} min · Ruta {{ routeMinutes() }} min
+                  @if (routeEstimate(); as estimate) {
+                    {{ leaveInMinutes() > 0 ? 'Sal en ' + leaveInMinutes() + ' min' : 'Sal ahora' }}
+                    · {{ estimate.source === 'fallback' ? 'Estimado' : 'Ruta' }} {{ estimate.durationMinutes }} min
+                  } @else if (!geo.currentPosition()) {
+                    Activa tu ubicación para calcular la llegada
                   } @else {
-                    Sal ahora · Ruta {{ routeMinutes() }} min
+                    La ubicación del local no está disponible
                   }
                 </span>
               </span>
@@ -123,19 +126,14 @@
             <p>Reserva en segundos, sigue tu turno en vivo y llega justo cuando te toca.</p>
 
             <div class="pj-hero-actions">
-              @if (lastCompleted(); as last) {
-                <button type="button" class="pj-repeat-btn" (click)="repeatLastCut()">
+              <button type="button" class="pj-repeat-btn" (click)="goToExplore({ locate: true })">
+                <ion-icon name="search-outline" aria-hidden="true"></ion-icon>
+                <span>Buscar barbero</span>
+              </button>
+              @if (lastCompleted() && !showRebookReminder()) {
+                <button type="button" class="pj-fastest-inline-btn" (click)="repeatLastCut()">
                   <ion-icon name="refresh-outline" aria-hidden="true"></ion-icon>
-                  <span>Repetir: {{ last.serviceName }}</span>
-                </button>
-                <button type="button" class="pj-fastest-inline-btn" (click)="goToExplore({ locate: true })">
-                  <ion-icon name="location-outline" aria-hidden="true"></ion-icon>
-                  <span>Barberos cercanos</span>
-                </button>
-              } @else {
-                <button type="button" class="pj-repeat-btn" (click)="goToExplore({ locate: true })">
-                  <ion-icon name="location-outline" aria-hidden="true"></ion-icon>
-                  <span>Barberos cercanos</span>
+                  <span>Repetir último corte</span>
                 </button>
               }
               @if (store.barbers().length > 0) {
@@ -248,8 +246,7 @@
             <div class="pj-discover-list">
               @for (item of quickDiscoveryBarbers(); track item.barber.id) {
                 <article
-                  class="pj-discover-item pj-discover-tappable"
-                  (click)="openBookingModal(item.barber.id)"
+                  class="pj-discover-item"
                 >
                   <div class="pj-discover-av">{{ item.barber.initials }}</div>
                   <div class="pj-discover-meta">
@@ -279,7 +276,7 @@
                   <button
                     type="button"
                     class="pj-gold-mini-btn"
-                    (click)="$event.stopPropagation(); openBookingModal(item.barber.id)"
+                    (click)="openBookingModal(item.barber.id)"
                   >
                     Agendar
                   </button>

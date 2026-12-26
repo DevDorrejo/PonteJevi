@@ -1,6 +1,7 @@
 import '@angular/compiler';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { RouteSyncService } from '../src/app/core/services/route-sync.service.ts';
 import {
   CLEAN_DARK_MAP_TILE_URL,
   OSM_TILE_URL,
@@ -48,6 +49,21 @@ test('estimateFallbackRoute calcula distancia con factor vial y tiempos distinto
   assert.ok(driving.distanceMeters > 2000 && driving.distanceMeters < 4500);
   assert.ok(walking.durationMinutes > driving.durationMinutes);
   assert.ok(driving.polyline.length >= 2);
+});
+
+test('solo reutiliza una ruta para el origen, destino y modo vigentes', async (context) => {
+  context.mock.method(globalThis, 'fetch', async () => ({ ok: false }));
+  const service = new RouteSyncService();
+  const origin = { latitude: 18.4628, longitude: -69.9182 };
+  const destination = { latitude: 18.4721, longitude: -69.9396 };
+  const route = await service.fetchRoute(origin, destination);
+
+  assert.equal(route.source, 'fallback');
+  assert.equal(service.estimateFor({ ...origin }, { ...destination }), route);
+  assert.equal(service.estimateFor({ ...origin, latitude: 18.46 }, destination), null);
+  assert.equal(service.estimateFor(origin, { ...destination, latitude: 18.47 }), null);
+  service.setTravelMode('walking');
+  assert.equal(service.estimateFor(origin, destination), null);
 });
 
 test('estimateTurnReadyMinutes suma tiempo restante en silla, turnos previos e ignora cancelled/no_show', () => {

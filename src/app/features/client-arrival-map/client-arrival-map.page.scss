@@ -492,3 +492,12 @@
     padding-top: 6px;
   }
 }
+
+.pj-map-stage[hidden] {
+  display: none;
+}
+
+.pj-map-stage[hidden] + .pj-arrival-panel {
+  width: 100%;
+  max-width: none;
+}

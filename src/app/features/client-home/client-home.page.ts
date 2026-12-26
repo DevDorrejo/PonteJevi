@@ -18,8 +18,6 @@ import { RouteSyncService } from '../../core/services/route-sync.service';
 import { ClientBookingModalComponent } from '../../shared/components/client-booking-modal/client-booking-modal.component';
 import { ScheduleChatPanelComponent } from '../../shared/components/schedule-chat-panel/schedule-chat-panel.component';
 
-const DEFAULT_CLIENT_ORIGIN: GeoPoint = { latitude: 18.4628, longitude: -69.9182 };
-
 @Component({
   selector: 'app-client-home',
   standalone: true,
@@ -40,7 +38,7 @@ export class ClientHomePage implements OnInit {
   private route = inject(ActivatedRoute);
   private appToast = inject(AppToastService);
   private alertCtrl = inject(AlertController);
-  private geo = inject(GeolocationService);
+  geo = inject(GeolocationService);
   private routeSync = inject(RouteSyncService);
   store = inject(BarbershopStoreService);
 
@@ -110,26 +108,17 @@ export class ClientHomePage implements OnInit {
     return estimateTurnReadyMinutes(appt, this.store.appointments());
   });
 
-  routeMinutes = computed(() => {
-    const estimate = this.routeSync.routeEstimate();
-    if (estimate) return estimate.durationMinutes;
+  routeEstimate = computed(() => {
     const appt = this.activeAppointment();
-    if (!appt) return 0;
-    const shop = this.store.getShopForBarber(appt.barberId);
-    const dest: GeoPoint = shop
-      ? { latitude: shop.latitude, longitude: shop.longitude }
-      : { latitude: 18.4721, longitude: -69.9396 };
-    const sim = this.geo.simulatedGeofencePoint();
-    const pos = this.geo.currentPosition();
-    const origin: GeoPoint = sim
-      ? sim
-      : pos
-        ? { latitude: pos.latitude, longitude: pos.longitude }
-        : DEFAULT_CLIENT_ORIGIN;
-    return estimateFallbackRoute(origin, dest, this.routeSync.travelMode()).durationMinutes;
+    const shop = appt ? this.store.getShopForBarber(appt.barberId) : null;
+    const origin = this.geo.simulatedGeofencePoint() ?? this.geo.currentPosition();
+    if (!origin || !shop) return null;
+    const destination = { latitude: shop.latitude, longitude: shop.longitude };
+    return this.routeSync.estimateFor(origin, destination) ??
+      estimateFallbackRoute(origin, destination, this.routeSync.travelMode());
   });
-
-  leaveInMinutes = computed(() => Math.max(0, this.turnReadyMinutes() - this.routeMinutes()));
+  routeMinutes = computed(() => this.routeEstimate()?.durationMinutes ?? null);
+  leaveInMinutes = computed(() => Math.max(0, this.turnReadyMinutes() - (this.routeMinutes() ?? 0)));
 
   ngOnInit(): void {
     this.route.queryParamMap.subscribe((params) => {
@@ -150,22 +139,6 @@ export class ClientHomePage implements OnInit {
         });
       }
     });
-
-    const active = this.activeAppointment();
-    if (active && !this.routeSync.routeEstimate()) {
-      const shop = this.store.getShopForBarber(active.barberId);
-      const dest: GeoPoint = shop
-        ? { latitude: shop.latitude, longitude: shop.longitude }
-        : { latitude: 18.4721, longitude: -69.9396 };
-      const sim = this.geo.simulatedGeofencePoint();
-      const pos = this.geo.currentPosition();
-      const origin: GeoPoint = sim
-        ? sim
-        : pos
-          ? { latitude: pos.latitude, longitude: pos.longitude }
-          : DEFAULT_CLIENT_ORIGIN;
-      void this.routeSync.fetchRoute(origin, dest, this.routeSync.travelMode());
-    }
 
     if (!this.geo.currentPosition() && this.store.clientCompletedHistory().length > 0) {
       void this.geo.getCurrentLocation();

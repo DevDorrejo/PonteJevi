@@ -38,6 +38,22 @@ export class RouteSyncService {
 
   private activeController: AbortController | null = null;
   private requestSeq = 0;
+  private endpoints: { origin: GeoPoint; destination: GeoPoint } | null = null;
+
+  estimateFor(origin: GeoPoint, destination: GeoPoint): RouteEstimate | null {
+    const estimate = this.routeEstimate();
+    const endpoints = this.endpoints;
+    if (
+      estimate?.mode === this.travelMode() &&
+      endpoints?.origin.latitude === origin.latitude &&
+      endpoints.origin.longitude === origin.longitude &&
+      endpoints.destination.latitude === destination.latitude &&
+      endpoints.destination.longitude === destination.longitude
+    ) {
+      return estimate;
+    }
+    return null;
+  }
 
   setTravelMode(mode: TravelMode): void {
     this.travelMode.set(mode);
@@ -104,6 +120,7 @@ export class RouteSyncService {
 
       const estimates = this.buildAlternatives(routes, mode);
       if (seq === this.requestSeq) {
+        this.endpoints = { origin, destination };
         this.routeAlternatives.set(estimates);
         this.selectedRouteIndex.set(0);
         this.routeEstimate.set(estimates[0]);
@@ -113,6 +130,7 @@ export class RouteSyncService {
       const fallback = estimateFallbackRoute(origin, destination, mode);
       fallback.routeLabel = mode === 'walking' ? 'A pie' : 'Estimada';
       if (seq === this.requestSeq) {
+        this.endpoints = { origin, destination };
         this.routeAlternatives.set([fallback]);
         this.selectedRouteIndex.set(0);
         this.routeEstimate.set(fallback);
