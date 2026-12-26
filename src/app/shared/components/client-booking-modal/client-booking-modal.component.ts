@@ -11,7 +11,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { AlertController, IonIcon, IonModal } from '@ionic/angular/standalone';
+import { IonIcon, IonModal } from '@ionic/angular/standalone';
 import {
   AppointmentItem,
   BarberProfile,
@@ -37,7 +37,6 @@ import { SupabaseService } from '../../../core/services/supabase.service';
   styleUrls: ['./client-booking-modal.component.scss'],
 })
 export class ClientBookingModalComponent implements OnChanges {
-  private alertCtrl = inject(AlertController);
   private appToast = inject(AppToastService);
   private supabase = inject(SupabaseService);
   store = inject(BarbershopStoreService);
@@ -56,6 +55,8 @@ export class ClientBookingModalComponent implements OnChanges {
   selectedSlotIso = signal<string | undefined>(undefined);
   referenceImage = signal<string | null>(null);
   isUploadingRef = signal(false);
+  isBooking = signal(false);
+  bookingError = signal('');
   isRefLightboxOpen = signal(false);
 
   bookingNotes = '';
@@ -123,6 +124,8 @@ export class ClientBookingModalComponent implements OnChanges {
         this.store.barbers()[0] ??
         null;
       this.referenceImage.set(null);
+      this.isBooking.set(false);
+      this.bookingError.set('');
       this.bookingNotes = this.store.currentUser()?.preferredCutNote ?? '';
       if (target) {
         this.initForBarber(target);
@@ -209,6 +212,8 @@ export class ClientBookingModalComponent implements OnChanges {
   }
 
   async joinWalkInNow(): Promise<void> {
+    if (this.isBooking() || this.isUploadingRef()) return;
+    this.bookingError.set('');
     const barber = this.selectedBarber();
     const serviceId = this.selectedServiceId();
     if (!barber || !serviceId) return;
@@ -219,6 +224,7 @@ export class ClientBookingModalComponent implements OnChanges {
       await this.toast('Elige otro día disponible.');
       return;
     }
+    this.isBooking.set(true);
     const appt = this.store.createAppointment({
       barberId: barber.id,
       serviceId,
@@ -230,77 +236,77 @@ export class ClientBookingModalComponent implements OnChanges {
     });
     if (appt) {
       this.referenceImage.set(null);
-      await this.toast(`¡En fila! ${barber.name} · ${openDay.label} ${slot.timeLabel}`);
       this.booked.emit(appt);
       this.dismissed.emit();
+      void this.toast(`¡En fila! ${barber.name} · ${openDay.label} ${slot.timeLabel}`);
+    } else {
+      this.isBooking.set(false);
+      this.bookingError.set('No se pudo agendar el turno. Intenta de nuevo.');
     }
   }
 
-  async confirmBooking(): Promise<void> {
+  confirmBooking(): void {
+    if (this.isBooking() || this.isUploadingRef()) return;
+    this.bookingError.set('');
     const barber = this.selectedBarber();
     const service = this.selectedServiceObj();
     const day = this.selectedDaySlots();
-    const timeLabel = this.selectedTimeSlot();
-    if (!barber || !service || !day || !timeLabel || day.isClosed) return;
+    if (!barber || !service || !day || day.isClosed) return;
 
-    let targetServiceId = service.id;
-    if (!barber.services.some((s) => s.id === service.id)) {
-      const cloned = this.store.addBarberService(barber.id, {
-        name: service.name,
-        category: service.category,
-        durationMinutes: service.durationMinutes,
-        priceDop: service.priceDop,
-        presetKey: service.presetKey,
-        imageUrl: service.imageUrl,
-        active: true,
-      });
-      if (cloned.ok && cloned.service) {
-        targetServiceId = cloned.service.id;
-      }
+    const timeLabel = this.selectedTimeSlot();
+    const slot = day.timeSlots.find((item) =>
+      item.timeLabel === timeLabel && item.isoAt === this.selectedSlotIso() && !item.booked && !item.isPast
+    );
+    if (!slot) {
+      this.bookingError.set('Ese horario ya no está disponible. Elige otra hora.');
+      return;
     }
 
-    this.saveClientRefPrice();
+    this.isBooking.set(true);
+    let booked = false;
+    try {
+      let serviceId = service.id;
+      if (!barber.services.some((item) => item.id === serviceId)) {
+        const cloned = this.store.addBarberService(barber.id, {
+          name: service.name,
+          category: service.category,
+          durationMinutes: service.durationMinutes,
+          priceDop: service.priceDop,
+          presetKey: service.presetKey,
+          imageUrl: service.imageUrl,
+          active: true,
+        });
+        if (!cloned.ok || !cloned.service) {
+          this.bookingError.set('Ese corte no está disponible. Elige otro corte o barbero.');
+          return;
+        }
+        serviceId = cloned.service.id;
+        this.selectedServiceId.set(serviceId);
+      }
 
-    const priceDisplay =
-      service.priceDop > 0
-        ? `RD$ ${service.priceDop}`
-        : this.clientRefPriceInput && this.clientRefPriceInput > 0
-          ? `Mi ref: RD$ ${Math.round(this.clientRefPriceInput)}`
-          : 'Precio a convenir';
+      const appointment = this.store.createAppointment({
+        barberId: barber.id,
+        serviceId,
+        dateLabel: day.label,
+        timeLabel,
+        scheduledAt: slot.isoAt,
+        notes: this.bookingNotes,
+        referenceImage: this.referenceImage() ?? undefined,
+      });
+      if (!appointment) {
+        this.bookingError.set('No se pudo agendar el turno. Intenta de nuevo.');
+        return;
+      }
 
-    const alert = await this.alertCtrl.create({
-      header: '¿Confirmar esta cita?',
-      message:
-        `${barber.name} (${barber.shopName})\n` +
-        `${service.name} · ${priceDisplay}\n` +
-        `${day.label} a las ${timeLabel}`,
-      buttons: [
-        { text: 'Cambiar hora', role: 'cancel' },
-        {
-          text: 'Sí, confirmar',
-          handler: () => {
-            const appt = this.store.createAppointment({
-              barberId: barber.id,
-              serviceId: targetServiceId,
-              dateLabel: day.label,
-              timeLabel,
-              scheduledAt: this.selectedSlotIso(),
-              notes: this.bookingNotes,
-              referenceImage: this.referenceImage() ?? undefined,
-            });
-            if (appt) {
-              this.referenceImage.set(null);
-              void this.toast(`Turno confirmado con ${barber.name} · ${day.label} ${timeLabel}`);
-              this.booked.emit(appt);
-              this.dismissed.emit();
-            } else {
-              void this.toast('No se pudo agendar el turno. Intenta nuevamente.');
-            }
-          },
-        },
-      ],
-    });
-    await alert.present();
+      booked = true;
+      this.saveClientRefPrice();
+      this.referenceImage.set(null);
+      this.booked.emit(appointment);
+      this.dismissed.emit();
+      void this.toast(`Turno confirmado con ${barber.name} · ${day.label} ${timeLabel}`);
+    } finally {
+      if (!booked) this.isBooking.set(false);
+    }
   }
 
   private initForBarber(barber: BarberProfile): void {

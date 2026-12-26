@@ -22,7 +22,7 @@
       <div class="pj-tabbed-body">
         @if (selectedBarber(); as barber) {
           @if (isWalkInCheckIn) {
-            <button type="button" class="pj-repeat-btn" (click)="joinWalkInNow()">
+            <button type="button" class="pj-repeat-btn" (click)="joinWalkInNow()" [disabled]="isBooking()">
               <ion-icon name="flash-outline" aria-hidden="true"></ion-icon>
               <span>En sala · Unirme a la fila ahora</span>
             </button>
@@ -204,13 +204,16 @@
             </span>
           </div>
         }
+        @if (bookingError(); as error) {
+          <p class="pj-book-error" role="alert">{{ error }}</p>
+        }
         <button
           type="button"
           class="pj-primary-cta pj-book-confirm-btn"
-          [disabled]="!selectedServiceId() || !selectedTimeSlot() || selectedDaySlots()?.isClosed"
+          [disabled]="isBooking() || isUploadingRef() || !selectedServiceId() || !selectedTimeSlot() || selectedDaySlots()?.isClosed"
           (click)="confirmBooking()"
         >
-          Confirmar cita
+          {{ isBooking() ? 'Agendando…' : 'Confirmar cita' }}
         </button>
       </div>
     </div>
