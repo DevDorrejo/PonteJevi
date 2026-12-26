@@ -12,12 +12,11 @@
 }
 
 .pj-pro-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
 }
-
 
 .pj-pro-header h1 {
   margin: 2px 0 0;
@@ -25,20 +24,35 @@
   font-weight: 800;
 }
 
-.pj-header-right {
+.pj-header-actions {
+  grid-column: 1 / -1;
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
+.pj-header-actions button {
+  min-height: 48px;
+  max-width: 100%;
+  height: auto;
+  justify-content: center;
+  padding: 6px 12px;
+  white-space: normal;
+  line-height: 1.25;
+}
+
+.pj-header-actions ion-icon,
+.pj-avail-dot {
+  flex-shrink: 0;
+}
+
 .pj-book-btn {
-  height: 38px;
-  padding: 0 13px;
-  border-radius: 999px;
+  flex-basis: 100%;
+  border-radius: 12px;
   border: 0;
   background: var(--pj-gold);
   color: #101113;
-  font-size: 0.76rem;
+  font-size: 1rem;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
@@ -47,8 +61,8 @@
 }
 
 .pj-avatar-btn {
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   border-radius: 999px;
   border: 1.5px solid var(--pj-gold);
   background: var(--pj-panel);
@@ -71,9 +85,13 @@
   align-items: center;
   gap: 7px;
   overflow-x: auto;
-  padding-bottom: 2px;
+  padding: 2px;
   flex: 1;
   min-width: 0;
+}
+
+.pj-filter-strip:empty {
+  display: none;
 }
 
 .pj-filter-divider {
@@ -84,7 +102,7 @@
 }
 
 .pj-clear-chip {
-  height: 32px;
+  min-height: 48px;
   padding: 0 11px;
   border-radius: 999px;
   border: 1px solid rgba(226, 109, 109, 0.45);
@@ -111,7 +129,7 @@
 }
 
 .pj-filter-chip {
-  height: 32px;
+  min-height: 48px;
   padding: 0 12px;
   border-radius: 999px;
   border: 1px solid var(--pj-line);
@@ -120,6 +138,7 @@
   font-size: 0.75rem;
   font-weight: 700;
   white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 
@@ -127,6 +146,26 @@
   border-color: var(--pj-gold);
   background: rgba(218, 185, 120, 0.14);
   color: var(--pj-gold);
+}
+
+.pj-pro-header button:focus-visible,
+.pj-queue-meta-bar button:focus-visible {
+  outline: 2px solid var(--pj-gold);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767.98px) {
+  .pj-header-actions > button:not(.pj-book-btn) {
+    flex: 1 1 auto;
+  }
+
+  .pj-filter-strip {
+    flex-basis: 100%;
+  }
+
+  .pj-queue-summary-pill {
+    margin-inline-start: auto;
+  }
 }
 
 .pj-split-layout {
@@ -148,6 +187,19 @@
 
   .pj-avatar-btn {
     display: none;
+  }
+
+  .pj-pro-header {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .pj-header-actions {
+    justify-content: flex-end;
+  }
+
+  .pj-book-btn {
+    flex-basis: auto;
   }
 
   .pj-split-layout {
@@ -443,8 +495,6 @@
 }
 
 .pj-tv-open-btn {
-  height: 38px;
-  padding: 0 12px;
   border-radius: 999px;
   border: 1px solid rgba(218, 185, 120, 0.5);
   background: rgba(218, 185, 120, 0.12);
@@ -455,12 +505,9 @@
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  white-space: nowrap;
 }
 
 .pj-avail-toggle {
-  height: 36px;
-  padding: 0 12px;
   border-radius: 999px;
   border: 1px solid rgba(142, 210, 174, 0.45);
   background: rgba(142, 210, 174, 0.14);
@@ -471,7 +518,6 @@
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  white-space: nowrap;
 }
 
 .pj-avail-toggle.paused {
@@ -670,7 +716,7 @@
   background: #0b0d10;
 }
 
-.pj-qr-chip-btn { height: 38px; padding: 0 11px; border-radius: 999px; border: 1px solid rgba(218, 185, 120, 0.5); background: rgba(218, 185, 120, 0.12); color: var(--pj-gold); font-size: 0.75rem; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
+.pj-qr-chip-btn { border-radius: 999px; border: 1px solid rgba(218, 185, 120, 0.5); background: rgba(218, 185, 120, 0.12); color: var(--pj-gold); font-size: 0.75rem; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .pj-act-wa { width: 38px; height: 36px; border-radius: 10px; border: 1px solid rgba(37, 211, 102, 0.45); background: rgba(37, 211, 102, 0.14); color: #25d366; display: inline-flex; align-items: center; justify-content: center; font-size: 1.15rem; text-decoration: none; flex-shrink: 0; }
 .pj-today-card { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .pj-today-kpis { width: 100%; max-width: 420px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

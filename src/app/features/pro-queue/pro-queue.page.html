@@ -20,7 +20,14 @@
         <p class="pj-type-subtitle">{{ plan().shortBadge }} · {{ isShopOwner() ? 'Agenda unificada' : 'Mi agenda' }}</p>
       </div>
 
-      <div class="pj-header-right">
+      <button type="button" class="pj-avatar-btn" (click)="openSettings()" aria-label="Perfil y planes">
+        {{ store.currentUser()?.avatarInitials || 'PJ' }}
+      </button>
+      <div class="pj-header-actions">
+        <button type="button" class="pj-book-btn" (click)="openBookClientModal()">
+          <ion-icon name="person-add-outline" aria-hidden="true"></ion-icon>
+          <span>Agendar cliente</span>
+        </button>
         @if (currentBarber(); as cb) {
           <button
             type="button"
@@ -28,7 +35,7 @@
             [class.paused]="!cb.isAvailable"
             (click)="toggleMyAvailability()"
           >
-            <span class="pj-avail-dot"></span>
+            <span class="pj-avail-dot" aria-hidden="true"></span>
             <span>{{ cb.isAvailable ? 'Disponible' : 'En pausa' }}</span>
           </button>
         }
@@ -42,13 +49,6 @@
           <ion-icon name="tv-outline" aria-hidden="true"></ion-icon>
           <span>Pantalla de Sala</span>
         </button>
-        <button type="button" class="pj-book-btn" (click)="openBookClientModal()">
-          <ion-icon name="person-add-outline"></ion-icon>
-          <span>Agendar cliente</span>
-        </button>
-        <button type="button" class="pj-avatar-btn" (click)="openSettings()" aria-label="Perfil y planes">
-          {{ store.currentUser()?.avatarInitials || 'PJ' }}
-        </button>
       </div>
     </header>
 
@@ -56,24 +56,24 @@
       <div class="pj-queue-meta-bar">
         <div class="pj-filter-strip">
           @if (isShopOwner() && ownerShops().length > 1) {
-            <button type="button" class="pj-filter-chip" [class.active]="selectedShopId() === 'all'" (click)="selectedShopId.set('all')">Todos los locales</button>
+            <button type="button" class="pj-filter-chip" [class.active]="selectedShopId() === 'all'" [attr.aria-pressed]="selectedShopId() === 'all'" (click)="selectedShopId.set('all')">Todos los locales</button>
             @for (shop of ownerShops(); track shop.id) {
-              <button type="button" class="pj-filter-chip" [class.active]="selectedShopId() === shop.id" (click)="selectedShopId.set(shop.id)">{{ shop.name }}</button>
+              <button type="button" class="pj-filter-chip" [class.active]="selectedShopId() === shop.id" [attr.aria-pressed]="selectedShopId() === shop.id" (click)="selectedShopId.set(shop.id)">{{ shop.name }}</button>
             }
           }
           @if (isShopOwner() && ownerBarbers().length > 1) {
             <span class="pj-filter-divider" aria-hidden="true"></span>
-            <button type="button" class="pj-filter-chip" [class.active]="selectedBarberId() === 'all'" (click)="selectedBarberId.set('all')">Todos</button>
+            <button type="button" class="pj-filter-chip" [class.active]="selectedBarberId() === 'all'" [attr.aria-pressed]="selectedBarberId() === 'all'" (click)="selectedBarberId.set('all')">Todos los barberos</button>
             @for (barber of ownerBarbers(); track barber.id) {
-              <button type="button" class="pj-filter-chip" [class.active]="selectedBarberId() === barber.id" (click)="selectedBarberId.set(barber.id)">
+              <button type="button" class="pj-filter-chip" [class.active]="selectedBarberId() === barber.id" [attr.aria-pressed]="selectedBarberId() === barber.id" (click)="selectedBarberId.set(barber.id)">
                 {{ barber.name.split(' ')[0] }} · {{ barber.chairLabel }}
               </button>
             }
           }
-          @if (hasActiveFilters()) {
-            <button type="button" class="pj-clear-chip" (click)="clearFilters()">Limpiar filtros</button>
-          }
         </div>
+        @if (hasActiveFilters()) {
+          <button type="button" class="pj-clear-chip" (click)="clearFilters()">Limpiar filtros</button>
+        }
         <span class="pj-queue-summary-pill">
           {{ filteredQueue().length }} en fila · ~{{ totalQueueWaitMinutes() }} min
         </span>
