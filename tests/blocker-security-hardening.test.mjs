@@ -8,6 +8,7 @@ const migration019Src = readFileSync('supabase/migrations/019_blocker_security_h
 const migration020Src = readFileSync('supabase/migrations/020_close_reaudit_blockers.sql', 'utf8');
 const migration021Src = readFileSync('supabase/migrations/021_final_blocker_closure.sql', 'utf8');
 const migration022Src = readFileSync('supabase/migrations/022_micro_edge_closure.sql', 'utf8');
+const migration023Src = readFileSync('supabase/migrations/023_lock_service_name_and_notifications.sql', 'utf8');
 
 test('saveAppointment no envía ni actualiza campos protegidos de depósito o reserva', () => {
   const start = cloudSyncSrc.indexOf('async saveAppointment(');
@@ -91,4 +92,14 @@ test('migración 022 cierra casos borde residuales de inventario, depósitos y e
   assert.ok(!migration022Src.includes('position(nm in lower('), 'no usa coincidencia por subcadena de nombre');
   assert.ok(migration022Src.includes('private.anonymize_deleted_user_records('), 'modulariza anonimización');
   assert.ok(migration022Src.includes("where client_id is null\n      and client_name = 'Cuenta eliminada'"), 'limpia notas previas anonimizadas');
+});
+
+test('migración 023 bloquea service_name/duration_minutes, protege user_notifications y preserva ? en claves crudas', () => {
+  assert.ok(migration023Src.includes('new.service_name is distinct from old.service_name'), 'bloquea cambio de service_name en UPDATE');
+  assert.ok(migration023Src.includes('new.duration_minutes is distinct from old.duration_minutes'), 'bloquea cambio de duration_minutes en UPDATE');
+  assert.ok(migration023Src.includes("strpos(p_raw, '/storage/v1/object/') > 0 or p_raw ~* '^https?://'"), 'solo recorta query/hash en URLs');
+  assert.ok(migration023Src.includes('revoke update on public.user_notifications from authenticated;'), 'revoca UPDATE global en notificaciones');
+  assert.ok(migration023Src.includes('grant update (read_at) on public.user_notifications to authenticated;'), 'permite UPDATE solo en read_at');
+  assert.ok(migration023Src.includes("a.client_name = 'Cuenta eliminada'"), 'redacta notificaciones de citas ya anonimizadas');
+  assert.ok(migration023Src.includes("o.client_name = 'Cuenta eliminada'"), 'redacta notificaciones de pedidos ya anonimizados');
 });
