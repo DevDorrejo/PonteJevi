@@ -26,6 +26,7 @@ interface MyTicketSummary {
   selector: 'app-report-issue-card',
   standalone: true,
   imports: [CommonModule, FormsModule, IonIcon, IonModal],
+  host: { '(window:resize)': 'positionCategories()' },
   template: `
     <section class="pj-help-card" aria-label="Soporte y reporte de problemas">
       <div class="pj-help-head">
@@ -64,7 +65,7 @@ interface MyTicketSummary {
       cssClass="pj-dialog-compact"
     >
       <ng-template>
-        <div class="pj-help-modal">
+        <div class="pj-help-modal" (scroll)="positionCategories()">
           <div class="pj-help-modal-head">
             <div>
               <span class="pj-help-kicker">SOPORTE PONTE JEVI</span>
@@ -98,10 +99,14 @@ interface MyTicketSummary {
               </button>
             </div>
           } @else {
-            <form class="pj-help-form" (ngSubmit)="submitTicket()">
+            <form class="pj-help-form" (ngSubmit)="submitTicket()" (focusin)="onFormFocus($event)">
               <div class="pj-help-field" (keydown.escape)="onCategoryEscape($event)">
                 <span id="report-category-label" class="pj-category-label">Categoría</span>
-                <div class="pj-category-picker" [class.is-expanded]="categoryExpanded()">
+                <div
+                  class="pj-category-picker"
+                  [class.is-expanded]="categoryExpanded()"
+                  [class.opens-up]="categoryOpensUp()"
+                >
                   <button
                     #categoryTrigger
                     type="button"
@@ -110,7 +115,7 @@ interface MyTicketSummary {
                     aria-controls="report-category-options"
                     [attr.aria-expanded]="categoryExpanded()"
                     [disabled]="isSubmitting()"
-                    (click)="categoryExpanded.set(!categoryExpanded())"
+                    (click)="toggleCategories()"
                   >
                     <span>{{ categoryLabel() }}</span>
                     <ion-icon name="chevron-down-outline" aria-hidden="true"></ion-icon>
@@ -121,7 +126,12 @@ interface MyTicketSummary {
                     [attr.inert]="categoryExpanded() ? null : ''"
                     [attr.aria-hidden]="categoryExpanded() ? null : 'true'"
                   >
-                    <div class="pj-category-options" role="group" aria-labelledby="report-category-label">
+                    <div
+                      class="pj-category-options"
+                      role="group"
+                      aria-labelledby="report-category-label"
+                      [style.max-height.px]="categoryMaxHeight()"
+                    >
                       @for (option of categories(); track option.value) {
                         <button
                           type="button"
@@ -359,7 +369,7 @@ interface MyTicketSummary {
         color: var(--pj-light);
       }
       .pj-category-picker {
-        overflow: hidden;
+        position: relative;
         border: 1.5px solid var(--pj-select-border);
         border-radius: 12px;
         background: var(--pj-select-bg);
@@ -370,7 +380,11 @@ interface MyTicketSummary {
         border-color: var(--pj-gold);
       }
       .pj-category-picker.is-expanded {
-        border-radius: 14px;
+        z-index: 1;
+        border-radius: 12px 12px 0 0;
+      }
+      .pj-category-picker.is-expanded.opens-up {
+        border-radius: 0 0 12px 12px;
       }
       .pj-category-trigger,
       .pj-category-option {
@@ -404,21 +418,40 @@ interface MyTicketSummary {
         transform: rotate(180deg);
       }
       .pj-category-panel {
+        position: absolute;
+        inset-inline: -1.5px;
+        inset-block-start: 100%;
         display: grid;
         grid-template-rows: 0fr;
         opacity: 0;
+        pointer-events: none;
         transition: grid-template-rows 180ms ease, opacity 140ms ease;
+      }
+      .pj-category-picker.opens-up .pj-category-panel {
+        inset-block-start: auto;
+        inset-block-end: 100%;
       }
       .pj-category-picker.is-expanded .pj-category-panel {
         grid-template-rows: 1fr;
         opacity: 1;
+        pointer-events: auto;
       }
       .pj-category-options {
         min-height: 0;
-        overflow: hidden;
+        box-sizing: border-box;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        border: solid var(--pj-gold);
+        border-width: 0 1.5px 1.5px;
+        border-radius: 0 0 14px 14px;
         background: var(--pj-select-menu-bg);
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
       }
-      .pj-category-option {
+      .pj-category-picker.opens-up .pj-category-options {
+        border-width: 1.5px 1.5px 0;
+        border-radius: 14px 14px 0 0;
+      }
+      .pj-category-option + .pj-category-option {
         border-top: 1px solid rgba(255, 255, 255, 0.08);
       }
       .pj-category-option[aria-pressed='true'] {
@@ -542,6 +575,8 @@ export class ReportIssueCardComponent implements OnInit {
   categories = computed(() => supportTicketOptions(this.store.currentRole()));
   category = signal<SupportTicketCategory>('bug');
   categoryExpanded = signal(false);
+  categoryOpensUp = signal(false);
+  categoryMaxHeight = signal(0);
   categoryLabel = computed(() => this.categories().find((option) => option.value === this.category())?.label ?? 'Otro');
 
   subject = '';
@@ -580,6 +615,33 @@ export class ReportIssueCardComponent implements OnInit {
   selectCategory(category: SupportTicketCategory): void {
     this.category.set(category);
     this.closeCategories();
+  }
+
+  toggleCategories(): void {
+    this.categoryExpanded.update((expanded) => !expanded);
+    this.positionCategories();
+  }
+
+  positionCategories(): void {
+    if (!this.categoryExpanded()) return;
+    const trigger = this.categoryTrigger?.nativeElement;
+    const field = trigger?.getBoundingClientRect();
+    const dialog = trigger?.closest('.pj-help-modal')?.getBoundingClientRect();
+    if (!field || !dialog) return;
+    const viewport = window.visualViewport;
+    const viewportTop = viewport?.offsetTop ?? 0;
+    const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
+    const above = Math.max(0, field.top - Math.max(dialog.top, viewportTop) - 3);
+    const below = Math.max(0, Math.min(dialog.bottom, viewportBottom) - field.bottom - 3);
+    const opensUp = below < Math.min(this.categories().length * 48, 192) && above > below;
+    this.categoryOpensUp.set(opensUp);
+    this.categoryMaxHeight.set(Math.min(300, opensUp ? above : below));
+  }
+
+  onFormFocus(event: FocusEvent): void {
+    if (this.categoryExpanded() && event.target instanceof Element && !event.target.closest('.pj-category-picker')) {
+      this.categoryExpanded.set(false);
+    }
   }
 
   onCategoryEscape(event: Event): void {
