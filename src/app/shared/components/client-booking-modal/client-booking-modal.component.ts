@@ -6,6 +6,7 @@ import {
   OnChanges,
   Output,
   SimpleChanges,
+  ViewChild,
   computed,
   inject,
   signal,
@@ -47,6 +48,7 @@ export class ClientBookingModalComponent implements OnChanges {
 
   @Output() dismissed = new EventEmitter<void>();
   @Output() booked = new EventEmitter<AppointmentItem>();
+  @ViewChild('bookingModal') private bookingModal?: IonModal;
 
   selectedBarberId = signal<string | null>(null);
   selectedServiceId = signal<string | null>(null);
@@ -235,17 +237,14 @@ export class ClientBookingModalComponent implements OnChanges {
       referenceImage: this.referenceImage() ?? undefined,
     });
     if (appt) {
-      this.referenceImage.set(null);
-      this.booked.emit(appt);
-      this.dismissed.emit();
-      void this.toast(`¡En fila! ${barber.name} · ${openDay.label} ${slot.timeLabel}`);
+      await this.finishBooking(appt, `¡En fila! ${barber.name} · ${openDay.label} ${slot.timeLabel}`);
     } else {
       this.isBooking.set(false);
       this.bookingError.set('No se pudo agendar el turno. Intenta de nuevo.');
     }
   }
 
-  confirmBooking(): void {
+  async confirmBooking(): Promise<void> {
     if (this.isBooking() || this.isUploadingRef()) return;
     this.bookingError.set('');
     const barber = this.selectedBarber();
@@ -300,13 +299,18 @@ export class ClientBookingModalComponent implements OnChanges {
 
       booked = true;
       this.saveClientRefPrice();
-      this.referenceImage.set(null);
-      this.booked.emit(appointment);
-      this.dismissed.emit();
-      void this.toast(`Turno confirmado con ${barber.name} · ${day.label} ${timeLabel}`);
+      await this.finishBooking(appointment, `Turno confirmado con ${barber.name} · ${day.label} ${timeLabel}`);
     } finally {
       if (!booked) this.isBooking.set(false);
     }
+  }
+
+  private async finishBooking(appointment: AppointmentItem, message: string): Promise<void> {
+    this.referenceImage.set(null);
+    const dismissed = await this.bookingModal?.dismiss();
+    if (!dismissed) this.dismissed.emit();
+    this.booked.emit(appointment);
+    void this.toast(message);
   }
 
   private initForBarber(barber: BarberProfile): void {
