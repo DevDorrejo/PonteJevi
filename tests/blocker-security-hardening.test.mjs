@@ -6,6 +6,7 @@ const cloudSyncSrc = readFileSync('src/app/core/services/cloud-sync.service.ts',
 const deleteFnSrc = readFileSync('supabase/functions/delete-account/index.ts', 'utf8');
 const migration019Src = readFileSync('supabase/migrations/019_blocker_security_hardening.sql', 'utf8');
 const migration020Src = readFileSync('supabase/migrations/020_close_reaudit_blockers.sql', 'utf8');
+const migration021Src = readFileSync('supabase/migrations/021_final_blocker_closure.sql', 'utf8');
 
 test('saveAppointment no envía ni actualiza campos protegidos de depósito o reserva', () => {
   const start = cloudSyncSrc.indexOf('async saveAppointment(');
@@ -28,18 +29,17 @@ test('delete-account ejecuta limpieza de Storage antes de anonimizar y verifica 
   const removeIdx = deleteFnSrc.indexOf('.remove(batch)');
   const prepIdx = deleteFnSrc.indexOf("rpc('prepare_account_deletion'");
   const delAuthIdx = deleteFnSrc.indexOf('auth.admin.deleteUser');
-  const completeIdx = deleteFnSrc.indexOf("rpc('complete_account_deletion'");
 
   assert.ok(beginIdx > -1 && removeIdx > beginIdx, 'begin_account_deletion debe correr antes de remove');
   assert.ok(prepIdx > removeIdx, 'prepare_account_deletion debe correr después de remove');
   assert.ok(delAuthIdx > prepIdx, 'deleteUser debe correr después de prepare_account_deletion');
-  assert.ok(completeIdx > delAuthIdx, 'complete_account_deletion debe correr después de deleteUser');
   const storageBlock = deleteFnSrc.slice(beginIdx, prepIdx);
   assert.ok(!storageBlock.includes('.catch(() => null)'), 'no debe ignorar errores de Storage');
   assert.ok(deleteFnSrc.includes('if (removeError)'), 'debe comprobar removeError');
   assert.ok(deleteFnSrc.includes("prepError.code === '40001'"), 'debe devolver conflicto reintentable ante objetos nuevos');
-  assert.ok(deleteFnSrc.includes('if (completeError)'), 'debe comprobar completeError');
+  assert.ok(!deleteFnSrc.includes('entry.name.trim()'), 'no debe recortar espacios en claves de Storage');
   assert.ok(!deleteFnSrc.includes("name.includes('..')"), 'solo debe bloquear segmentos traversal');
+  assert.ok(migration021Src.includes('references auth.users (id) on delete cascade'), 'limpieza atómica en cascada');
 });
 
 test('migraciones 019 y 020 cierran integridad de inventario, depósitos, eliminación y avisos', () => {
@@ -53,4 +53,10 @@ test('migraciones 019 y 020 cierran integridad de inventario, depósitos, elimin
   assert.ok(migration020Src.includes('alter policy payment_receipts_delete_own'));
   assert.ok(migration020Src.includes('update public.shop_clients'));
   assert.ok(migration020Src.includes("new.status = 'ready' and new.client_id is not null"));
+  assert.ok(migration021Src.includes('where b.id = old.barber_id'), 'guard UPDATE usa OLD.barber_id');
+  assert.ok(migration021Src.includes('coalesce(o.version, o.id::text) = v_appt.deposit_receipt_version'), 'verify valida versión viva en Storage');
+  assert.ok(migration021Src.includes('deposit_receipt_image is null'), 'cliente no borra cita con comprobante');
+  assert.ok(migration021Src.includes("preferred_cut = ''"), 'anonimiza preferred_cut en shop_clients');
+  assert.ok(migration021Src.includes('client_review_note = null'), 'limpia client_review_note');
+  assert.ok(migration021Src.includes('alter policy payment_receipts_insert_own'), 'bloquea subidas de cuentas suspendidas');
 });
