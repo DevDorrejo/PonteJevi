@@ -13,8 +13,8 @@ import { SubscriptionService } from '../../../core/services/subscription.service
       <div class="pj-pw-icon">
         <ion-icon name="lock-closed-outline" aria-hidden="true"></ion-icon>
       </div>
-      <span class="pj-pw-kicker">CUENTA PAUSADA · SUSCRIPCIÓN VENCIDA</span>
       <h2>Activa tu plan para continuar</h2>
+      <p class="pj-type-subtitle">Cuenta pausada por suscripción vencida</p>
       <p>
         Tu mes gratis o suscripción ha vencido. Todos tus clientes, citas, cortes y reportes
         están guardados de forma segura y se reactivarán al instante cuando confirmemos tu pago.
@@ -54,13 +54,6 @@ import { SubscriptionService } from '../../../core/services/subscription.service
         background: rgba(226, 109, 109, 0.14);
         color: #f08a8a;
         font-size: 1.7rem;
-      }
-
-      .pj-pw-kicker {
-        font-size: 0.7rem;
-        font-weight: 800;
-        letter-spacing: 0.08em;
-        color: #f08a8a;
       }
 
       .pj-paywall-gate h2 {

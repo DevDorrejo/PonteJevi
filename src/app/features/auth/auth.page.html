@@ -14,7 +14,7 @@
       </section>
     } @else if (!onboardingEmail()) {
       <section class="pj-auth-card pj-provider-card">
-        <span class="pj-section-label">ACCESO RÁPIDO Y SEGURO</span>
+        <h2 class="pj-type-section">Acceso rápido y seguro</h2>
         <p class="pj-provider-copy">
           Usa la cuenta de Google (Gmail) de tu dispositivo o elige otra cuenta para continuar.
         </p>
@@ -94,7 +94,7 @@
     } @else if (onboardingStep() === 1) {
       <section class="pj-auth-card">
         <div class="pj-onboard-head">
-          <span class="pj-section-label">PASO 1 DE 2 · COMPLETA TU CUENTA</span>
+          <span class="pj-type-subtitle">Paso 1 de 2 · Completa tu cuenta</span>
           <span class="pj-email-chip">{{ onboardingEmail() }}</span>
         </div>
 
@@ -172,9 +172,10 @@
     } @else {
       <form class="pj-auth-card" (ngSubmit)="completeOnboarding()">
         <div class="pj-onboard-head">
-          <span class="pj-section-label">PASO 2 DE 2 · TUS DATOS</span>
+          <h2 class="pj-type-section">Tus datos</h2>
           <span class="pj-role-selected-pill">{{ roleBadgeLabel(selectedRole()) }}</span>
         </div>
+        <p class="pj-type-subtitle">Paso 2 de 2</p>
 
         <label class="pj-field">
           <span>{{ selectedRole() === 'shop_owner' ? 'Nombre del propietario *' : 'Nombre completo *' }}</span>

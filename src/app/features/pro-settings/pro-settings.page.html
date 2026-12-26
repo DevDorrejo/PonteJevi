@@ -11,7 +11,7 @@
         <section class="pj-user-card">
           <div class="pj-avatar-lg">{{ store.currentUser()?.avatarInitials || 'PJ' }}</div>
           <div class="pj-user-meta">
-            <h2>{{ store.currentUser()?.name }}</h2>
+            <h1>{{ store.currentUser()?.name }}</h1>
             @if (!isAndroid) {
               <p>{{ store.currentUser()?.email }}</p>
             }
@@ -20,7 +20,7 @@
         </section>
 
         <section class="pj-card-box">
-          <span class="pj-kicker">MI PERFIL</span>
+          <h2 class="pj-type-section">Mi perfil</h2>
           <label class="pj-field"><span>Nombre</span><input type="text" [(ngModel)]="name" /></label>
           <label class="pj-field">
             <span>Teléfono *</span>
@@ -64,7 +64,7 @@
       <div class="pj-col-stack">
         <section class="pj-card-box pj-sub-status-card" [class.danger]="subHealth().isPaywallLocked || subHealth().isInGracePeriod">
           <div class="pj-plan-head">
-            <span class="pj-kicker">SUSCRIPCIÓN ACTUAL</span>
+            <h2 class="pj-type-section">Suscripción actual</h2>
             <span class="pj-status-pill" [attr.data-status]="subHealth().status">{{ statusLabel() }}</span>
           </div>
           <div class="pj-sub-status-row">
@@ -94,7 +94,7 @@
           }
           @if (subscription.payments().length > 0) {
             <details>
-              <summary class="pj-kicker">Historial de pagos</summary>
+              <summary class="pj-type-section">Historial de pagos</summary>
               <div class="pj-pay-history">
                 @for (pay of subscription.payments(); track pay.id) {
                   <article class="pj-pay-row">
@@ -114,7 +114,7 @@
         </section>
 
         <section class="pj-card-box">
-          <span class="pj-kicker">PLANES EN DÓLARES (USD)</span>
+          <h2 class="pj-type-section">Planes en dólares (USD)</h2>
 
           <div class="pj-track-seg">
             <button type="button" [class.active]="billingCycle() === 'monthly'" (click)="billingCycle.set('monthly')">
@@ -207,8 +207,8 @@
       <div class="pj-checkout-modal">
         <div class="pj-qr-head">
           <div>
-            <span class="pj-kicker">ACTIVAR SUSCRIPCIÓN</span>
             <h2>{{ checkoutPlan().name }}</h2>
+            <p class="pj-type-subtitle">Activar suscripción</p>
           </div>
           <button type="button" class="pj-close-btn" (click)="isCheckoutOpen.set(false)">
             <ion-icon name="close-outline"></ion-icon>

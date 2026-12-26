@@ -5,7 +5,6 @@
       <div class="pj-brand-left">
         <img src="assets/brand/ponte-jevi-icon.svg" alt="" class="pj-mini-logo" />
         <div>
-          <span class="pj-kicker">PONTE JEVI</span>
           <h1 class="pj-title">Inicio</h1>
         </div>
       </div>
@@ -149,10 +148,10 @@
         @if (pendingRating(); as pr) {
           <section class="pj-rating-card">
             <div class="pj-rating-head">
-              <span class="pj-trusted-kicker">CALIFICA TU ÚLTIMO CORTE</span>
+              <h2 class="pj-type-section">Califica tu último corte</h2>
               <button type="button" class="pj-text-action" (click)="skipRating()">Omitir</button>
             </div>
-            <p class="pj-rating-sub">{{ pr.serviceName }} con <strong>{{ pr.barberName }}</strong></p>
+            <p class="pj-rating-sub pj-type-subtitle">{{ pr.serviceName }} con <strong>{{ pr.barberName }}</strong></p>
             <div class="pj-star-row" role="group" aria-label="Calificación de 1 a 5 estrellas">
               @for (n of ratingStars; track n) {
                 <button
@@ -182,10 +181,10 @@
         @if (trustedBarber(); as trusted) {
           <section class="pj-trusted-card">
             <div class="pj-trusted-top">
-              <span class="pj-trusted-kicker">
+              <h2 class="pj-type-section pj-trusted-title">
                 <ion-icon name="star" aria-hidden="true"></ion-icon>
-                MI BARBERO DE CONFIANZA
-              </span>
+                Mi barbero de confianza
+              </h2>
               <button type="button" class="pj-text-action" (click)="goToExplore({ tab: 'barbers', locate: true })">
                 Cambiar
               </button>
@@ -237,7 +236,6 @@
           <section class="pj-discover-panel">
             <div class="pj-discover-head">
               <div>
-                <span class="pj-trusted-kicker">DISPONIBLES PARA RESERVAR</span>
                 <h3>Agenda en un toque</h3>
               </div>
               <span class="pj-discover-count">{{ quickDiscoveryBarbers().length === 1 ? '1 disponible' : quickDiscoveryBarbers().length + ' disponibles' }}</span>
@@ -305,7 +303,7 @@
           @if (lastCompleted(); as prev) {
             <section class="pj-tablet-chat-card">
               <div class="pj-prev-chat-bar">
-                <span class="pj-trusted-kicker">CHAT ANTERIOR · {{ prev.barberName }}</span>
+                <h2 class="pj-type-section">Chat anterior</h2>
               </div>
               <app-schedule-chat-panel
                 [fullHeight]="true"

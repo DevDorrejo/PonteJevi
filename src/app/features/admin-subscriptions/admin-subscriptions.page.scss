@@ -3,7 +3,6 @@
 .pj-adm-head { display: flex; align-items: center; gap: 12px; }
 .pj-adm-head > div { flex: 1; }
 .pj-adm-head h1 { margin: 0; font-size: 1.3rem; font-weight: 800; }
-.pj-kicker { font-size: 0.65rem; font-weight: 800; letter-spacing: 0.08em; color: var(--pj-gold); display: block; }
 .pj-adm-icon-btn { width: 38px; height: 38px; border-radius: 999px; border: 1px solid var(--pj-line); background: var(--pj-panel); color: var(--pj-light); display: inline-flex; align-items: center; justify-content: center; font-size: 1.15rem; cursor: pointer; }
 .pj-adm-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 4px; border-radius: 12px; background: var(--pj-panel); border: 1px solid var(--pj-line); }
 .pj-adm-tabs button { height: 38px; border: 0; border-radius: 9px; background: transparent; color: var(--pj-muted); font-size: 0.78rem; font-weight: 700; cursor: pointer; }

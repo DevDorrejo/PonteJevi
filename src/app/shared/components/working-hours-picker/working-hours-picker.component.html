@@ -1,7 +1,7 @@
 <div class="pj-wh-picker">
   <div class="pj-wh-head">
-    <span class="pj-wh-label">Horario</span>
-    <span class="pj-wh-summary">{{ summary }}</span>
+    <h2 class="pj-type-section">Horario</h2>
+    <span class="pj-wh-summary pj-type-subtitle">{{ summary }}</span>
   </div>
 
   <div class="pj-wh-days" role="group" aria-label="Días laborales">
@@ -45,7 +45,7 @@
   <!-- Schedule Overrides: Single-Day or Multi-Day (Holidays / Emergencies) -->
   <div class="pj-ov-section">
     <div class="pj-ov-head">
-      <span class="pj-ov-kicker">EXCEPCIONES (FERIADOS / EMERGENCIAS)</span>
+      <h3 class="pj-type-section">Excepciones (feriados y emergencias)</h3>
       <button type="button" class="pj-ov-toggle-btn" (click)="toggleOverrideForm()">
         {{ isAddingOverride ? 'Cancelar' : '+ Día especial / feriado' }}
       </button>

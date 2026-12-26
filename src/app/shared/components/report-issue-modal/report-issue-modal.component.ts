@@ -68,8 +68,8 @@ interface MyTicketSummary {
         <div class="pj-help-modal" (scroll)="positionCategories()">
           <div class="pj-help-modal-head">
             <div>
-              <span class="pj-help-kicker">SOPORTE PONTE JEVI</span>
-              <h3>Reportar un problema</h3>
+              <h2>Reportar un problema</h2>
+              <p class="pj-type-subtitle">Soporte Ponte Jevi</p>
             </div>
             <button
               type="button"
@@ -226,13 +226,6 @@ interface MyTicketSummary {
         gap: 10px;
         flex-wrap: wrap;
       }
-      .pj-help-kicker {
-        display: block;
-        font-size: 0.68rem;
-        font-weight: 800;
-        letter-spacing: 0.07em;
-        color: var(--pj-gold, #dab978);
-      }
       .pj-help-head strong {
         font-size: 0.96rem;
         color: var(--pj-text, #f3f4f6);
@@ -324,7 +317,7 @@ interface MyTicketSummary {
         justify-content: space-between;
         gap: 10px;
       }
-      .pj-help-modal-head h3 {
+      .pj-help-modal-head h2 {
         margin: 2px 0 0;
         font-size: 1.05rem;
       }
@@ -399,12 +392,8 @@ interface MyTicketSummary {
         background: transparent;
         color: var(--pj-light);
         text-align: left;
-        font-size: 1rem;
-        line-height: 1.35;
+        font: var(--pj-font-control);
         cursor: pointer;
-      }
-      .pj-category-trigger {
-        font-weight: 650;
       }
       .pj-category-trigger ion-icon,
       .pj-category-option ion-icon {

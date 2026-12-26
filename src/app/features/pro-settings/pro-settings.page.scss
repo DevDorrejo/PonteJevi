@@ -1,7 +1,6 @@
 .pj-set-content { --background: var(--pj-bg); }
 .pj-set-wrap { max-width: 1240px; margin: 0 auto; padding: 16px 16px 40px; display: flex; flex-direction: column; gap: 14px; }
 .pj-mobile-back { display: inline-flex; align-items: center; gap: 7px; align-self: flex-start; height: 36px; padding: 0 12px; border-radius: 999px; background: var(--pj-panel); border: 1px solid var(--pj-line); color: var(--pj-light); text-decoration: none; font-size: 0.82rem; font-weight: 700; }
-.pj-kicker { font-size: 0.65rem; font-weight: 800; letter-spacing: 0.08em; color: var(--pj-gold); }
 
 .pj-set-grid, .pj-col-stack { display: flex; flex-direction: column; gap: 14px; }
 @media (min-width: 768px) {
@@ -13,7 +12,7 @@
 .pj-user-card { display: flex; align-items: center; gap: 14px; padding: 15px; background: var(--pj-panel); border: 1px solid var(--pj-line); border-radius: 16px; }
 .pj-avatar-lg { width: 52px; height: 52px; border-radius: 999px; border: 2px solid var(--pj-gold); background: rgba(218, 185, 120, 0.14); color: var(--pj-gold); font-weight: 800; font-size: 1.05rem; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .pj-user-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.pj-user-meta h2 { margin: 0; font-size: 1.05rem; font-weight: 800; }
+.pj-user-meta h1 { margin: 0; }
 .pj-user-meta p { margin: 0; font-size: 0.8rem; color: var(--pj-muted); }
 .pj-active-plan-chip { align-self: flex-start; margin-top: 4px; font-size: 0.64rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 9px; border-radius: 999px; background: rgba(218, 185, 120, 0.16); border: 1px solid rgba(218, 185, 120, 0.45); color: var(--pj-gold); }
 

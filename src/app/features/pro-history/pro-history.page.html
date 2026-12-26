@@ -5,13 +5,13 @@
   <div class="pj-hist-wrap">
     <header class="pj-page-head">
       <div>
-        <span class="pj-kicker">
-          FINANZAS Y ANALÍTICA
-          @if (plan().historyDaysLimit !== null) {
-            · ÚLTIMOS {{ plan().historyDaysLimit }} DÍAS (GRATIS)
-          }
-        </span>
         <h1>Historial</h1>
+        <p class="pj-type-subtitle">
+          Finanzas y analítica
+          @if (plan().historyDaysLimit !== null) {
+            · Últimos {{ plan().historyDaysLimit }} días (Gratis)
+          }
+        </p>
       </div>
     </header>
 
@@ -75,7 +75,7 @@
     <!-- Visual Period Balance Summary -->
     <section class="pj-balance-card">
       <div class="pj-box-head">
-        <span class="pj-kicker">BALANCE DEL PERÍODO</span>
+        <h2 class="pj-type-section">Balance del período</h2>
         <strong [class.green]="stats().netProfitDop >= 0" [class.danger]="stats().netProfitDop < 0">
           {{ money(stats().netProfitDop) }}
         </strong>
@@ -105,7 +105,7 @@
       </div>
 
       <div class="pj-cash-close-row">
-        <span class="pj-kicker">CIERRE DE CAJA</span>
+        <h2 class="pj-type-section">Cierre de caja</h2>
         <div class="pj-cash-pills">
           <span class="pj-cash-pill">Efectivo <strong>{{ money(stats().paymentBreakdown.cashDop) }}</strong></span>
           <span class="pj-cash-pill">Transferencia <strong>{{ money(stats().paymentBreakdown.transferDop) }}</strong></span>
@@ -118,7 +118,7 @@
     <div class="pj-hist-cols">
       <!-- Chronological History with Status Filters -->
       <section class="pj-card-box">
-        <span class="pj-kicker">REGISTRO DE TURNOS Y VENTAS</span>
+        <h2 class="pj-type-section">Registro de turnos y ventas</h2>
         <label class="pj-hist-search-wrap">
           <ion-icon name="search-outline" aria-hidden="true"></ion-icon>
           <input
@@ -192,7 +192,7 @@
       <div class="pj-col-stack">
         @if (plan().hasExpenses || plan().hasCsvExport) {
           <section class="pj-card-box">
-            <h2 class="pj-kicker">Herramientas</h2>
+            <h2 class="pj-type-section">Herramientas</h2>
             <div class="pj-head-actions">
               @if (plan().hasExpenses) {
                 <button type="button" class="pj-danger-chip" (click)="openExpenseMenu()">Gastos</button>
@@ -208,7 +208,7 @@
         }
         <!-- Daily Cash Reconciliation / Cuadre Diario (QA-15) -->
         <details class="pj-card-box pj-cash-reconcile">
-          <summary class="pj-kicker">Cuadre diario</summary>
+          <summary class="pj-type-section">Cuadre diario</summary>
           <div class="pj-box-head">
             <input
               type="date"
@@ -275,7 +275,7 @@
 
           @if (recentDailyCloses().length > 0) {
             <div class="pj-box-head">
-              <span class="pj-kicker">CUADRES GUARDADOS</span>
+              <h2 class="pj-type-section">Cuadres guardados</h2>
             </div>
             @for (row of recentDailyCloses(); track row.id) {
               <div class="pj-line-row">
@@ -291,7 +291,7 @@
         <!-- Savings & Investable Money Control (QA-12) -->
         <section class="pj-card-box">
           <div class="pj-box-head">
-            <span class="pj-kicker">AHORRO E INVERSIÓN</span>
+            <h2 class="pj-type-section">Ahorro e inversión</h2>
             <small class="pj-cat-mini">Meta {{ savingsTargetPct() }}%</small>
           </div>
           <div class="pj-pct-pills" role="group" aria-label="Porcentaje de ahorro">
@@ -321,7 +321,7 @@
         @if (plan().hasExpenses) {
           <section class="pj-card-box">
             <div class="pj-box-head">
-              <span class="pj-kicker">GASTOS POR CATEGORÍA</span>
+              <h2 class="pj-type-section">Gastos por categoría</h2>
               <button type="button" class="pj-text-btn" (click)="openExpenseMenu()">Opciones</button>
             </div>
             @if (expenseCategoryBreakdown().length === 0) {
@@ -345,7 +345,7 @@
         <!-- Commissions -->
         @if (plan().hasCommissions && stats().barberCommissions.length > 0) {
           <section class="pj-card-box">
-            <span class="pj-kicker">COMISIONES</span>
+            <h2 class="pj-type-section">Comisiones</h2>
             @for (row of stats().barberCommissions; track row.barberId) {
               <div class="pj-line-row">
                 <span>{{ row.barberName }} <small>({{ row.commissionPct }}% · {{ row.completedCount }} cortes)</small></span>
@@ -357,7 +357,7 @@
 
         <!-- Top cuts -->
         <section class="pj-card-box">
-          <span class="pj-kicker">CORTES MÁS PEDIDOS</span>
+          <h2 class="pj-type-section">Cortes más pedidos</h2>
           @if (stats().topCuts.length === 0) {
             <p class="pj-empty-sm">Aún no hay cortes completados en este período.</p>
           } @else {
@@ -526,15 +526,15 @@
                 <thead>
                   <tr>
                     @for (col of csvPreview().headers; track col) {
-                      <th>{{ col }}</th>
+                      <th scope="col" [class.pj-csv-amount]="col.endsWith(' RD$')">{{ col }}</th>
                     }
                   </tr>
                 </thead>
                 <tbody>
                   @for (row of csvPreview().rows; track $index) {
                     <tr>
-                      @for (cell of row; track $index) {
-                        <td>{{ cell }}</td>
+                      @for (cell of row; track $index; let column = $index) {
+                        <td [class.pj-csv-amount]="csvPreview().headers[column].endsWith(' RD$')">{{ cell }}</td>
                       }
                     </tr>
                   }

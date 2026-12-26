@@ -77,8 +77,12 @@ export class ProQueuePage implements OnInit, OnDestroy {
   readonly tipPresets = [0, 100, 200];
 
   clientSearch = signal('');
+  clientPickerOpen = signal(false);
   creatingNewClient = signal(false);
   selectedShopClientId = signal<string | null>(null);
+  selectedShopClient = computed(() =>
+    this.store.ownerClients().find((client) => client.id === this.selectedShopClientId())
+  );
 
   readonly countries = COUNTRY_DIAL_OPTIONS;
   newClientName = '';
@@ -369,6 +373,7 @@ export class ProQueuePage implements OnInit, OnDestroy {
     this.bookProductId = '';
     this.bookNotes = '';
     this.clientSearch.set('');
+    this.clientPickerOpen.set(false);
     this.creatingNewClient.set(false);
     const chosen = preselectClientId
       ? this.store.ownerClients().find((c) => c.id === preselectClientId)
@@ -385,10 +390,24 @@ export class ProQueuePage implements OnInit, OnDestroy {
 
   selectClient(client: ShopClientItem): void {
     this.selectedShopClientId.set(client.id);
+    this.clientPickerOpen.set(false);
     this.creatingNewClient.set(false);
     if (client.preferredCut && !this.bookNotes) {
       this.bookNotes = client.preferredCut;
     }
+  }
+
+  onClientSearchFocusOut(event: FocusEvent): void {
+    if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) {
+      this.clientPickerOpen.set(false);
+    }
+  }
+
+  closeClientSearch(event: Event): void {
+    if (!this.clientPickerOpen()) return;
+    event.stopPropagation();
+    (event.currentTarget as HTMLElement).querySelector('input')?.focus({ preventScroll: true });
+    this.clientPickerOpen.set(false);
   }
 
   onBookBarberChange(): void {

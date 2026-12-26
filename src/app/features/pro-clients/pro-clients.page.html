@@ -5,13 +5,13 @@
   <div class="pj-cli-wrap">
     <header class="pj-page-head">
       <div>
-        <span class="pj-kicker">
-          BASE DE CLIENTES
+        <h1>Clientes</h1>
+        <p class="pj-type-subtitle">
+          Base de clientes
           @if (plan().maxClients !== null) {
             · {{ store.ownerClients().length }}/{{ plan().maxClients }}
           }
-        </span>
-        <h1>Clientes</h1>
+        </p>
       </div>
       @if (store.ownerClients().length > 0) {
       <button type="button" class="pj-gold-btn" (click)="openNew()">
@@ -106,7 +106,7 @@
           }
 
           <div class="pj-det-info">
-            <span class="pj-kicker">CORTE PREFERIDO &amp; NOTAS</span>
+            <h2 class="pj-type-section">Corte preferido y notas</h2>
             <p>{{ sel.preferredCut || 'Aún sin especificar' }}</p>
             @if (sel.customPriceDop && sel.customPriceDop > 0) {
               <span class="pj-custom-price-pill">Precio acordado: {{ money(sel.customPriceDop) }}</span>

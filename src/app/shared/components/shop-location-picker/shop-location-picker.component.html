@@ -1,7 +1,7 @@
 <div class="pj-loc-picker">
   @if (title) {
     <div class="pj-loc-head">
-      <span class="pj-loc-kicker">{{ title }}</span>
+      <span class="pj-type-section">{{ title }}</span>
     </div>
   }
 
@@ -13,43 +13,48 @@
     <span class="pj-gps-feedback success">{{ gpsSuccess() }}</span>
   }
 
-  <div class="pj-osm-search-row">
-    <input
-      type="search"
-      class="pj-osm-search-input"
-      [(ngModel)]="searchQuery"
-      (keydown.enter)="searchPlaces()"
-      placeholder="O busca una calle o sector..."
-      aria-label="Buscar dirección o sector"
-    />
-    <button
-      type="button"
-      class="pj-osm-search-btn"
-      (click)="searchPlaces()"
-      [disabled]="isSearching()"
-    >
-      <ion-icon name="search-outline" aria-hidden="true"></ion-icon>
-      <span>{{ isSearching() ? '...' : 'Buscar' }}</span>
-    </button>
-  </div>
-
-  @if (searchResults().length > 0) {
-    <div class="pj-osm-results" role="listbox" aria-label="Resultados de búsqueda">
-      @for (place of searchResults(); track place.displayName + place.latitude + place.longitude) {
-        <button
-          type="button"
-          class="pj-osm-result-item"
-          (click)="selectSearchResult(place)"
-        >
-          <strong>{{ place.shortAddress || place.displayName }}</strong>
-          @if (place.district) {
-            <span>{{ place.district }}</span>
-          }
-        </button>
-      }
+  <div class="pj-suggestion-anchor" (focusout)="onSearchFocusOut($event)" (keydown.escape)="closeSearchResults($event)">
+    <div class="pj-osm-search-row">
+      <input
+        #addressSearch
+        type="search"
+        class="pj-osm-search-input pj-suggestion-trigger"
+        [(ngModel)]="searchQuery"
+        (keydown.enter)="searchPlaces()"
+        [attr.aria-expanded]="searchResults().length > 0"
+        [attr.aria-controls]="searchResults().length ? 'pj-address-suggestions' : null"
+        placeholder="O busca una calle o sector…"
+        aria-label="Buscar dirección o sector"
+      />
+      <button
+        type="button"
+        class="pj-osm-search-btn"
+        (click)="searchPlaces()"
+        [disabled]="isSearching()"
+      >
+        <ion-icon name="search-outline" aria-hidden="true"></ion-icon>
+        <span>{{ isSearching() ? '…' : 'Buscar' }}</span>
+      </button>
     </div>
-  } @else if (searchMessage()) {
-    <span class="pj-osm-hint">{{ searchMessage() }}</span>
+    @if (searchResults().length > 0) {
+      <div id="pj-address-suggestions" class="pj-suggestion-menu" role="group" aria-label="Resultados de búsqueda">
+        @for (place of searchResults(); track place.displayName + place.latitude + place.longitude) {
+          <button
+            type="button"
+            class="pj-osm-result-item pj-suggestion-option"
+            (click)="addressSearch.focus({ preventScroll: true }); selectSearchResult(place)"
+          >
+            <span>{{ place.shortAddress || place.displayName }}</span>
+            @if (place.district) {
+              <span class="pj-type-subtitle">{{ place.district }}</span>
+            }
+          </button>
+        }
+      </div>
+    }
+  </div>
+  @if (searchMessage()) {
+    <span class="pj-osm-hint pj-type-subtitle">{{ searchMessage() }}</span>
   }
 
   <!-- Layer toggle + Expand Map + External navigation shortcut -->
@@ -99,7 +104,7 @@
   @if (showGeofence) {
     <div class="pj-geo-block">
       <div class="pj-geo-top">
-        <span class="pj-loc-kicker">DISTANCIA PARA AVISO DE LLEGADA</span>
+        <span class="pj-type-label">Distancia para aviso de llegada</span>
         <strong class="pj-geo-val">{{ formatRadius(geofenceRadiusMeters) }}</strong>
       </div>
       <div class="pj-radius-row">

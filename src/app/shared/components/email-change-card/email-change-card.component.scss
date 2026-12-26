@@ -17,24 +17,24 @@
 
 .pj-email-kicker {
   display: block;
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-size: var(--pj-control-size);
+  line-height: 1.35;
+  font-weight: 700;
   color: var(--pj-gold);
 }
 
 .pj-email-current {
   display: block;
   margin-top: 2px;
-  font-size: 0.88rem;
+  font: var(--pj-font-control);
   color: var(--pj-light);
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .pj-email-readonly {
   margin: 0;
-  font-size: 1rem;
-  line-height: 1.4;
+  font-size: var(--pj-control-size);
+  line-height: 1.35;
 }
 
 .pj-email-readonly dt {

@@ -3,7 +3,7 @@
     <section class="pj-user-card">
       <div class="pj-avatar-lg">{{ store.currentUser()?.avatarInitials || 'PJ' }}</div>
       <div class="pj-user-meta">
-        <h2>{{ store.currentUser()?.name }}</h2>
+        <h1>{{ store.currentUser()?.name }}</h1>
         @if (!isAndroid) {
           <p>{{ store.currentUser()?.email }}</p>
         }
@@ -18,7 +18,7 @@
       <!-- Left column: Account & Identity -->
       <div class="pj-profile-col">
         <section class="pj-card-box">
-          <span class="pj-kicker">DATOS PERSONALES</span>
+          <h2 class="pj-type-section">Datos personales</h2>
           <label class="pj-field">
             <span>Nombre</span>
             <input type="text" [(ngModel)]="name" />
@@ -48,10 +48,10 @@
       <!-- Right column: Trusted Barber, History & Support -->
       <div class="pj-profile-col">
         <section class="pj-card-box">
-          <span class="pj-kicker">MI BARBERO DE CONFIANZA</span>
+          <h2 class="pj-type-section">Mi barbero de confianza</h2>
           <label class="pj-field">
             <span id="trusted-barber-label">Barbero favorito (ordenado por cercanía)</span>
-            <select data-pj-select-attached aria-labelledby="trusted-barber-label" [(ngModel)]="trustedBarberId">
+            <select aria-labelledby="trusted-barber-label" [(ngModel)]="trustedBarberId">
               <option [ngValue]="null">Sin barbero fijado</option>
               @for (item of sortedBarbers(); track item.barber.id) {
                 <option [ngValue]="item.barber.id">
@@ -78,7 +78,7 @@
 
         <section class="pj-card-box">
           <div class="pj-history-head">
-            <span class="pj-kicker">MI HISTORIAL DE CORTES</span>
+            <h2 class="pj-type-section">Mi historial de cortes</h2>
             <span class="pj-history-count">{{ cutHistory().length }}</span>
           </div>
           @if (cutHistory().length === 0) {

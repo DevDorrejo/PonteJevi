@@ -16,9 +16,8 @@
 .pj-home-header,.pj-turn-top,.pj-sync-strip,.pj-rebook-banner,.pj-rating-head,.pj-trusted-top,.pj-loyalty-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .pj-brand-left,.pj-turn-main,.pj-trusted-body{display:flex;align-items:center;gap:11px}
 .pj-mini-logo{width:38px;height:38px;border-radius:9px;flex-shrink:0}
-.pj-kicker,.pj-trusted-kicker{font-size:.66rem;font-weight:800;letter-spacing:.08em;color:var(--pj-gold)}
-.pj-kicker{display:block;letter-spacing:.1em}
-.pj-trusted-kicker{display:inline-flex;align-items:center;gap:5px;letter-spacing:.06em}
+.pj-trusted-title { display: inline-flex; align-items: center; gap: 5px; }
+.pj-trusted-title ion-icon { color: var(--pj-gold); flex-shrink: 0; }
 .pj-title{margin:0;font-size:1.5rem;font-weight:800;color:var(--pj-light);line-height:1.1}
 .pj-turn-card{border-color:rgba(218,185,120,.35);border-radius:18px;padding:15px}
 .pj-turn-card.pj-called-ring{border-color:var(--pj-green);box-shadow:0 0 0 2px rgba(142,210,174,.25)}

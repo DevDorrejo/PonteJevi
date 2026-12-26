@@ -5,8 +5,8 @@
   <div class="pj-store-wrap">
     <header class="pj-page-head">
       <div>
-        <span class="pj-kicker">{{ plan().shortBadge }} · PRODUCTOS E INVENTARIO</span>
         <h1>Tienda</h1>
+        <p class="pj-type-subtitle">{{ plan().shortBadge }} · Productos e inventario</p>
       </div>
 
       @if (plan().hasStore) {
@@ -182,7 +182,7 @@
         <div class="pj-tabbed-body">
 
         <div class="pj-photos-block">
-          <span class="pj-field-label">FOTOS DEL PRODUCTO ({{ prodPhotos.length }}/{{ maxProductPhotos }})</span>
+          <span class="pj-field-label">Fotos del producto ({{ prodPhotos.length }}/{{ maxProductPhotos }})</span>
           <div class="pj-photos-strip">
             @for (photo of prodPhotos; track photo; let idx = $index) {
               <div class="pj-photo-tile">
@@ -232,7 +232,7 @@
               </button>
             }
           </div>
-          <span class="pj-sub-label">O crea / escribe una categoría</span>
+          <span class="pj-sub-label pj-type-label">O escribe una categoría</span>
           <input
             type="text"
             [(ngModel)]="prodCategoryInput"

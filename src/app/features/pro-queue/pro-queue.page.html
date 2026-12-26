@@ -16,8 +16,8 @@
     }
     <header class="pj-pro-header">
       <div>
-        <span class="pj-kicker">{{ plan().shortBadge }} · {{ isShopOwner() ? 'AGENDA UNIFICADA' : 'MI AGENDA' }}</span>
         <h1>Agenda</h1>
+        <p class="pj-type-subtitle">{{ plan().shortBadge }} · {{ isShopOwner() ? 'Agenda unificada' : 'Mi agenda' }}</p>
       </div>
 
       <div class="pj-header-right">
@@ -82,7 +82,7 @@
 
     @if (filteredQueue().length === 0) {
       <section class="pj-empty-box pj-today-card">
-        <span class="pj-kicker">RESUMEN DE HOY</span>
+        <h2 class="pj-type-section">Resumen de hoy</h2>
         <div class="pj-today-kpis">
           <div>
             <strong>{{ todaySummary().completedCount }}</strong>
@@ -282,35 +282,53 @@
           <button type="button" [class.active]="!creatingNewClient()" (click)="creatingNewClient.set(false)">
             Buscar existente
           </button>
-          <button type="button" [class.active]="creatingNewClient()" (click)="creatingNewClient.set(true)">
+          <button type="button" [class.active]="creatingNewClient()" (click)="creatingNewClient.set(true); clientPickerOpen.set(false)">
             + Nuevo cliente
           </button>
         </div>
 
         @if (!creatingNewClient()) {
-          <input
-            type="text"
-            class="pj-modal-input"
-            [ngModel]="clientSearch()"
-            (ngModelChange)="clientSearch.set($event)"
-            placeholder="Buscar nombre o teléfono..."
-          />
-          <div class="pj-picker-list">
-            @for (c of matchingClients(); track c.id) {
-              <button
-                type="button"
-                class="pj-pick-card"
-                [class.selected]="selectedShopClientId() === c.id"
-                (click)="selectClient(c)"
-              >
-                <div>
-                  <strong>{{ c.name }}</strong>
-                  <small>{{ phoneText(c.phone) }} · {{ c.visitCount }} visitas</small>
-                </div>
-                <span class="pj-stamp-mini">{{ c.loyaltyStamps }}/9</span>
-              </button>
+          <label class="pj-type-label" for="pj-client-search">Cliente</label>
+          <div class="pj-suggestion-anchor" (focusout)="onClientSearchFocusOut($event)"
+               (keydown.escape)="closeClientSearch($event)">
+            <input
+              #clientSearchInput
+              id="pj-client-search"
+              type="text"
+              class="pj-client-search pj-suggestion-trigger"
+              [ngModel]="clientSearch()"
+              (ngModelChange)="clientSearch.set($event); clientPickerOpen.set(true)"
+              (click)="clientPickerOpen.set(true)"
+              (focus)="clientPickerOpen.set(true)"
+              (keydown.arrowdown)="clientPickerOpen.set(true)"
+              [attr.aria-expanded]="clientPickerOpen() && matchingClients().length > 0"
+              [attr.aria-controls]="clientPickerOpen() && matchingClients().length ? 'pj-client-suggestions' : null"
+              placeholder="Buscar nombre o teléfono…"
+            />
+            @if (clientPickerOpen() && matchingClients().length) {
+              <div id="pj-client-suggestions" class="pj-suggestion-menu" role="group" aria-label="Clientes encontrados">
+                @for (c of matchingClients(); track c.id) {
+                  <button
+                    type="button"
+                    class="pj-pick-card pj-suggestion-option"
+                    [attr.aria-pressed]="selectedShopClientId() === c.id"
+                    (click)="clientSearchInput.focus({ preventScroll: true }); selectClient(c)"
+                  >
+                    <div>
+                      <span>{{ c.name }}</span>
+                      <small class="pj-type-subtitle">{{ phoneText(c.phone) }} · {{ c.visitCount }} visitas · {{ c.loyaltyStamps }}/9 sellos</small>
+                    </div>
+                    @if (selectedShopClientId() === c.id) {
+                      <ion-icon name="checkmark-outline" aria-hidden="true"></ion-icon>
+                    }
+                  </button>
+                }
+              </div>
             }
           </div>
+          @if (selectedShopClient(); as selected) {
+            <span class="pj-type-subtitle">Cliente seleccionado: {{ selected.name }}</span>
+          }
         } @else {
           <label class="pj-field"><span>Nombre completo</span><input type="text" [(ngModel)]="newClientName" placeholder="Ej. Pedro Gómez" /></label>
           <label class="pj-field">
@@ -386,8 +404,8 @@
           <div class="pj-tv-brand">
             <img src="assets/brand/ponte-jevi-icon.svg" alt="Ponte Jevi" class="pj-tv-logo" />
             <div>
-              <span class="pj-kicker">PANTALLA DE SALA</span>
               <h1>Turnos en vivo</h1>
+              <p class="pj-type-subtitle">Pantalla de sala</p>
             </div>
           </div>
 
@@ -411,7 +429,7 @@
         }
 
         <section class="pj-tv-section">
-          <span class="pj-tv-section-title">SILLAS ACTIVAS</span>
+          <h2 class="pj-type-section">Sillas activas</h2>
           <div class="pj-tv-chairs-grid">
             @for (item of tvChairs(); track item.barber.id) {
               <article
@@ -447,7 +465,7 @@
         </section>
 
         <section class="pj-tv-section pj-tv-next-section">
-          <span class="pj-tv-section-title">PRÓXIMOS EN FILA ({{ tvNextQueue().length }})</span>
+          <h2 class="pj-type-section">Próximos en fila ({{ tvNextQueue().length }})</h2>
           @if (tvNextQueue().length > 0) {
             <div class="pj-tv-next-grid">
               @for (apt of tvNextQueue(); track apt.id; let idx = $index) {
@@ -477,8 +495,8 @@
             <div class="pj-modal-head">
               @if (checkoutStep() === 'summary') {
                 <div>
-                  <span class="pj-kicker">COBRO DEL SERVICIO</span>
                   <h2>{{ ca.clientName }}</h2>
+                  <p class="pj-type-subtitle">Cobro del servicio</p>
                 </div>
               } @else {
                 <button type="button" class="pj-back-pill" (click)="backToCheckoutSummary()">
@@ -538,7 +556,7 @@
                 </button>
               }
 
-              <span class="pj-kicker">PROPINA</span>
+              <h2 class="pj-type-section">Propina</h2>
               <div class="pj-tip-row">
                 @for (preset of tipPresets; track preset) {
                   <button type="button" [class.active]="checkoutTipDop() === preset" (click)="checkoutTipDop.set(preset)">
@@ -555,7 +573,7 @@
                 />
               </div>
 
-              <span class="pj-kicker">MÉTODO DE PAGO (TOCA PARA CONTINUAR)</span>
+              <h2 class="pj-type-section">Método de pago (toca para continuar)</h2>
               <div class="pj-pay-action-list">
                 <button type="button" class="pj-pay-action-row" (click)="openPaymentMethodScreen('cash')">
                   <span class="pj-pay-action-left">
@@ -598,7 +616,7 @@
                 </div>
               </div>
 
-              <span class="pj-kicker">CUENTAS DEL LOCAL</span>
+              <h2 class="pj-type-section">Cuentas del local</h2>
               @for (acc of checkoutShopBankAccounts(); track acc.id) {
                 <div class="pj-bank-card">
                   <div class="pj-bank-head">
@@ -646,7 +664,7 @@
                 </div>
               </div>
 
-              <span class="pj-kicker">LINK DE PAGO AZUL / TARJETA</span>
+              <h2 class="pj-type-section">Enlace de pago Azul / tarjeta</h2>
               @if (checkoutShopCardPaymentLink(); as payLink) {
                 <div class="pj-bank-card">
                   <div class="pj-bank-head">
@@ -768,8 +786,8 @@
       <div class="pj-qr-modal">
         <div class="pj-qr-head">
           <div>
-            <span class="pj-kicker">LINK PERSONAL DE RESERVAS</span>
             <h2>Mi QR de Reservas</h2>
+            <p class="pj-type-subtitle">Enlace personal de reservas</p>
           </div>
           <button type="button" class="pj-close-btn" (click)="isQrModalOpen.set(false)">
             <ion-icon name="close-outline"></ion-icon>

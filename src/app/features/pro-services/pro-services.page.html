@@ -5,8 +5,8 @@
   <div class="pj-srv-wrap">
     <header class="pj-srv-header">
       <div>
-        <span class="pj-kicker">{{ plan().shortBadge }} · CATÁLOGO PERSONAL</span>
-        <h1>Mis Cortes</h1>
+        <h1>Mis cortes</h1>
+        <p class="pj-type-subtitle">{{ plan().shortBadge }} · Catálogo personal</p>
       </div>
       <button type="button" class="pj-avatar-btn" (click)="openSettings()">
         {{ store.currentUser()?.avatarInitials || 'CR' }}
@@ -78,13 +78,13 @@
     }
     @if (shop(); as s) {
       <details class="pj-shop-card">
-        <summary>Mi local</summary>
+        <summary class="pj-type-section">Mi local</summary>
         <div class="pj-shop-top pj-local-details">
           <div>
-            <span class="pj-shop-kicker">AVISO DE LLEGADA · {{ s.geofenceRadiusMeters || 250 }} m</span>
             <h2>{{ s.name }}</h2>
             <p>{{ s.address }} · {{ s.district }}</p>
-            <small class="pj-shop-hours">
+            <small class="pj-shop-hours pj-type-subtitle">
+              Aviso de llegada · {{ s.geofenceRadiusMeters || 250 }} m ·
               {{ s.workingHours }}
               @if (s.scheduleOverrides?.length) {
                 · {{ s.scheduleOverrides!.length }} excepción(es)
@@ -196,7 +196,7 @@
 
             <div class="pj-gal-block">
               <div class="pj-gal-head">
-                <span class="pj-kicker">FOTOS DEL LOCAL ({{ shop()?.photos?.length || 0 }}/{{ plan().maxShopPhotos }})</span>
+                <h2 class="pj-type-section">Fotos del local ({{ shop()?.photos?.length || 0 }}/{{ plan().maxShopPhotos }})</h2>
                 <label class="pj-gal-add">
                   + Foto
                   <input type="file" accept="image/*" hidden (change)="onShopPhotoPicked($event)" />
@@ -221,7 +221,7 @@
 
             @if (shop(); as sh) {
               <div class="pj-bank-block">
-                <span class="pj-kicker">CUENTAS PARA TRANSFERENCIAS ({{ sh.bankAccounts?.length || 0 }})</span>
+                <h2 class="pj-type-section">Cuentas para transferencias ({{ sh.bankAccounts?.length || 0 }})</h2>
                 @for (acc of (sh.bankAccounts || []); track acc.id) {
                   <div class="pj-bank-card">
                     <div class="pj-bank-head">

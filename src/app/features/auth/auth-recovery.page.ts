@@ -41,7 +41,7 @@ interface RecoveryTotpFactor {
           </section>
         } @else if (viewState() === 'invalid') {
           <section class="pj-auth-card">
-            <span class="pj-section-label">ENLACE NO VÁLIDO</span>
+            <h2 class="pj-type-section">Enlace no válido</h2>
             <p class="pj-provider-copy">
               {{ errorMsg() || 'El enlace de recuperación expiró o no es válido.' }}
             </p>
@@ -51,7 +51,7 @@ interface RecoveryTotpFactor {
           </section>
         } @else if (viewState() === 'mfa') {
           <form class="pj-auth-card" (ngSubmit)="submitMfaChallenge()">
-            <span class="pj-section-label">VERIFICACIÓN 2FA REQUERIDA</span>
+            <h2 class="pj-type-section">Verificación en dos pasos</h2>
             <p class="pj-provider-copy">
               Esta cuenta tiene autenticación en dos pasos activa. Introduce el código de 6 dígitos para cambiar tu contraseña.
             </p>
@@ -102,7 +102,6 @@ interface RecoveryTotpFactor {
           </form>
         } @else if (viewState() === 'success') {
           <section class="pj-auth-card">
-            <span class="pj-section-label">LISTO</span>
             <h2 class="pj-step-title">Contraseña actualizada</h2>
             <p class="pj-provider-copy">
               Tu nueva contraseña ya quedó guardada. Puedes entrar ahora o volver al inicio de sesión.
@@ -130,7 +129,7 @@ interface RecoveryTotpFactor {
           </section>
         } @else {
           <form class="pj-auth-card" (ngSubmit)="submitNewPassword()">
-            <span class="pj-section-label">NUEVA CONTRASEÑA</span>
+            <h2 class="pj-type-section">Nueva contraseña</h2>
             <p class="pj-provider-copy">
               Escribe una nueva contraseña de al menos 8 caracteres para recuperar tu cuenta.
             </p>

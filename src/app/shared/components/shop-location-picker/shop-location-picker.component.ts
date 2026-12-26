@@ -179,6 +179,19 @@ export class ShopLocationPickerComponent implements AfterViewInit, OnChanges, On
     this.syncOverlay(true, 17);
   }
 
+  onSearchFocusOut(event: FocusEvent): void {
+    if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) {
+      this.searchResults.set([]);
+    }
+  }
+
+  closeSearchResults(event: Event): void {
+    if (!this.searchResults().length) return;
+    event.stopPropagation();
+    (event.currentTarget as HTMLElement).querySelector('input')?.focus({ preventScroll: true });
+    this.searchResults.set([]);
+  }
+
   async useCurrentGps(): Promise<void> {
     this.isLocating.set(true);
     this.gpsError.set('');
