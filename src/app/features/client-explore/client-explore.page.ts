@@ -74,7 +74,8 @@ export class ClientExplorePage implements OnInit, OnDestroy {
   activeTab = signal<'shops' | 'barbers'>('shops');
   viewMode = signal<'list' | 'map'>('list');
   mapStyle = signal<'street' | 'satellite'>('street');
-  sortBy = signal<'nearest' | 'fastest'>('nearest');
+  sortChoice = signal<'nearest' | 'fastest'>('nearest');
+  sortBy = computed(() => this.hasRealLocation() ? this.sortChoice() : 'fastest');
   search = signal('');
   isLocating = signal(false);
   selectedShopId = signal<string | null>(null);
@@ -93,9 +94,7 @@ export class ClientExplorePage implements OnInit, OnDestroy {
   referencePoint = computed<GeoPoint>(() => this.geo.currentPosition() ?? DEFAULT_REF_POINT);
 
   referenceLabel = computed(() =>
-    this.geo.currentPosition()
-      ? 'Ordenado desde tu ubicación actual'
-      : 'Usa tu ubicación para ordenar por cercanía'
+    this.hasRealLocation() ? 'Encuentra un barbero o barbería' : 'Activa tu ubicación para ordenar por cercanía'
   );
 
   sortedShops = computed<ShopWithMeta[]>(() => {
@@ -137,7 +136,11 @@ export class ClientExplorePage implements OnInit, OnDestroy {
       })
       .sort((a, b) => {
         if (sortMode === 'fastest') {
+          const availability = Number(b.isOpen && b.barbers.some((barber) => barber.isAvailable)) -
+            Number(a.isOpen && a.barbers.some((barber) => barber.isAvailable));
+          if (availability) return availability;
           if (a.waitMinutes !== b.waitMinutes) return a.waitMinutes - b.waitMinutes;
+          if (!this.hasRealLocation()) return a.shop.name.localeCompare(b.shop.name, 'es');
         }
         return a.distanceMeters - b.distanceMeters;
       });
@@ -188,7 +191,11 @@ export class ClientExplorePage implements OnInit, OnDestroy {
       })
       .sort((a, b) => {
         if (sortMode === 'fastest') {
+          const availability = Number(b.isOpen && b.barber.isAvailable) -
+            Number(a.isOpen && a.barber.isAvailable);
+          if (availability) return availability;
           if (a.waitMinutes !== b.waitMinutes) return a.waitMinutes - b.waitMinutes;
+          if (!this.hasRealLocation()) return a.barber.name.localeCompare(b.barber.name, 'es');
         }
         return a.distanceMeters - b.distanceMeters;
       });

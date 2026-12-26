@@ -70,17 +70,21 @@
 
       <div class="pj-sort-row">
         <div class="pj-sort-toggle" role="group" aria-label="Ordenar resultados">
+          @if (hasRealLocation()) {
           <button
             type="button"
             [class.active]="sortBy() === 'nearest'"
-            (click)="sortBy.set('nearest')"
+            [attr.aria-pressed]="sortBy() === 'nearest'"
+            (click)="sortChoice.set('nearest')"
           >
-            Más cercano
+            Más cerca
           </button>
+          }
           <button
             type="button"
             [class.active]="sortBy() === 'fastest'"
-            (click)="sortBy.set('fastest')"
+            [attr.aria-pressed]="sortBy() === 'fastest'"
+            (click)="sortChoice.set('fastest')"
           >
             Menor espera
           </button>
