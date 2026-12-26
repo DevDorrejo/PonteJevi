@@ -513,9 +513,6 @@ export class CloudSyncService {
       price_dop: a.priceDop,
       duration_minutes: a.durationMinutes,
       deposit_required_dop: a.depositRequiredDop ?? 0,
-      deposit_paid_dop: a.depositPaidDop ?? 0,
-      deposit_receipt_image: a.depositReceiptImage ?? null,
-      deposit_verified: Boolean(a.depositVerified),
       rescheduled_from: a.rescheduledFrom ?? null,
       rescheduled_count: a.rescheduledCount ?? 0,
       chair_code: a.chairCode,
@@ -555,8 +552,16 @@ export class CloudSyncService {
     }
 
     const fields = new Set(a.cloudWrite?.fields ?? []);
+    const protectedFields = new Set([
+      'deposit_required_dop',
+      'deposit_paid_dop',
+      'deposit_receipt_image',
+      'deposit_verified',
+      'products_stock_reserved',
+    ]);
     const changes = Object.fromEntries(Object.entries(row).filter(([key]) =>
-      fields.has(key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()))
+      !protectedFields.has(key)
+      && fields.has(key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()))
     ));
     const table = client.from('appointments');
     const request = Object.keys(changes).length ? table.update(changes).eq('id', a.id).select('id')
