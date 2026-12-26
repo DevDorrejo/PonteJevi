@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { RealtimeChannel } from '@supabase/supabase-js';
+import { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import {
   BillingCycle,
   PlanTier,
@@ -32,6 +32,7 @@ export class SubscriptionService {
   private store = inject(BarbershopStoreService);
   private channel: RealtimeChannel | null = null;
   private loadedForUserId: string | null = null;
+  private subscriptionLoad?: { userId: string; task: Promise<void>; followup?: Promise<void> };
 
   settings = signal<PlatformBillingSettings>(DEFAULT_BILLING_SETTINGS);
   subscription = signal<SubscriptionRecord | null>(null);
@@ -66,6 +67,7 @@ export class SubscriptionService {
   private foreground = true;
 
   setForeground(active: boolean): void {
+    if (this.foreground === active) return;
     this.foreground = active;
     const user = this.store.currentUser();
     if (!active) this.unsubscribe();
@@ -77,6 +79,13 @@ export class SubscriptionService {
     if (!user || !this.store.isProUser()) {
       this.store.setPaywallLocked(false);
       return;
+    }
+    const running = this.subscriptionLoad;
+    if (running?.userId === user.id) {
+      if (!force) return running.task;
+      running.followup ??= running.task.then(() =>
+        this.store.currentUser()?.id === user.id ? this.loadMySubscription(true) : undefined);
+      return running.followup;
     }
     if (!force && this.loadedForUserId === user.id && this.subscription()) {
       return;
@@ -90,6 +99,18 @@ export class SubscriptionService {
     }
 
     this.isLoading.set(true);
+    const defaultTier = user.role === 'shop_owner' ? 'shop_essential' : 'barber_free';
+    const task = this.reconcileMySubscription(client, user.id, defaultTier).finally(() => {
+      if (this.subscriptionLoad?.task === task) {
+        this.subscriptionLoad = undefined;
+        this.isLoading.set(false);
+      }
+    });
+    this.subscriptionLoad = { userId: user.id, task };
+    return task;
+  }
+
+  private async reconcileMySubscription(client: SupabaseClient, userId: string, defaultTier: PlanTier): Promise<void> {
     try {
       const [settingsRes, banksRes, paymentsRes] = await Promise.all([
         client.from('platform_billing_settings').select('*').eq('id', 1).maybeSingle(),
@@ -101,10 +122,11 @@ export class SubscriptionService {
         client
           .from('subscription_payments')
           .select('*')
-          .eq('user_id', user.id)
+          .eq('user_id', userId)
           .order('created_at', { ascending: false })
           .limit(30),
       ]);
+      if (this.store.currentUser()?.id !== userId) return;
 
       if (settingsRes.data) {
         this.settings.set(this.mapSettings(settingsRes.data as Record<string, unknown>));
@@ -122,19 +144,19 @@ export class SubscriptionService {
 
       // Reconcile server-side subscription state (trial -> grace -> expired)
       const { data: syncedRow } = await client.rpc('sync_my_subscription_state');
+      if (this.store.currentUser()?.id !== userId) return;
       let sub = syncedRow ? this.mapSubscription(syncedRow as Record<string, unknown>) : null;
 
       if (!sub && !this.store.isSuperAdmin()) {
-        const defaultTier: PlanTier =
-          user.role === 'shop_owner' ? 'shop_essential' : 'barber_free';
         const { data: trialRow } = await client.rpc('start_free_month_trial', {
           p_plan_tier: defaultTier,
         });
+        if (this.store.currentUser()?.id !== userId) return;
         sub = trialRow ? this.mapSubscription(trialRow as Record<string, unknown>) : null;
       }
 
       this.subscription.set(sub);
-      this.loadedForUserId = user.id;
+      this.loadedForUserId = userId;
 
       if (sub && !this.store.isSuperAdmin()) {
         const nextRole = sub.planTier.startsWith('shop_') ? 'shop_owner' : 'barber';
@@ -142,11 +164,9 @@ export class SubscriptionService {
       }
 
       this.store.setPaywallLocked(this.isPaywallLocked());
-      this.subscribeRealtime(user.id);
+      this.subscribeRealtime(userId);
     } catch {
       // Keep local state usable when offline or before migration propagates
-    } finally {
-      this.isLoading.set(false);
     }
   }
 

@@ -534,13 +534,13 @@ export class CloudSyncService {
     return error ? null : data;
   }
 
-  async fetchAppointments(history = false, limit = 250): Promise<Record<string, unknown>[] | null> {
+  async fetchAppointments(history: boolean | 'completed' = false, limit = 250): Promise<Record<string, unknown>[] | null> {
     const client = this.supabase.client;
     if (!client || !this.supabase.isCloudReady()) return null;
     const query = client.from('appointments').select('*');
-    const { data, error } = await (history
-      ? query.in('status', ['completed', 'cancelled', 'no_show'])
-      : query.in('status', ['pending', 'confirmed', 'called', 'in_service']))
+    const statuses = history === 'completed' ? ['completed'] : history
+      ? ['completed', 'cancelled', 'no_show'] : ['pending', 'confirmed', 'called', 'in_service'];
+    const { data, error } = await query.in('status', statuses)
       .order('scheduled_at', { ascending: false }).limit(limit);
     return error ? null : data;
   }

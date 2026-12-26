@@ -14,7 +14,10 @@ export class ChatService {
   private network = inject(NetworkService);
   private channel?: RealtimeChannel;
   private foreground = true;
-  private threads = new Map<string, number>();
+  private threads = new Map<string, { open: number; collapsed: number }>();
+  private threadLoads = new Map<string, Promise<void>>();
+  private initialThreadSync?: ReturnType<typeof setTimeout>;
+  private unreadSyncScheduled = false;
   private sending = new Set<string>();
 
   constructor() {
@@ -143,6 +146,7 @@ export class ChatService {
   }
 
   markRead(appointmentId: string, viewerRole: UserRole): void {
+    if (!this.unreadCount(appointmentId, viewerRole)) return;
     this.store.markAppointmentMessagesRead(appointmentId, viewerRole);
     const client = this.supabase.client;
     if (client && this.supabase.isCloudReady() && this.foreground && this.network.isOnline() && isUuid(appointmentId)) {
@@ -150,26 +154,71 @@ export class ChatService {
     }
   }
 
-  subscribeToAppointment(id: string): void {
-    this.threads.set(id, (this.threads.get(id) ?? 0) + 1);
+  subscribeToAppointment(id: string, expanded: boolean): void {
+    const count = this.threads.get(id) ?? { open: 0, collapsed: 0 };
+    this.threads.set(id, { open: count.open + Number(expanded), collapsed: count.collapsed + Number(!expanded) });
     const userId = this.store.currentUser()?.id;
-    if (userId && this.foreground) void this.loadThread(id, userId);
+    if (!userId || !this.foreground || !this.channel || this.initialThreadSync) return;
+    if (expanded && !count.open) void this.loadThread(id, userId);
+    if (!expanded && !count.collapsed && !count.open) this.scheduleUnreadSync(userId);
   }
 
-  unsubscribeFromAppointment(id: string): void {
-    const count = this.threads.get(id) ?? 0;
-    if (count > 1) this.threads.set(id, count - 1);
-    else this.threads.delete(id);
+  unsubscribeFromAppointment(id: string, expanded: boolean): void {
+    const count = this.threads.get(id);
+    if (!count) return;
+    if (expanded) count.open--;
+    else count.collapsed--;
+    if (!count.open && !count.collapsed) this.threads.delete(id);
   }
 
-  private async loadThread(id: string, userId: string): Promise<void> {
+  private loadThread(id: string, userId: string): Promise<void> {
     const client = this.supabase.client;
-    if (!client || !this.supabase.isCloudReady() || !this.network.isOnline() || !isUuid(id)) return;
-    const { data } = await client.from('appointment_messages').select('*')
-      .eq('appointment_id', id).order('created_at', { ascending: false }).limit(60);
-    if (this.store.currentUser()?.id === userId && data?.length) {
-      this.store.mergeChatMessages(data.map((row) => this.fromRow(row)));
+    if (!client || !this.supabase.isCloudReady() || !this.network.isOnline() || !isUuid(id)) return Promise.resolve();
+    const key = `${userId}:${id}`;
+    const running = this.threadLoads.get(key);
+    if (running) return running;
+    const load = Promise.resolve(client.from('appointment_messages').select('*')
+      .eq('appointment_id', id).order('created_at', { ascending: false }).limit(60)).then(({ data }) => {
+      if (this.store.currentUser()?.id === userId && data?.length) {
+        this.store.mergeChatMessages(data.map((row) => this.fromRow(row)));
+      }
+    }).catch(() => {}).finally(() => this.threadLoads.delete(key));
+    this.threadLoads.set(key, load);
+    return load;
+  }
+
+  private scheduleUnreadSync(userId: string): void {
+    if (this.unreadSyncScheduled) return;
+    this.unreadSyncScheduled = true;
+    queueMicrotask(() => {
+      this.unreadSyncScheduled = false;
+      if (this.foreground && this.store.currentUser()?.id === userId) void this.loadUnread(userId).catch(() => {});
+    });
+  }
+
+  private async loadUnread(userId: string): Promise<void> {
+    const client = this.supabase.client;
+    if (!client || !this.network.isOnline()) return;
+    const isClient = this.store.currentRole() === 'client';
+    const readFlag = isClient ? 'read_by_client' : 'read_by_barber';
+    const localReadFlag = isClient ? 'readByClient' : 'readByBarber';
+    const ids = [...this.threads].filter(([id, count]) => !count.open && isUuid(id)).map(([id]) => id);
+    if (!ids.length) return;
+    const requested = new Set(ids);
+    const previousUnread = this.store.messages().filter((message) => requested.has(message.appointmentId)
+      && !message[localReadFlag] && (!message.delivery || message.delivery === 'sent'));
+    const messages: ChatMessage[] = [];
+    for (let start = 0; start < ids.length; start += 40) {
+      for (let offset = 0; ; offset += 500) {
+        const { data, error } = await client.from('appointment_messages').select('*')
+          .in('appointment_id', ids.slice(start, start + 40)).eq(readFlag, false)
+          .order('created_at', { ascending: false }).order('id').range(offset, offset + 499);
+        if (error || !data || !this.foreground || this.store.currentUser()?.id !== userId) return;
+        messages.push(...data.map((row) => this.fromRow(row)));
+        if (data.length < 500) break;
+      }
     }
+    this.store.mergeChatMessages(messages, { previousUnread, readFlag: localReadFlag });
   }
 
   private fromRow(row: Record<string, unknown>): ChatMessage {
@@ -185,14 +234,27 @@ export class ChatService {
   private connect(userId: string): void {
     const client = this.supabase.client;
     if (!client || !this.supabase.isCloudReady() || !isUuid(userId) || this.channel) return;
-    this.channel = client.channel(`appointment-messages-${userId}`)
+    const channel = client.channel(`appointment-messages-${userId}`);
+    this.channel = channel;
+    const refreshThreads = () => {
+      if (this.channel !== channel || !this.foreground || this.store.currentUser()?.id !== userId) return;
+      if (this.initialThreadSync) clearTimeout(this.initialThreadSync);
+      this.initialThreadSync = undefined;
+      for (const [id, count] of this.threads) {
+        if (count.open) void this.loadThread(id, userId);
+      }
+      this.scheduleUnreadSync(userId);
+    };
+    // Wait for the live stream before fetching when possible, with HTTP fallback if joining is slow.
+    this.initialThreadSync = setTimeout(refreshThreads, 1800);
+    channel
       .on('postgres_changes', { event: '*', schema: 'public', table: 'appointment_messages' }, (event) => {
         if (!this.foreground || this.store.currentUser()?.id !== userId || event.eventType === 'DELETE') return;
         this.store.mergeChatMessages([this.fromRow(event.new)]);
       })
       .subscribe((status) => {
-        if (status !== 'SUBSCRIBED' || this.store.currentUser()?.id !== userId) return;
-        for (const id of this.threads.keys()) void this.loadThread(id, userId);
+        if (status !== 'SUBSCRIBED' || this.channel !== channel || this.store.currentUser()?.id !== userId) return;
+        refreshThreads();
         for (const message of this.store.messages()) {
           if (message.senderId === userId && message.delivery === 'pending') void this.deliver(message);
         }
@@ -200,6 +262,8 @@ export class ChatService {
   }
 
   private disconnect(): void {
+    if (this.initialThreadSync) clearTimeout(this.initialThreadSync);
+    this.initialThreadSync = undefined;
     if (this.channel) void this.supabase.client?.removeChannel(this.channel);
     this.channel = undefined;
   }

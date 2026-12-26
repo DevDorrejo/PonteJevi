@@ -30,8 +30,11 @@ import { ChatService } from '../../../core/services/chat.service';
 export class ScheduleChatPanelComponent implements OnInit, AfterViewInit, OnChanges, OnDestroy {
   @ViewChild('chatThread') chatThread?: ElementRef<HTMLDivElement>;
   private chat = inject(ChatService);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private threadId = '';
-  private lastReadMessage = '';
+  private threadExpanded = false;
+  private visible = signal(false);
+  private sizeObserver?: ResizeObserver;
   private focusScrollTimer?: ReturnType<typeof setTimeout>;
   private readonly onKeyboardChange = (ev: Event): void => {
     const detail = (ev as CustomEvent<{ visible?: boolean }>).detail;
@@ -71,12 +74,11 @@ export class ScheduleChatPanelComponent implements OnInit, AfterViewInit, OnChan
 
   constructor() {
     effect(() => {
-      const latest = this.messages().at(-1);
       const id = this.apptIdSig();
-      if (!this.isExpanded() || !id) return;
+      if (!this.visible() || !this.isExpanded() || !id) return;
+      this.messages();
       this.scrollToBottom();
-      if (latest && latest.id !== this.lastReadMessage && latest.senderId !== this.viewerId) {
-        this.lastReadMessage = latest.id;
+      if (this.unreadCount()) {
         untracked(() => this.chat.markRead(id, this.roleSig()));
       }
     });
@@ -85,17 +87,12 @@ export class ScheduleChatPanelComponent implements OnInit, AfterViewInit, OnChan
   ngOnInit(): void {
     this.isExpanded.set(this.collapsible ? this.expandedByDefault : true);
     this.syncSignals();
-    if (this.appointmentId) {
-      this.updateThread();
-      if (this.isExpanded()) {
-        this.chat.markRead(this.appointmentId, this.viewerRole);
-      }
-    }
     window.addEventListener('pj-keyboard-change', this.onKeyboardChange);
   }
 
   ngOnDestroy(): void {
-    this.chat.unsubscribeFromAppointment(this.threadId);
+    this.sizeObserver?.disconnect();
+    if (this.threadId) this.chat.unsubscribeFromAppointment(this.threadId, this.threadExpanded);
     window.removeEventListener('pj-keyboard-change', this.onKeyboardChange);
     if (this.focusScrollTimer) {
       clearTimeout(this.focusScrollTimer);
@@ -115,6 +112,16 @@ export class ScheduleChatPanelComponent implements OnInit, AfterViewInit, OnChan
   }
 
   ngAfterViewInit(): void {
+    const element = this.host.nativeElement;
+    const checkVisibility = () => {
+      this.visible.set(element.getClientRects().length > 0);
+      this.updateThread();
+    };
+    this.sizeObserver = new ResizeObserver(checkVisibility);
+    this.sizeObserver.observe(element);
+    queueMicrotask(() => {
+      if (element.isConnected) checkVisibility();
+    });
     this.scrollToBottom();
   }
 
@@ -129,10 +136,13 @@ export class ScheduleChatPanelComponent implements OnInit, AfterViewInit, OnChan
   }
 
   private updateThread(): void {
-    if (this.threadId === this.appointmentId) return;
-    if (this.threadId) this.chat.unsubscribeFromAppointment(this.threadId);
-    this.threadId = this.appointmentId;
-    if (this.threadId) this.chat.subscribeToAppointment(this.threadId);
+    const id = this.visible() ? this.appointmentId : '';
+    const expanded = this.isExpanded();
+    if (this.threadId === id && this.threadExpanded === expanded) return;
+    if (this.threadId) this.chat.unsubscribeFromAppointment(this.threadId, this.threadExpanded);
+    this.threadId = id;
+    this.threadExpanded = expanded;
+    if (id) this.chat.subscribeToAppointment(id, expanded);
   }
 
   toggleExpanded(): void {
@@ -141,8 +151,8 @@ export class ScheduleChatPanelComponent implements OnInit, AfterViewInit, OnChan
     }
     const next = !this.isExpanded();
     this.isExpanded.set(next);
+    this.updateThread();
     if (next && this.appointmentId) {
-      this.chat.markRead(this.appointmentId, this.viewerRole);
       this.scrollToBottom();
     }
   }

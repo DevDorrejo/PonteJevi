@@ -1569,7 +1569,7 @@ export class BarbershopStoreService {
     });
     this.listenForCloudChanges(targetId);
     void this.flushAppointmentWrites();
-    if (snap.profile?.role === 'client') void this.refreshCloudAppointments(true, 10);
+    if (snap.profile?.role === 'client') void this.refreshCloudAppointments('completed', 10);
     return true;
   }
 
@@ -1585,7 +1585,7 @@ export class BarbershopStoreService {
     }
   }
 
-  async refreshCloudAppointments(history = false, limit = 250): Promise<void> {
+  async refreshCloudAppointments(history: boolean | 'completed' = false, limit = 250): Promise<void> {
     const userId = this.currentUser()?.id;
     if (!userId || !isUuid(userId) || !this.cloudSync) return;
     const rows = await this.cloudSync.fetchAppointments(history, limit);
@@ -1594,7 +1594,7 @@ export class BarbershopStoreService {
     const remote = rows.map((row) => this.cloudSync!.appointmentFromRow(
       row, current.barbers.find((barber) => barber.id === row['barber_id']), current.shops ?? []
     ));
-    const other = current.appointments.filter((item) => limit < 250 || this.finalStatuses.has(item.status) !== history);
+    const other = current.appointments.filter((item) => limit < 250 || this.finalStatuses.has(item.status) !== (history !== false));
     this.persistCloudView({ ...current, appointments: this.mergeAppointments([...other, ...remote], current.appointments, userId) });
   }
 
@@ -3695,9 +3695,21 @@ export class BarbershopStoreService {
     });
   }
 
-  mergeChatMessages(messages: ChatMessage[]): void {
+  mergeChatMessages(messages: ChatMessage[], snapshot?: {
+    previousUnread: ChatMessage[];
+    readFlag: 'readByClient' | 'readByBarber';
+  }): void {
+    if (!messages.length && !snapshot?.previousUnread.length) return;
     const current = this.state();
     const merged = new Map((current.messages ?? []).map((message) => [message.id, message]));
+    if (snapshot) {
+      const stillUnread = new Set(messages.map((message) => message.id));
+      for (const previous of snapshot.previousUnread) {
+        if (!stillUnread.has(previous.id) && merged.get(previous.id) === previous) {
+          merged.set(previous.id, { ...previous, [snapshot.readFlag]: true });
+        }
+      }
+    }
     for (const message of messages) merged.set(message.id, { ...message, delivery: 'sent' });
     this.persistCloudView({ ...current, messages: [...merged.values()] });
   }
