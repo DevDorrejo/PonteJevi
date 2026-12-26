@@ -17,6 +17,7 @@ interface SelectOptionItem {
     @if (isOpen()) {
       <div class="pj-sel-backdrop" (click)="close()"></div>
       <div
+        id="pj-select-options"
         class="pj-sel-menu"
         role="listbox"
         [style.left.px]="left()"
@@ -29,8 +30,10 @@ interface SelectOptionItem {
           <button
             type="button"
             role="option"
+            [id]="'pj-select-option-' + opt.index"
             class="pj-sel-option"
             [class.selected]="opt.selected"
+            [class.pj-sel-focused]="activeIndex() === opt.index"
             [disabled]="opt.disabled"
             [attr.aria-selected]="opt.selected"
             (click)="choose(opt.index)"
@@ -99,6 +102,11 @@ interface SelectOptionItem {
         font-weight: 700;
       }
 
+      .pj-sel-option.pj-sel-focused {
+        outline: 2px solid #dab978;
+        outline-offset: -2px;
+      }
+
       .pj-sel-option:disabled {
         opacity: 0.42;
         cursor: not-allowed;
@@ -122,6 +130,7 @@ export class PjSelectOverlayComponent implements OnInit, OnDestroy {
 
   isOpen = signal(false);
   options = signal<SelectOptionItem[]>([]);
+  activeIndex = signal<number | null>(null);
   left = signal(12);
   width = signal(240);
   top = signal<number | null>(null);
@@ -158,6 +167,27 @@ export class PjSelectOverlayComponent implements OnInit, OnDestroy {
     }
     const sel = this.getEligibleSelect(event.target);
     if (!sel) return;
+    if (this.isOpen() && sel === this.activeSelect) {
+      if (event.key === 'Tab') {
+        this.ngZone.run(() => this.close());
+        return;
+      }
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        const index = this.activeIndex();
+        if (index !== null) this.ngZone.run(() => this.choose(index));
+        return;
+      }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const enabled = this.options().filter((opt) => !opt.disabled);
+        const index = enabled.findIndex((opt) => opt.index === this.activeIndex());
+        const next = Math.min(enabled.length - 1, Math.max(0, index + (event.key === 'ArrowDown' ? 1 : -1)));
+        const option = enabled[next];
+        if (option) this.ngZone.run(() => this.setActiveOption(option.index));
+        return;
+      }
+    }
     if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       this.ngZone.run(() => this.openFor(sel));
@@ -195,9 +225,24 @@ export class PjSelectOverlayComponent implements OnInit, OnDestroy {
   }
 
   close(): void {
+    this.activeSelect?.removeAttribute('aria-controls');
+    this.activeSelect?.removeAttribute('aria-expanded');
+    this.activeSelect?.removeAttribute('aria-activedescendant');
     this.isOpen.set(false);
     this.activeSelect = null;
     this.options.set([]);
+    this.activeIndex.set(null);
+  }
+
+  private setActiveOption(index: number): void {
+    this.activeIndex.set(index);
+    const id = `pj-select-option-${index}`;
+    this.activeSelect?.setAttribute('aria-activedescendant', id);
+    requestAnimationFrame(() => {
+      if (this.activeIndex() === index) {
+        document.getElementById(id)?.scrollIntoView({ block: 'nearest' });
+      }
+    });
   }
 
   private getEligibleSelect(target: EventTarget | null): HTMLSelectElement | null {
@@ -224,6 +269,7 @@ export class PjSelectOverlayComponent implements OnInit, OnDestroy {
     const spaceAbove = rect.top - 14;
     const estimated = Math.min(opts.length * 48 + 12, 280);
 
+    this.close();
     this.activeSelect = selectEl;
     this.options.set(opts);
     this.width.set(menuWidth);
@@ -240,6 +286,10 @@ export class PjSelectOverlayComponent implements OnInit, OnDestroy {
     }
 
     this.isOpen.set(true);
+    selectEl.setAttribute('aria-controls', 'pj-select-options');
+    selectEl.setAttribute('aria-expanded', 'true');
+    const active = opts.find((opt) => opt.selected && !opt.disabled) ?? opts.find((opt) => !opt.disabled);
+    if (active) this.setActiveOption(active.index);
     selectEl.focus({ preventScroll: true });
   }
 }

@@ -1,4 +1,4 @@
-import { Component, NgZone, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { Component, NgZone, OnDestroy, OnInit, ViewChild, computed, effect, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { App } from '@capacitor/app';
 import { Capacitor, PluginListenerHandle } from '@capacitor/core';
@@ -250,6 +250,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private lastNotifiedMsgId: string | null = null;
   private initializedMsgWatch = false;
   private exitToast?: HTMLIonToastElement;
+  @ViewChild(PjSelectOverlayComponent) private selectOverlay?: PjSelectOverlayComponent;
   private focusScrollTimers: Array<ReturnType<typeof setTimeout>> = [];
   private readonly nonTextInputTypes = new Set([
     'button',
@@ -695,6 +696,11 @@ export class AppComponent implements OnInit, OnDestroy {
     const now = Date.now();
     if (now - this.lastHandledBackAt < 220) return;
     this.lastHandledBackAt = now;
+
+    if (this.selectOverlay?.isOpen()) {
+      this.selectOverlay.close();
+      return;
+    }
 
     const activeSheet = await this.actionSheetCtrl.getTop();
     if (activeSheet) { await activeSheet.dismiss(); return; }
