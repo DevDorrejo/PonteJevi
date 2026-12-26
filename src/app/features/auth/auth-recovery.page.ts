@@ -46,7 +46,7 @@ interface RecoveryTotpFactor {
               {{ errorMsg() || 'El enlace de recuperación expiró o no es válido.' }}
             </p>
             <button type="button" class="pj-primary-btn" (click)="goToAuth()">
-              Volver al inicio de sesión
+              Volver a iniciar sesión
             </button>
           </section>
         } @else if (viewState() === 'mfa') {
@@ -81,6 +81,8 @@ interface RecoveryTotpFactor {
                 type="text"
                 name="totpCode"
                 [(ngModel)]="totpCode"
+                [attr.aria-invalid]="!!errorMsg()"
+                [attr.aria-describedby]="!!errorMsg() ? 'recovery-code-error' : null"
                 inputmode="numeric"
                 autocomplete="one-time-code"
                 maxlength="6"
@@ -91,7 +93,7 @@ interface RecoveryTotpFactor {
             </label>
 
             @if (errorMsg()) {
-              <p class="pj-error-text">{{ errorMsg() }}</p>
+              <p id="recovery-code-error" class="pj-error-text" role="alert">{{ errorMsg() }}</p>
             }
 
             <button type="submit" class="pj-primary-btn" [disabled]="isSubmitting()">
@@ -143,6 +145,8 @@ interface RecoveryTotpFactor {
                   [type]="showPassword() ? 'text' : 'password'"
                   name="newPassword"
                   [(ngModel)]="newPassword"
+                  [attr.aria-invalid]="!!errorMsg() && newPassword.length < 8"
+                  [attr.aria-describedby]="!!errorMsg() && newPassword.length < 8 ? 'recovery-password-error' : null"
                   placeholder="Mínimo 8 caracteres"
                   autocomplete="new-password"
                   minlength="8"
@@ -160,6 +164,9 @@ interface RecoveryTotpFactor {
                   ></ion-icon>
                 </button>
               </div>
+              @if (errorMsg() && newPassword.length < 8) {
+                <small id="recovery-password-error" class="pj-error-text" role="alert">{{ errorMsg() }}</small>
+              }
             </label>
 
             <label class="pj-field">
@@ -168,15 +175,20 @@ interface RecoveryTotpFactor {
                 [type]="showPassword() ? 'text' : 'password'"
                 name="confirmPassword"
                 [(ngModel)]="confirmPassword"
+                [attr.aria-invalid]="!!errorMsg() && newPassword.length >= 8 && newPassword !== confirmPassword"
+                [attr.aria-describedby]="!!errorMsg() && newPassword.length >= 8 && newPassword !== confirmPassword ? 'recovery-confirm-error' : null"
                 placeholder="Repite la nueva contraseña"
                 autocomplete="new-password"
                 minlength="8"
                 required
               />
+              @if (errorMsg() && newPassword.length >= 8 && newPassword !== confirmPassword) {
+                <small id="recovery-confirm-error" class="pj-error-text" role="alert">{{ errorMsg() }}</small>
+              }
             </label>
 
-            @if (errorMsg()) {
-              <p class="pj-error-text">{{ errorMsg() }}</p>
+            @if (errorMsg() && newPassword.length >= 8 && newPassword === confirmPassword) {
+              <p class="pj-error-text" role="alert">{{ errorMsg() }}</p>
             }
 
             <button type="submit" class="pj-primary-btn" [disabled]="isSubmitting()">

@@ -48,18 +48,12 @@
           </button>
         }
 
-        <button
-          type="button"
-          class="pj-apple-btn"
-          [class.coming-soon]="!authProvider.appleAuthEnabled"
-          (click)="startAppleLogin()"
-        >
-          <ion-icon name="logo-apple" aria-hidden="true"></ion-icon>
-          <span>Continuar con Apple</span>
-          @if (!authProvider.appleAuthEnabled) {
-            <span class="pj-soon-pill">Próximamente</span>
-          }
-        </button>
+        @if (authProvider.appleAuthEnabled) {
+          <button type="button" class="pj-apple-btn" (click)="startAppleLogin()">
+            <ion-icon name="logo-apple" aria-hidden="true"></ion-icon>
+            <span>Continuar con Apple</span>
+          </button>
+        }
 
         @if (authError()) {
           <p class="pj-error-text">{{ authError() }}</p>
@@ -187,10 +181,15 @@
           <input
             type="text"
             name="onboardingName"
+            [attr.aria-invalid]="onboardingErrorField() === 'name' && !!authError()"
+            [attr.aria-describedby]="onboardingErrorField() === 'name' && authError() ? 'onboarding-name-error' : null"
             [(ngModel)]="onboardingName"
             placeholder="Ej. Carlos Reyes"
             required
           />
+          @if (onboardingErrorField() === 'name' && authError()) {
+            <small id="onboarding-name-error" class="pj-error-text" role="alert">{{ authError() }}</small>
+          }
         </label>
 
         <label class="pj-field">
@@ -209,6 +208,8 @@
             <input
               type="tel"
               name="onboardingPhone"
+              [attr.aria-invalid]="onboardingErrorField() === 'phone' && !!authError()"
+              [attr.aria-describedby]="onboardingErrorField() === 'phone' && authError() ? 'onboarding-phone-error' : null"
               appPhoneMask
               [phoneDialCode]="onboardingDialCode"
               [(ngModel)]="onboardingPhone"
@@ -216,6 +217,9 @@
               required
             />
           </div>
+            @if (onboardingErrorField() === 'phone' && authError()) {
+              <small id="onboarding-phone-error" class="pj-error-text" role="alert">{{ authError() }}</small>
+            }
         </label>
 
         @if (selectedRole() !== 'client') {
@@ -224,25 +228,35 @@
             <input
               type="text"
               name="onboardingShopName"
+              [attr.aria-invalid]="onboardingErrorField() === 'shopName' && !!authError()"
+              [attr.aria-describedby]="onboardingErrorField() === 'shopName' && authError() ? 'onboarding-shopName-error' : null"
               [(ngModel)]="onboardingShopName"
               [placeholder]="selectedRole() === 'shop_owner' ? 'Barbería El Clásico' : 'Studio Carlos Fade'"
               required
             />
+            @if (onboardingErrorField() === 'shopName' && authError()) {
+              <small id="onboarding-shopName-error" class="pj-error-text" role="alert">{{ authError() }}</small>
+            }
           </label>
           <label class="pj-field">
             <span>Sector *</span>
             <input
               type="text"
               name="onboardingDistrict"
+              [attr.aria-invalid]="onboardingErrorField() === 'district' && !!authError()"
+              [attr.aria-describedby]="onboardingErrorField() === 'district' && authError() ? 'onboarding-district-error' : null"
               [(ngModel)]="onboardingDistrict"
               placeholder="Ej. Piantini, Santo Domingo"
               required
             />
+            @if (onboardingErrorField() === 'district' && authError()) {
+              <small id="onboarding-district-error" class="pj-error-text" role="alert">{{ authError() }}</small>
+            }
           </label>
         }
 
-        @if (authError()) {
-          <p class="pj-error-text">{{ authError() }}</p>
+        @if (authError() && !onboardingErrorField()) {
+          <p class="pj-error-text" role="alert">{{ authError() }}</p>
         }
 
         <div class="pj-onboard-actions">

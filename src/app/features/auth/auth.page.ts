@@ -67,6 +67,7 @@ export class AuthPage implements OnInit, OnDestroy {
   gisButtonMounted = signal(false);
   isSubmittingOnboarding = signal(false);
   authError = signal<string | null>(null);
+  onboardingErrorField = signal<'name' | 'phone' | 'shopName' | 'district' | null>(null);
 
   private gisContainerEl: HTMLElement | null = null;
   private gisMountToken = 0;
@@ -352,6 +353,8 @@ export class AuthPage implements OnInit, OnDestroy {
 
   async completeOnboarding(): Promise<void> {
     if (this.isSubmittingOnboarding()) return;
+    this.onboardingErrorField.set(null);
+    this.authError.set(null);
     const email = this.onboardingEmail();
     const role = this.selectedRole();
     if (!email || !role) {
@@ -360,10 +363,12 @@ export class AuthPage implements OnInit, OnDestroy {
     }
     const cleanName = this.onboardingName.trim();
     if (!cleanName) {
+      this.onboardingErrorField.set('name');
       this.authError.set('Escribe tu nombre completo para continuar.');
       return;
     }
     if (!isValidPhoneNumber(this.onboardingPhone, this.onboardingDialCode)) {
+      this.onboardingErrorField.set('phone');
       this.authError.set(
         this.onboardingDialCode === '+1'
           ? 'Escribe un teléfono válido de 10 dígitos para continuar.'
@@ -372,6 +377,7 @@ export class AuthPage implements OnInit, OnDestroy {
       return;
     }
     if (role !== 'client' && !this.onboardingShopName.trim()) {
+      this.onboardingErrorField.set('shopName');
       this.authError.set(
         role === 'shop_owner'
           ? 'Escribe el nombre de tu barbería.'
@@ -380,6 +386,7 @@ export class AuthPage implements OnInit, OnDestroy {
       return;
     }
     if (role !== 'client' && !this.onboardingDistrict.trim()) {
+      this.onboardingErrorField.set('district');
       this.authError.set('Indica el sector donde se ubica tu negocio.');
       return;
     }
