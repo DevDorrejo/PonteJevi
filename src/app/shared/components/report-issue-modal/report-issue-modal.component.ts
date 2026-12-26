@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonIcon, IonModal } from '@ionic/angular/standalone';
+import { Capacitor } from '@capacitor/core';
 import {
   SupportTicketCategory,
   generateSupportTicketCode,
@@ -101,7 +102,12 @@ interface MyTicketSummary {
             <form class="pj-help-form" (ngSubmit)="submitTicket()">
               <label class="pj-help-field">
                 <span>Categoría</span>
-                <select name="category" [(ngModel)]="category" [disabled]="isSubmitting()">
+                <select
+                  name="category"
+                  [(ngModel)]="category"
+                  [disabled]="isSubmitting()"
+                  [attr.data-native-select]="isAndroid ? '' : null"
+                >
                   @for (option of categories(); track option.value) {
                     <option [value]="option.value">{{ option.label }}</option>
                   }
@@ -414,6 +420,7 @@ export class ReportIssueCardComponent implements OnInit {
   private diagnostics = inject(DiagnosticsService);
   private network = inject(NetworkService);
   private appToast = inject(AppToastService);
+  readonly isAndroid = Capacitor.getPlatform() === 'android';
 
   isOpen = signal(false);
   isSubmitting = signal(false);
