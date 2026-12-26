@@ -234,8 +234,8 @@ interface MyTicketSummary {
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        height: 36px;
-        padding: 0 12px;
+        min-height: 48px;
+        padding: 6px 12px;
         border-radius: 10px;
         border: 1px solid rgba(218, 185, 120, 0.45);
         background: rgba(218, 185, 120, 0.12);

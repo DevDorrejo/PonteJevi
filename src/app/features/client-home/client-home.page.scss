@@ -109,6 +109,29 @@
     overflow-wrap: anywhere;
   }
 
+  .pj-trusted-body,
+  .pj-discover-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .pj-trusted-body .pj-gold-mini-btn,
+  .pj-discover-item .pj-gold-mini-btn {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .pj-gold-mini-btn {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .pj-rating-head,
+  .pj-star-row,
+  .pj-loyalty-row {
+    flex-wrap: wrap;
+  }
+
   .pj-sync-strip {
     display: grid;
     justify-content: stretch;
@@ -134,17 +157,27 @@
   .pj-personal-price-btn,
   .pj-cancel-turn-btn,
   .pj-hero-actions button,
-  .pj-rebook-banner button {
+  .pj-gold-mini-btn,
+  .pj-text-action,
+  .pj-star-btn,
+  .pj-rating-input,
+  .pj-rating-submit {
     min-height: 48px;
     height: auto;
     padding-block: 6px;
+  }
+
+  .pj-star-btn {
+    width: 48px;
   }
 
   .pj-header-cta:focus-visible,
   .pj-sync-strip:focus-visible,
   .pj-turn-card button:focus-visible,
   .pj-hero-actions button:focus-visible,
-  .pj-rebook-banner button:focus-visible {
+  .pj-rating-card button:focus-visible,
+  .pj-gold-mini-btn:focus-visible,
+  .pj-text-action:focus-visible {
     outline: 2px solid var(--pj-gold);
     outline-offset: 2px;
   }

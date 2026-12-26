@@ -145,7 +145,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pj-light);
   font-size: 0.84rem;
+  text-align: start;
+  cursor: pointer;
 }
 
 .pj-switch {
@@ -308,4 +317,43 @@
   font-size: 0.74rem;
   font-weight: 800;
   cursor: pointer;
+}
+
+@media (max-width: 767.98px) {
+  .pj-user-card,
+  .pj-passport-item {
+    flex-wrap: wrap;
+  }
+
+  .pj-user-meta {
+    flex: 1 1 8rem;
+    overflow-wrap: anywhere;
+  }
+
+  .pj-logout-compact,
+  .pj-field input,
+  .pj-primary-btn,
+  .pj-price-mini-btn,
+  .pj-repeat-mini-btn {
+    min-height: 48px;
+  }
+
+  .pj-logout-compact,
+  .pj-primary-btn,
+  .pj-price-mini-btn,
+  .pj-repeat-mini-btn {
+    height: auto;
+    padding-block: 6px;
+  }
+
+  .pj-passport-actions {
+    flex: 1 1 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+.pj-profile-wrap button:focus-visible {
+  outline: 2px solid var(--pj-gold);
+  outline-offset: 2px;
 }

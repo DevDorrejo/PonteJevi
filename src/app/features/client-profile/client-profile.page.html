@@ -62,19 +62,18 @@
             </select>
           </label>
 
-          <label class="pj-toggle-row">
+          <button
+            type="button"
+            class="pj-toggle-row"
+            (click)="toggleOpenFirst()"
+            role="switch"
+            [attr.aria-checked]="openTrustedCatalogFirst"
+          >
             <span>Abrir su catálogo al iniciar la app</span>
-            <button
-              type="button"
-              class="pj-switch"
-              [class.on]="openTrustedCatalogFirst"
-              (click)="toggleOpenFirst()"
-              role="switch"
-              [attr.aria-checked]="openTrustedCatalogFirst"
-            >
+            <span class="pj-switch" [class.on]="openTrustedCatalogFirst" aria-hidden="true">
               <span class="pj-knob"></span>
-            </button>
-          </label>
+            </span>
+          </button>
         </section>
 
         <section class="pj-card-box">
