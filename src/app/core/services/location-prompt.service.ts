@@ -19,8 +19,10 @@ export class LocationPromptService {
 
   async requestCurrentLocationWithPrompt(options?: {
     silentIfDenied?: boolean;
+    highAccuracy?: boolean;
   }): Promise<GeoReading | null> {
-    const reading = await this.geo.getCurrentLocation(true);
+    const highAccuracy = options?.highAccuracy ?? true;
+    const reading = await this.geo.getCurrentLocation(highAccuracy);
     if (reading) {
       return reading;
     }
@@ -31,7 +33,7 @@ export class LocationPromptService {
 
     const code = this.geo.lastError()?.code;
     if (code === 'GPS_DISABLED') {
-      return this.showGpsDisabledDialog();
+      return this.showGpsDisabledDialog(highAccuracy);
     }
 
     if (code === 'PERMISSION_DENIED' && !options?.silentIfDenied) {
@@ -41,7 +43,7 @@ export class LocationPromptService {
     return null;
   }
 
-  private async showGpsDisabledDialog(): Promise<GeoReading | null> {
+  private async showGpsDisabledDialog(highAccuracy: boolean): Promise<GeoReading | null> {
     this.activePrompt = true;
     try {
       let retryRequested = false;
@@ -72,7 +74,7 @@ export class LocationPromptService {
       await alert.onDidDismiss();
 
       if (retryRequested) {
-        return await this.geo.getCurrentLocation(true);
+        return await this.geo.getCurrentLocation(highAccuracy);
       }
       return null;
     } finally {

@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { AppointmentItem } from '../models/barber.model';
-import { GeoPoint } from '../models/location.model';
+import { haversineDistanceMeters, GeoPoint } from '../models/location.model';
 import {
   ArrivalSyncEvaluation,
   RouteEstimate,
@@ -40,13 +40,20 @@ export class RouteSyncService {
   private requestSeq = 0;
   private endpoints: { origin: GeoPoint; destination: GeoPoint } | null = null;
 
+  cancelPendingRoute(): void {
+    this.requestSeq++;
+    this.activeController?.abort();
+    this.activeController = null;
+    this.isFetchingRoute.set(false);
+  }
+
   estimateFor(origin: GeoPoint, destination: GeoPoint): RouteEstimate | null {
     const estimate = this.routeEstimate();
     const endpoints = this.endpoints;
     if (
       estimate?.mode === this.travelMode() &&
-      endpoints?.origin.latitude === origin.latitude &&
-      endpoints.origin.longitude === origin.longitude &&
+      endpoints != null &&
+      haversineDistanceMeters(origin, endpoints.origin) < 50 &&
       endpoints.destination.latitude === destination.latitude &&
       endpoints.destination.longitude === destination.longitude
     ) {

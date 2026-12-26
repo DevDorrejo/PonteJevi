@@ -145,6 +145,7 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
   ionViewWillLeave(): void {
     this.isVisible.set(false);
     this.refreshSequence++;
+    this.routeSync.cancelPendingRoute();
     this.stopSimulation();
   }
 
@@ -322,7 +323,7 @@ export class ClientArrivalMapPage implements AfterViewInit, OnDestroy {
       return;
     }
     const estimate = this.routeSync.estimateFor(origin, dest) ?? await this.routeSync.fetchRoute(origin, dest, mode);
-    if (sequence !== this.refreshSequence) return;
+    if (sequence !== this.refreshSequence || !this.isVisible()) return;
 
     const appt = this.activeAppointment();
     if (appt && this.routeSync.shareEtaLive()) {

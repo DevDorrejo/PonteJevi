@@ -8,7 +8,7 @@ import { MAX_PRODUCT_PHOTOS, ProductItem } from '../../core/models/barber.model'
 import { AppToastService } from '../../core/services/app-toast.service';
 import { BarbershopStoreService } from '../../core/services/barbershop-store.service';
 import { SubscriptionService } from '../../core/services/subscription.service';
-import { SupabaseService } from '../../core/services/supabase.service';
+import { SupabaseService, thumbnailUrl } from '../../core/services/supabase.service';
 import { SubscriptionPaywallGateComponent } from '../../shared/components/subscription-paywall-gate/subscription-paywall-gate.component';
 
 @Component({
@@ -19,6 +19,7 @@ import { SubscriptionPaywallGateComponent } from '../../shared/components/subscr
   styleUrls: ['./pro-store.page.scss'],
 })
 export class ProStorePage {
+  readonly thumbnailUrl = thumbnailUrl;
   private router = inject(Router);
   private appToast = inject(AppToastService);
   private alertCtrl = inject(AlertController);
@@ -432,5 +433,9 @@ export class ProStorePage {
 
   private async toast(message: string): Promise<void> {
     await this.appToast.show(message);
+  }  ionViewWillEnter(): void {
+    void this.store.loadCloudSection('products');
   }
+
+
 }

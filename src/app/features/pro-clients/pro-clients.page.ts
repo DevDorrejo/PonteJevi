@@ -182,5 +182,9 @@ export class ProClientsPage {
 
   private async toast(message: string): Promise<void> {
     await this.appToast.show(message);
+  }  ionViewWillEnter(): void {
+    void this.store.loadCloudSection('clients');
   }
+
+
 }

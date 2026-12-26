@@ -29,7 +29,7 @@
     <div class="pj-cuts-grid">
       @for (srv of services(); track srv.id) {
         <article class="pj-cut-card" [class.inactive]="!srv.active">
-          <img [src]="cutImage(srv)" [alt]="srv.name" class="pj-cut-img" />
+          <img loading="lazy" decoding="async" [src]="cutImage(srv)" [alt]="srv.name" class="pj-cut-img" />
           <div class="pj-cut-body">
             <div class="pj-cut-title-row">
               <strong>{{ srv.name }}</strong>
@@ -126,7 +126,7 @@
         <div class="pj-tabbed-body">
           <label class="pj-photo-drop">
             @if (cutImageUrl) {
-              <img [src]="cutImageUrl" alt="Vista previa del corte" class="pj-preview-img" />
+              <img loading="lazy" decoding="async" [src]="cutImageUrl" alt="Vista previa del corte" class="pj-preview-img" />
             } @else {
               <ion-icon name="camera-outline"></ion-icon>
               <strong>Sube una foto real de tu corte</strong>
@@ -143,7 +143,7 @@
             <div class="pj-preset-row">
               @for (p of presets; track p.key) {
                 <button type="button" class="pj-preset-btn" [class.selected]="cutPresetKey === p.key" (click)="selectPreset(p.key)">
-                  <img [src]="p.imageUrl" [alt]="p.label" />
+                  <img loading="lazy" decoding="async" [src]="p.imageUrl" [alt]="p.label" />
                   <span>{{ p.label }}</span>
                 </button>
               }
@@ -206,7 +206,7 @@
                 @for (url of (shop()?.photos || []); track url) {
                   <div class="pj-gal-tile">
                     <button type="button" class="pj-shop-photo-btn" (click)="openShopPhotoLightbox(url)" aria-label="Ver foto ampliada">
-                      <img [src]="url" alt="Foto del local" />
+                      <img loading="lazy" decoding="async" [src]="url" alt="Foto del local" />
                     </button>
                     <button type="button" class="pj-gal-del" (click)="removeShopPhoto(url)">×</button>
                   </div>
@@ -286,7 +286,7 @@
         </div>
         @if (zoomedShopPhoto(); as photoUrl) {
           <div class="pj-lightbox-stage">
-            <img [src]="photoUrl" alt="Foto ampliada del local" />
+            <img loading="lazy" decoding="async" [src]="photoUrl" alt="Foto ampliada del local" />
           </div>
         }
         <div class="pj-dual-footer">

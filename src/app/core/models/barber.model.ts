@@ -245,6 +245,7 @@ export interface ChatMessage {
   createdAt: string;
   readByClient: boolean;
   readByBarber: boolean;
+  delivery?: 'pending' | 'sent' | 'failed';
 }
 
 export interface AppState {
@@ -252,6 +253,7 @@ export interface AppState {
   registeredAccounts: UserAccount[];
   barbers: BarberProfile[];
   appointments: AppointmentItem[];
+  detachedAppointmentWrites?: AppointmentItem[];
   shops?: ShopItem[];
   messages?: ChatMessage[];
   clients?: ShopClientItem[];
@@ -281,6 +283,7 @@ export interface UserAccount {
   avatarInitials: string;
   phone?: string;
   preferredCutNote?: string;
+  preferredServiceCategories?: string[];
   clientCutPrices?: Record<string, number>;
   monthlySavingsTargetPct?: number;
   password?: string;
@@ -372,6 +375,8 @@ export interface AppointmentItem {
   clientEtaUpdatedAt?: string | null;
   clientRating?: number;
   clientReviewNote?: string;
+  cloudWrite?: { userId: string; revision: string; create: boolean; fields: string[] };
+  cloudWriteFailed?: boolean;
   syncStatus?: SyncState;
 }
 

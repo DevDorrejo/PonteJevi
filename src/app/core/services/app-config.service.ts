@@ -24,6 +24,7 @@ export class AppConfigService implements OnDestroy {
   private store = inject(BarbershopStoreService);
   private channel: RealtimeChannel | null = null;
   private initialized = false;
+  private foreground = true;
 
   config = signal<AppRemoteConfig>(this.readCachedConfig());
   currentAndroidVersionCode = signal<number>(ANDROID_BUILD_VERSION_CODE);
@@ -131,9 +132,18 @@ export class AppConfigService implements OnDestroy {
     this.writeCachedConfig(mapped);
   }
 
+  setForeground(active: boolean): void {
+    this.foreground = active;
+    if (!active) this.ngOnDestroy();
+    else if (this.initialized) {
+      void this.refresh();
+      this.subscribeRealtime();
+    }
+  }
+
   private subscribeRealtime(): void {
     const client = this.supabase.client;
-    if (!client || this.channel) return;
+    if (!client || this.channel || !this.foreground) return;
 
     this.channel = client
       .channel('pj-app-config')

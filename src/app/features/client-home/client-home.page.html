@@ -21,6 +21,14 @@
       <!-- Left Column: Active Turn / Empty Hero, Trusted Barber & Quick Discovery -->
       <div class="pj-home-left">
         @if (activeAppointment(); as appt) {
+          @if (appt.cloudWrite) {
+            <p role="status">
+              {{ appt.cloudWriteFailed ? 'No se pudo sincronizar el turno.' : 'Confirmación pendiente de sincronización.' }}
+              @if (appt.cloudWriteFailed) {
+                <button type="button" class="pj-outline-btn" (click)="store.retrySync()">Reintentar</button>
+              }
+            </p>
+          }
           <section class="pj-turn-card" [class.pj-called-ring]="appt.status === 'called'">
             <div class="pj-turn-top">
               <span class="pj-queue-pill" [class.pj-pill-alert]="appt.status === 'called'">

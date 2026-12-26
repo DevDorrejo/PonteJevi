@@ -3,6 +3,10 @@ import { SupabaseClient, createClient } from '@supabase/supabase-js';
 import { environment } from '../../../environments/environment';
 import { NetworkService } from './network.service';
 
+export function thumbnailUrl(url: string): string {
+  return url.replace(/(\/storage\/v1\/object\/public\/(?:shop-images|cut-images)\/[^/]+\/[a-f0-9-]{36})\.full\.(?:jpg|jpeg|png|webp)$/, '$1.thumb.jpg');
+}
+
 @Injectable({ providedIn: 'root' })
 export class SupabaseService {
   private network = inject(NetworkService);
@@ -119,11 +123,26 @@ export class SupabaseService {
     if (supabase && this.network.isOnline()) {
       const ext = processedFile.name.split('.').pop()?.toLowerCase() || 'jpg';
       const safeExt = ['jpg', 'jpeg', 'png', 'webp', 'svg'].includes(ext) ? ext : 'jpg';
-      const filePath = `${ownerId}/${crypto.randomUUID()}.${safeExt}`;
-      const { error } = await supabase.storage.from(bucket).upload(filePath, processedFile, {
-        upsert: true,
-        contentType: processedFile.type || 'image/jpeg',
+      const storage = supabase.storage.from(bucket);
+      const id = `${ownerId}/${crypto.randomUUID()}`;
+      let variant = '';
+      let thumbnailPath: string | undefined;
+      if (processedFile.size > 80 * 1024 && safeExt !== 'svg') {
+        const thumbnail = await this.compressImageFile(processedFile, 320, 0.72);
+        if (thumbnail.type === 'image/jpeg' && thumbnail.size < processedFile.size) {
+          const path = `${id}.thumb.jpg`;
+          const { error } = await storage.upload(path, thumbnail, { contentType: 'image/jpeg', cacheControl: '86400' });
+          if (!error) {
+            variant = '.full';
+            thumbnailPath = path;
+          }
+        }
+      }
+      const filePath = `${id}${variant}.${safeExt}`;
+      const { error } = await storage.upload(filePath, processedFile, {
+        contentType: processedFile.type || 'image/jpeg', cacheControl: '86400',
       });
+      if (error && thumbnailPath) void storage.remove([thumbnailPath]);
       if (!error) {
         const { data } = supabase.storage.from(bucket).getPublicUrl(filePath);
         if (data?.publicUrl) {

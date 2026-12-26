@@ -30,7 +30,13 @@
               <span class="pj-bubble-time">
                 {{ isMine(msg.senderId, msg.senderRole) ? 'Tú' : msg.senderName.split(' ')[0] }}
                 · {{ formatTime(msg.createdAt) }}
+                @if (isMine(msg.senderId, msg.senderRole) && msg.delivery) {
+                  · {{ msg.delivery === 'sent' ? 'Enviado' : msg.delivery === 'pending' ? 'Pendiente' : 'No se pudo enviar' }}
+                }
               </span>
+              @if (msg.delivery === 'failed' && isMine(msg.senderId, msg.senderRole)) {
+                <button type="button" class="pj-chip-btn" (click)="retryMessage(msg)">Reintentar</button>
+              }
             </div>
           </div>
         }
@@ -56,6 +62,7 @@
         name="chatDraft"
         [(ngModel)]="draft"
         [placeholder]="viewerRole === 'client' ? 'Escribe a tu barbero...' : 'Escribe al cliente...'"
+        maxlength="1000"
         autocomplete="off"
         (focus)="onComposerFocus()"
       />

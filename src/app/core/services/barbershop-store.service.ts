@@ -41,7 +41,7 @@ import { GeoPoint, haversineDistanceMeters } from '../models/location.model';
 import { formatPhoneNumber } from '../models/phone.model';
 import { isOpenNow, toLocalDateKey } from '../models/working-hours.model';
 import { environment } from '../../../environments/environment';
-import { CloudSyncService } from './cloud-sync.service';
+import { CloudSyncService, SnapshotScope, isUuid } from './cloud-sync.service';
 import { NetworkService } from './network.service';
 import { OfflineStorageService } from './offline-storage.service';
 import { SupabaseService } from './supabase.service';
@@ -822,6 +822,11 @@ export class BarbershopStoreService {
     mode: 'supabase' | 'local_otp';
     expiresAt: number;
   } | null>(null);
+  private flushingAppointments = false;
+  private cloudSectionLoads = new Map<string, Promise<void>>();
+  private readonly finalStatuses = new Set(['completed', 'cancelled', 'no_show']);
+  private foreground = true;
+
   lastTurnTransition = signal<{
     appointmentId: string;
     status: AppointmentStatus;
@@ -1537,39 +1542,173 @@ export class BarbershopStoreService {
     const sessionUser = await this.cloudSync.getSessionUser();
     const targetId = userId ?? sessionUser?.id;
     if (!targetId) return false;
-    const sessionIsSuperAdmin = Boolean(sessionUser?.isSuperAdmin);
+    if (!sessionUser || sessionUser.id !== targetId) return false;
+    const sessionIsSuperAdmin = sessionUser.isSuperAdmin;
     const snap = await this.cloudSync.fetchSnapshot(targetId, sessionIsSuperAdmin);
     if (!snap) return false;
-    this.state.update((current) => ({
+    const current = this.state();
+    const sameUser = current.currentUser?.id === targetId;
+    const local = [...current.appointments, ...(current.detachedAppointmentWrites ?? [])];
+    const alreadyCompleted = sameUser ? local.filter((item) => this.finalStatuses.has(item.status)) : [];
+    this.persistCloudView({
       ...current,
-      currentUser: snap.profile
-        ? snap.profile
-        : current.currentUser
-          ? {
-              ...current.currentUser,
-              isSuperAdmin: sessionIsSuperAdmin || Boolean(current.currentUser.isSuperAdmin),
-            }
-          : null,
-      shops: snap.shops.length > 0 || environment.production ? snap.shops : current.shops,
-      barbers: snap.barbers.length > 0 || environment.production ? snap.barbers : current.barbers,
-      appointments:
-        snap.appointments.length > 0 || environment.production ? snap.appointments : current.appointments,
-      clients: snap.clients.length > 0 || environment.production ? snap.clients : current.clients,
-      productCategories:
-        snap.productCategories.length > 0 || environment.production
-          ? snap.productCategories
-          : current.productCategories,
-      products: snap.products.length > 0 || environment.production ? snap.products : current.products,
-      expenses: snap.expenses.length > 0 || environment.production ? snap.expenses : current.expenses,
-      dailyCashCloses:
-        snap.dailyCashCloses.length > 0 || environment.production
-          ? snap.dailyCashCloses
-          : current.dailyCashCloses,
-    }));
-    this.cloudSync.subscribeRealtime(() => {
-      void this.syncFromCloud(targetId);
+      currentUser: snap.profile ?? (sameUser && current.currentUser
+        ? { ...current.currentUser, isSuperAdmin: sessionIsSuperAdmin || Boolean(current.currentUser.isSuperAdmin) }
+        : null),
+      shops: snap.shops.length || environment.production ? snap.shops : current.shops,
+      barbers: snap.barbers.length || environment.production ? snap.barbers : current.barbers,
+      appointments: snap.appointments.length || environment.production
+        ? this.mergeAppointments([...alreadyCompleted, ...snap.appointments], local, targetId)
+        : current.appointments,
+      detachedAppointmentWrites: local.filter((item) => item.cloudWrite && item.cloudWrite.userId !== targetId),
+      clients: sameUser || !environment.production ? current.clients : [],
+      productCategories: sameUser || !environment.production ? current.productCategories : [],
+      products: sameUser || !environment.production ? current.products : [],
+      expenses: sameUser || !environment.production ? current.expenses : [],
+      dailyCashCloses: sameUser || !environment.production ? current.dailyCashCloses : [],
     });
+    this.listenForCloudChanges(targetId);
+    void this.flushAppointmentWrites();
+    if (snap.profile?.role === 'client') void this.refreshCloudAppointments(true, 10);
     return true;
+  }
+
+  setForeground(active: boolean): void {
+    if (this.foreground === active) return;
+    this.foreground = active;
+    const userId = this.currentUser()?.id;
+    if (!active) this.cloudSync?.unsubscribeRealtime();
+    else if (userId) {
+      this.listenForCloudChanges(userId);
+      void this.refreshCloudAppointments();
+      void this.flushAppointmentWrites();
+    }
+  }
+
+  async refreshCloudAppointments(history = false, limit = 250): Promise<void> {
+    const userId = this.currentUser()?.id;
+    if (!userId || !isUuid(userId) || !this.cloudSync) return;
+    const rows = await this.cloudSync.fetchAppointments(history, limit);
+    if (!rows || this.currentUser()?.id !== userId) return;
+    const current = this.state();
+    const remote = rows.map((row) => this.cloudSync!.appointmentFromRow(
+      row, current.barbers.find((barber) => barber.id === row['barber_id']), current.shops ?? []
+    ));
+    const other = current.appointments.filter((item) => limit < 250 || this.finalStatuses.has(item.status) !== history);
+    this.persistCloudView({ ...current, appointments: this.mergeAppointments([...other, ...remote], current.appointments, userId) });
+  }
+
+  loadCloudSection(scope: Exclude<SnapshotScope, 'initial' | 'catalog'>): Promise<void> {
+    const userId = this.currentUser()?.id;
+    if (!isUuid(userId) || !this.cloudSync || !this.network.isOnline()) return Promise.resolve();
+    const key = userId + ':' + scope;
+    const running = this.cloudSectionLoads.get(key);
+    if (running) return running;
+    const work = this.cloudSync.fetchSnapshot(userId, false, scope).then((snapshot) => {
+      if (!snapshot || this.currentUser()?.id !== userId) return;
+      const current = this.state();
+      if (scope === 'clients') this.persistCloudView({ ...current, clients: snapshot.clients });
+      if (scope === 'products') this.persistCloudView({
+        ...current, products: snapshot.products, productCategories: snapshot.productCategories,
+      });
+      if (scope === 'finance') this.persistCloudView({
+        ...current, expenses: snapshot.expenses, dailyCashCloses: snapshot.dailyCashCloses,
+      });
+    }).finally(() => this.cloudSectionLoads.delete(key));
+    this.cloudSectionLoads.set(key, work);
+    return work;
+  }
+
+  private mergeAppointments(remote: AppointmentItem[], local: AppointmentItem[], userId: string): AppointmentItem[] {
+    const merged = new Map(remote.map((appointment) => [appointment.id, appointment]));
+    for (const appointment of local) {
+      if (appointment.cloudWrite?.userId === userId ||
+          (!isUuid(appointment.id) && (appointment.clientId === userId ||
+            this.barbers().some((barber) => barber.id === appointment.barberId && barber.ownerId === userId)))) {
+        merged.set(appointment.id, appointment);
+      }
+    }
+    return [...merged.values()];
+  }
+
+  private listenForCloudChanges(userId: string): void {
+    if (!this.foreground || !isUuid(userId) || this.currentUser()?.id !== userId) return;
+    this.cloudSync?.subscribeRealtime(
+      () => void this.refreshCloudCatalog(userId),
+      (id, row) => {
+        if (!this.foreground || this.currentUser()?.id !== userId) return;
+        const current = this.state();
+        const previous = current.appointments.find((appointment) => appointment.id === id);
+        if (previous?.cloudWrite || (!previous && !row)) return;
+        const appointments = current.appointments.filter((appointment) => appointment.id !== id);
+        if (row && this.cloudSync) {
+          const appointment = this.cloudSync.appointmentFromRow(
+            row, current.barbers.find((barber) => barber.id === row['barber_id']), current.shops ?? []
+          );
+          appointments.push(appointment);
+          if (appointment.status === 'called' && previous?.calledAt !== appointment.calledAt) {
+            this.lastTurnTransition.set({
+              appointmentId: id, status: 'called', barberName: appointment.barberName,
+              chairCode: appointment.chairCode, seq: (this.lastTurnTransition()?.seq ?? 0) + 1,
+            });
+          }
+        }
+        this.persistCloudView({ ...current, appointments });
+      },
+    );
+  }
+
+  private async refreshCloudCatalog(userId: string): Promise<void> {
+    if (!this.cloudSync || this.currentUser()?.id !== userId) return;
+    const catalog = await this.cloudSync.fetchSnapshot(userId, false, 'catalog');
+    if (!catalog || this.currentUser()?.id !== userId) return;
+    const current = this.state();
+    this.persistCloudView({ ...current, shops: catalog.shops, barbers: catalog.barbers });
+  }
+
+  private persistCloudView(state: AppState): void {
+    this.state.set(state);
+    if (this.isReady()) {
+      void this.offlineStorage.saveAppState(state, false).catch(() => {});
+    }
+  }
+
+  private async flushAppointmentWrites(): Promise<void> {
+    if (this.flushingAppointments || !this.network.isOnline() || !this.cloudSync) return;
+    const cloud = this.cloudSync;
+    const userId = this.currentUser()?.id;
+    if (!isUuid(userId)) return;
+    this.flushingAppointments = true;
+    const attempted = new Set<string>();
+    try {
+      while (this.currentUser()?.id === userId && this.network.isOnline()) {
+        if (!await this.pendingSave) break;
+        const pending = this.appointments().find((appointment) =>
+          appointment.cloudWrite?.userId === userId && !attempted.has(appointment.cloudWrite.revision)
+        );
+        const revision = pending?.cloudWrite?.revision;
+        if (!pending || !revision) break;
+        attempted.add(revision);
+        let failed = false;
+        try {
+          await cloud.saveAppointment(pending, userId);
+        } catch {
+          failed = this.network.isOnline();
+          if (!failed) break;
+        }
+        if (this.currentUser()?.id !== userId) break;
+        const current = this.state();
+        this.persistCloudView({
+          ...current,
+          appointments: current.appointments.map((appointment) => appointment.cloudWrite?.revision === revision
+            ? { ...appointment, cloudWrite: failed ? appointment.cloudWrite : undefined,
+              cloudWriteFailed: failed, syncStatus: failed ? 'pending' : 'synced' }
+            : appointment),
+        });
+      }
+    } finally {
+      this.flushingAppointments = false;
+    }
   }
 
   consumeAutoOpenTrustedCatalog(): boolean {
@@ -1974,7 +2113,7 @@ export class BarbershopStoreService {
     }
 
     const shop: ShopItem = {
-      id: `shop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: crypto.randomUUID(),
       ownerId: user.id,
       name: input.name.trim() || 'Nuevo Local',
       district: input.district.trim() || 'Santo Domingo',
@@ -2380,7 +2519,7 @@ export class BarbershopStoreService {
     }
 
     const cleanName = input.name.trim() || 'Nuevo Barbero';
-    const newBarberId = `barber-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const newBarberId = crypto.randomUUID();
     const templateOwnerBarber =
       this.barbers().find(
         (b) => b.ownerId === user.id && b.shopId === input.shopId && b.services.some((s) => s.active && !s.deletedAt)
@@ -2391,9 +2530,9 @@ export class BarbershopStoreService {
       ? templateOwnerBarber.services
           .filter((s) => s.active && !s.deletedAt)
           .slice(0, 6)
-          .map((s, idx) => ({
+          .map((s) => ({
             ...s,
-            id: `srv-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+            id: crypto.randomUUID(),
             barberId: newBarberId,
             shopId: input.shopId,
             deletedAt: null,
@@ -2401,7 +2540,7 @@ export class BarbershopStoreService {
           }))
       : [
           {
-            id: `srv-${Date.now()}-default`,
+            id: crypto.randomUUID(),
             barberId: newBarberId,
             shopId: input.shopId,
             name: 'Skin Fade',
@@ -2578,7 +2717,7 @@ export class BarbershopStoreService {
     }
 
     const service: ServiceItem = {
-      id: `srv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: crypto.randomUUID(),
       barberId,
       shopId: barber.shopId,
       name: input.name.trim(),
@@ -3186,7 +3325,7 @@ export class BarbershopStoreService {
       ) + 1;
 
     const appointment: AppointmentItem = {
-      id: `apt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: crypto.randomUUID(),
       clientId: user.id,
       shopClientId,
       clientName: user.name,
@@ -3268,8 +3407,8 @@ export class BarbershopStoreService {
           : Math.max(0, Math.round(service?.priceDop ?? 0));
 
     const appointment: AppointmentItem = {
-      id: `apt-man-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      clientId: resolvedClientId || `manual-${Date.now()}`,
+      id: crypto.randomUUID(),
+      clientId: matchedClient?.linkedClientId || resolvedClientId || `manual-${Date.now()}`,
       shopClientId: resolvedClientId,
       clientName: input.clientName.trim() || 'Cliente',
       clientPhone: input.clientPhone?.trim(),
@@ -3480,6 +3619,16 @@ export class BarbershopStoreService {
     distanceMeters: number | null,
     shareEta: boolean
   ): void {
+    const previous = this.appointments().find((appointment) => appointment.id === appointmentId);
+    if (!previous) return;
+    const previousEta = previous.clientEtaMinutes ?? null;
+    const previousDistance = previous.clientDistanceMeters ?? null;
+    const nextEta = shareEta ? etaMinutes : null;
+    const nextDistance = shareEta ? distanceMeters : null;
+    const distanceChanged = previousDistance !== nextDistance && (
+      previousDistance === null || nextDistance === null || Math.abs(previousDistance - nextDistance) >= 100
+    );
+    if (Boolean(previous.clientShareEta) === shareEta && previousEta === nextEta && !distanceChanged) return;
     this.updateState((current) => ({
       ...current,
       appointments: current.appointments.map((apt) =>
@@ -3539,6 +3688,20 @@ export class BarbershopStoreService {
     });
   }
 
+  setChatDelivery(id: string, delivery: ChatMessage['delivery']): void {
+    const current = this.state();
+    this.persistCloudView({
+      ...current, messages: (current.messages ?? []).map((msg) => msg.id === id ? { ...msg, delivery } : msg),
+    });
+  }
+
+  mergeChatMessages(messages: ChatMessage[]): void {
+    const current = this.state();
+    const merged = new Map((current.messages ?? []).map((message) => [message.id, message]));
+    for (const message of messages) merged.set(message.id, { ...message, delivery: 'sent' });
+    this.persistCloudView({ ...current, messages: [...merged.values()] });
+  }
+
   markAppointmentMessagesRead(appointmentId: string, viewerRole: UserRole): void {
     const isClient = viewerRole === 'client';
     this.updateState((current) => {
@@ -3569,10 +3732,12 @@ export class BarbershopStoreService {
   }
 
   async retrySync(): Promise<void> {
+    await this.flushAppointmentWrites();
     await this.offlineStorage.syncQueue();
   }
 
   async syncOfflineChanges(): Promise<number> {
+    await this.flushAppointmentWrites();
     return this.offlineStorage.syncQueue();
   }
 
@@ -3692,17 +3857,45 @@ export class BarbershopStoreService {
 
   private updateState(updater: (current: AppState) => AppState): void {
     const prev = this.state();
-    const next = updater(prev);
+    let next = updater(prev);
+    if (next === prev) return;
+    if (this.supabase?.isCloudReady() && next.currentUser && isUuid(next.currentUser.id) && next.appointments !== prev.appointments) {
+      const userId = next.currentUser.id;
+      const previous = new Map(prev.appointments.map((appointment) => [appointment.id, appointment]));
+      next = {
+        ...next,
+        appointments: next.appointments.map((appointment) => {
+          const prior = previous.get(appointment.id);
+          if (prior === appointment || !isUuid(appointment.id) || !isUuid(appointment.barberId)) return appointment;
+          const fields = prior ? Object.keys(appointment).filter((field) => field !== 'cloudWrite'
+            && JSON.stringify(appointment[field as keyof AppointmentItem]) !== JSON.stringify(prior[field as keyof AppointmentItem])) : [];
+          return {
+            ...appointment, syncStatus: 'pending', cloudWriteFailed: false,
+            cloudWrite: { userId, revision: crypto.randomUUID(), create: !prior || prior.cloudWrite?.create === true,
+              fields: [...new Set([...(prior?.cloudWrite?.fields ?? []), ...fields])] },
+          };
+        }),
+      };
+    }
     this.state.set(next);
     if (this.isReady()) {
       this.pendingSave = this.offlineStorage
-        .saveAppState(next)
-        .then(() => true)
+        .saveAppState(next, !(this.supabase?.isCloudReady() && isUuid(next.currentUser?.id)))
+        .then(() => {
+          void this.flushAppointmentWrites();
+          return true;
+        })
         .catch(() => false);
       if (this.cloudSync && this.supabase?.isCloudReady() && next.currentUser) {
         void this.cloudSync.pushStateDiff(prev, next);
       }
     }
+  }
+
+  setPreferredServiceCategories(values: string[]): void {
+    if (this.currentUser()?.role !== 'client') return;
+    const categories = [...new Set(values.map((value) => value.trim()).filter(Boolean))].slice(0, 20);
+    this.patchCurrentAccount({ preferredServiceCategories: categories });
   }
 
   private patchCurrentAccount(patch: Partial<UserAccount>): void {

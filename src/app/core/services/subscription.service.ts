@@ -63,6 +63,15 @@ export class SubscriptionService {
     () => this.payments().find((p) => p.status === 'pending_review') ?? null
   );
 
+  private foreground = true;
+
+  setForeground(active: boolean): void {
+    this.foreground = active;
+    const user = this.store.currentUser();
+    if (!active) this.unsubscribe();
+    else if (user && this.store.isProUser()) void this.loadMySubscription(true);
+  }
+
   async loadMySubscription(force = false): Promise<void> {
     const user = this.store.currentUser();
     if (!user || !this.store.isProUser()) {
@@ -434,7 +443,7 @@ export class SubscriptionService {
 
   private subscribeRealtime(userId: string): void {
     const client = this.supabase.client;
-    if (!client || this.channel) return;
+    if (!client || this.channel || !this.foreground) return;
     this.channel = client
       .channel(`pj-subs-${userId}`)
       .on(

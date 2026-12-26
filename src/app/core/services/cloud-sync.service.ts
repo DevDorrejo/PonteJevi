@@ -24,6 +24,8 @@ import {
 import { SupabaseService } from './supabase.service';
 import { TelemetryService } from './telemetry.service';
 
+export type SnapshotScope = 'initial' | 'catalog' | 'clients' | 'products' | 'finance';
+
 export interface CloudSnapshot {
   profile: UserAccount | null;
   shops: ShopItem[];
@@ -38,7 +40,7 @@ export interface CloudSnapshot {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function isUuid(value: string | undefined | null): value is string {
+export function isUuid(value: string | undefined | null): value is string {
   return typeof value === 'string' && UUID_RE.test(value);
 }
 
@@ -96,7 +98,7 @@ export class CloudSyncService {
     }
   }
 
-  async fetchSnapshot(userId: string, sessionIsSuperAdmin = false): Promise<CloudSnapshot | null> {
+  async fetchSnapshot(userId: string, sessionIsSuperAdmin = false, scope: SnapshotScope = 'initial'): Promise<CloudSnapshot | null> {
     const client = this.supabase.client;
     if (!client || !this.supabase.isCloudReady() || !isUuid(userId)) {
       return null;
@@ -105,6 +107,8 @@ export class CloudSyncService {
     this.isHydrating.set(true);
     this.lastSyncError.set(null);
     try {
+      const coreCatalog = scope === 'initial' || scope === 'catalog';
+      const skipped = { data: null, error: null };
       const [
         profileRes,
         shopsRes,
@@ -118,18 +122,24 @@ export class CloudSyncService {
         expensesRes,
         closesRes,
       ] = await Promise.all([
-        client.from('profiles').select('*').eq('id', userId).maybeSingle(),
-        client.from('shops').select('*').order('created_at', { ascending: true }),
-        client.from('shop_bank_accounts').select('*').order('created_at', { ascending: true }),
-        client.from('barbers').select('*').order('created_at', { ascending: true }),
-        client.from('services').select('*').order('created_at', { ascending: true }),
-        client.from('appointments').select('*').order('scheduled_at', { ascending: false }).limit(250),
-        client.from('shop_clients').select('*').eq('owner_id', userId).order('name', { ascending: true }),
-        client.from('product_categories').select('*').order('sort_order', { ascending: true }),
-        client.from('products').select('*').order('created_at', { ascending: true }),
-        client.from('shop_expenses').select('*').eq('owner_id', userId).order('incurred_at', { ascending: false }),
-        client.from('daily_cash_closes').select('*').eq('owner_id', userId).order('close_date', { ascending: false }),
+        scope !== 'initial' ? skipped : client.from('profiles').select('*').eq('id', userId).maybeSingle(),
+        !coreCatalog ? skipped : client.from('shops').select('*').order('created_at', { ascending: true }),
+        !coreCatalog ? skipped : client.from('shop_bank_accounts').select('*').order('created_at', { ascending: true }),
+        !coreCatalog ? skipped : client.from('barbers').select('*').order('created_at', { ascending: true }),
+        !coreCatalog ? skipped : client.from('services').select('*').order('created_at', { ascending: true }),
+        scope !== 'initial' ? skipped : client.from('appointments').select('*')
+          .in('status', ['pending', 'confirmed', 'called', 'in_service']).order('scheduled_at', { ascending: false }).limit(250),
+        scope !== 'clients' ? skipped : client.from('shop_clients').select('*').eq('owner_id', userId).order('name', { ascending: true }),
+        scope !== 'products' ? skipped : client.from('product_categories').select('*').order('sort_order', { ascending: true }),
+        scope !== 'products' ? skipped : client.from('products').select('*').order('created_at', { ascending: true }),
+        scope !== 'finance' ? skipped : client.from('shop_expenses').select('*').eq('owner_id', userId).order('incurred_at', { ascending: false }),
+        scope !== 'finance' ? skipped : client.from('daily_cash_closes').select('*').eq('owner_id', userId).order('close_date', { ascending: false }),
       ]);
+
+      if ([profileRes, shopsRes, banksRes, barbersRes, servicesRes, apptsRes,
+        clientsRes, catsRes, productsRes, expensesRes, closesRes].some((result) => result.error)) {
+        throw new Error('No se pudo actualizar los datos en la nube');
+      }
 
       const banksByShop = new Map<string, BankAccountInfo[]>();
       for (const row of (banksRes.data ?? []) as Record<string, unknown>[]) {
@@ -221,56 +231,9 @@ export class CloudSyncService {
 
       const barberMap = new Map(barbers.map((b) => [b.id, b]));
 
-      const appointments: AppointmentItem[] = ((apptsRes.data ?? []) as Record<string, unknown>[]).map((a) => {
-        const barberId = String(a['barber_id'] ?? '');
-        const barber = barberMap.get(barberId);
-        const shopId = a['shop_id'] ? String(a['shop_id']) : barber?.shopId;
-        const shop = shopId ? shopMap.get(shopId) : undefined;
-        const schedIso = String(a['scheduled_at'] ?? a['created_at'] ?? new Date().toISOString());
-        const schedDate = new Date(schedIso);
-        return {
-          id: String(a['id']),
-          clientId: String(a['client_id'] ?? ''),
-          clientName: String(a['client_name'] ?? 'Cliente'),
-          clientPhone: a['client_phone'] ? String(a['client_phone']) : undefined,
-          shopClientId: a['shop_client_id'] ? String(a['shop_client_id']) : undefined,
-          shopId,
-          shopName: shop?.name ?? barber?.shopName ?? 'Barbería',
-          barberId,
-          barberName: barber?.name ?? 'Barbero',
-          serviceId: String(a['service_id'] ?? ''),
-          serviceName: String(a['service_name'] ?? 'Corte'),
-          priceDop: Number(a['price_dop'] ?? 0),
-          durationMinutes: Number(a['duration_minutes'] ?? 30),
-          dateLabel: Number.isNaN(schedDate.getTime())
-            ? 'Hoy'
-            : schedDate.toLocaleDateString('es-DO', { weekday: 'short', day: 'numeric' }),
-          timeLabel: Number.isNaN(schedDate.getTime())
-            ? '9:00 AM'
-            : schedDate.toLocaleTimeString('es-DO', { hour: 'numeric', minute: '2-digit' }),
-          scheduledAt: schedIso,
-          status: (a['status'] as AppointmentItem['status']) ?? 'confirmed',
-          chairCode: String(a['chair_code'] ?? barber?.chairLabel ?? 'Silla #1'),
-          notes: a['notes'] ? String(a['notes']) : undefined,
-          referenceImage: a['reference_image'] ? String(a['reference_image']) : undefined,
-          isWalkIn: Boolean(a['is_walk_in'] ?? false),
-          clientEtaMinutes: a['client_eta_minutes'] != null ? Number(a['client_eta_minutes']) : undefined,
-          clientDistanceMeters: a['client_distance_meters'] != null ? Number(a['client_distance_meters']) : undefined,
-          clientShareEta: Boolean(a['client_share_eta'] ?? false),
-          productItems: Array.isArray(a['product_items']) ? (a['product_items'] as AppointmentItem['productItems']) : [],
-          productsTotalDop: Number(a['products_total_dop'] ?? 0),
-          loyaltyRewardApplied: Boolean(a['loyalty_reward_applied'] ?? false),
-          paymentMethod: a['payment_method'] ? (a['payment_method'] as AppointmentItem['paymentMethod']) : undefined,
-          tipDop: Number(a['tip_dop'] ?? 0),
-          paymentReference: a['payment_reference'] ? String(a['payment_reference']) : undefined,
-          paymentCardLast4: a['payment_card_last4'] ? String(a['payment_card_last4']) : undefined,
-          cashReceivedDop: a['cash_received_dop'] != null ? Number(a['cash_received_dop']) : undefined,
-          cashChangeDop: a['cash_change_dop'] != null ? Number(a['cash_change_dop']) : undefined,
-          paymentReceiptImage: a['payment_receipt_image'] ? String(a['payment_receipt_image']) : undefined,
-          completedAt: a['completed_at'] ? String(a['completed_at']) : undefined,
-          createdAt: String(a['created_at'] ?? new Date().toISOString()),
-        };
-      });
+      const appointments = ((apptsRes.data ?? []) as Record<string, unknown>[]).map((row) =>
+        this.appointmentFromRow(row, barberMap.get(String(row['barber_id'])), shops)
+      );
 
       const clients: ShopClientItem[] = ((clientsRes.data ?? []) as Record<string, unknown>[]).map((c) => ({
         id: String(c['id']),
@@ -348,6 +311,9 @@ export class CloudSyncService {
           provider: 'google',
           avatarInitials: String(pRow['avatar_initials'] ?? initialsFrom(String(pRow['full_name'] ?? 'PJ'))),
           phone: pRow['phone'] ? String(pRow['phone']) : undefined,
+          preferredServiceCategories: Array.isArray(pRow['preferred_service_categories'])
+            ? pRow['preferred_service_categories'].filter((value): value is string => typeof value === 'string')
+            : undefined,
           preferredCutNote: pRow['preferred_cut_note'] ? String(pRow['preferred_cut_note']) : undefined,
           trustedBarberId: pRow['trusted_barber_id'] ? String(pRow['trusted_barber_id']) : null,
           openTrustedCatalogFirst: Boolean(pRow['open_trusted_catalog_first'] ?? true),
@@ -429,6 +395,7 @@ export class CloudSyncService {
         phone: user.phone ?? null,
         avatar_initials: user.avatarInitials || initialsFrom(user.name),
         preferred_cut_note: user.preferredCutNote ?? '',
+        ...(user.preferredServiceCategories === undefined ? {} : { preferred_service_categories: user.preferredServiceCategories }),
         role: user.role,
         plan_tier: user.planTier ?? (user.role === 'shop_owner' ? 'shop_pro' : 'barber_free'),
         trusted_barber_id: isUuid(user.trustedBarberId) ? user.trustedBarberId : null,
@@ -441,6 +408,141 @@ export class CloudSyncService {
     } catch {
       // Best-effort sync; offline queue retries later.
     }
+  }
+
+  appointmentFromRow(a: Record<string, unknown>, barber: BarberProfile | undefined, shops: ShopItem[]): AppointmentItem {
+    const barberId = String(a['barber_id'] ?? '');
+    const shopId = a['shop_id'] ? String(a['shop_id']) : barber?.shopId;
+    const shop = shops.find((item) => item.id === shopId);
+    const schedIso = String(a['scheduled_at'] ?? a['created_at'] ?? new Date().toISOString());
+    const schedDate = new Date(schedIso);
+    return {
+      id: String(a['id']),
+      clientId: String(a['client_id'] ?? ''),
+      clientName: String(a['client_name'] ?? 'Cliente'),
+      clientPhone: a['client_phone'] ? String(a['client_phone']) : undefined,
+      shopClientId: a['shop_client_id'] ? String(a['shop_client_id']) : undefined,
+      shopId,
+      shopName: shop?.name ?? barber?.shopName ?? 'Barbería',
+      barberId,
+      barberName: barber?.name ?? 'Barbero',
+      serviceId: String(a['service_id'] ?? ''),
+      serviceName: String(a['service_name'] ?? 'Corte'),
+      priceDop: Number(a['price_dop'] ?? 0),
+      durationMinutes: Number(a['duration_minutes'] ?? 30),
+      dateLabel: Number.isNaN(schedDate.getTime())
+        ? 'Hoy'
+        : schedDate.toLocaleDateString('es-DO', { weekday: 'short', day: 'numeric' }),
+      timeLabel: Number.isNaN(schedDate.getTime())
+        ? '9:00 AM'
+        : schedDate.toLocaleTimeString('es-DO', { hour: 'numeric', minute: '2-digit' }),
+      scheduledAt: schedIso,
+      queueOrder: Number(a['queue_order'] ?? 0),
+      calledAt: a['called_at'] ? String(a['called_at']) : undefined,
+      startedAt: a['started_at'] ? String(a['started_at']) : undefined,
+      clientEtaUpdatedAt: a['client_eta_updated_at'] ? String(a['client_eta_updated_at']) : undefined,
+      syncStatus: 'synced',
+      status: (a['status'] as AppointmentItem['status']) ?? 'confirmed',
+      chairCode: String(a['chair_code'] ?? barber?.chairLabel ?? 'Silla #1'),
+      notes: a['notes'] ? String(a['notes']) : undefined,
+      referenceImage: a['reference_image'] ? String(a['reference_image']) : undefined,
+      isWalkIn: Boolean(a['is_walk_in'] ?? false),
+      clientEtaMinutes: a['client_eta_minutes'] != null ? Number(a['client_eta_minutes']) : undefined,
+      clientDistanceMeters: a['client_distance_meters'] != null ? Number(a['client_distance_meters']) : undefined,
+      clientShareEta: Boolean(a['client_share_eta'] ?? false),
+      productItems: Array.isArray(a['product_items']) ? (a['product_items'] as AppointmentItem['productItems']) : [],
+      productsTotalDop: Number(a['products_total_dop'] ?? 0),
+      loyaltyRewardApplied: Boolean(a['loyalty_reward_applied'] ?? false),
+      paymentMethod: a['payment_method'] ? (a['payment_method'] as AppointmentItem['paymentMethod']) : undefined,
+      tipDop: Number(a['tip_dop'] ?? 0),
+      paymentReference: a['payment_reference'] ? String(a['payment_reference']) : undefined,
+      paymentCardLast4: a['payment_card_last4'] ? String(a['payment_card_last4']) : undefined,
+      cashReceivedDop: a['cash_received_dop'] != null ? Number(a['cash_received_dop']) : undefined,
+      cashChangeDop: a['cash_change_dop'] != null ? Number(a['cash_change_dop']) : undefined,
+      paymentReceiptImage: a['payment_receipt_image'] ? String(a['payment_receipt_image']) : undefined,
+      completedAt: a['completed_at'] ? String(a['completed_at']) : undefined,
+      createdAt: String(a['created_at'] ?? new Date().toISOString()),
+    };
+  }
+
+  async saveAppointment(a: AppointmentItem, userId: string): Promise<void> {
+    const client = this.supabase.client;
+    if (!client || !isUuid(a.barberId)) throw new Error('Turno sin barbero sincronizado');
+    const { data } = await client.auth.getSession();
+    if (data.session?.user.id !== userId) throw new Error('La sesión cambió');
+    const row: Record<string, unknown> = {
+      id: a.id,
+      client_id: isUuid(a.clientId) && a.clientId !== a.shopClientId ? a.clientId : null,
+      client_name: a.clientName,
+      client_phone: a.clientPhone ?? null,
+      shop_id: isUuid(a.shopId) ? a.shopId : null,
+      barber_id: a.barberId,
+      service_id: isUuid(a.serviceId) ? a.serviceId : null,
+      service_name: a.serviceName,
+      price_dop: a.priceDop,
+      duration_minutes: a.durationMinutes,
+      chair_code: a.chairCode,
+      scheduled_at: a.scheduledAt ?? a.createdAt,
+      status: a.status,
+      queue_order: a.queueOrder ?? 0,
+      called_at: a.calledAt ?? null,
+      started_at: a.startedAt ?? null,
+      client_eta_updated_at: a.clientEtaUpdatedAt ?? null,
+      notes: a.notes ?? '',
+      reference_image: a.referenceImage ?? null,
+      is_walk_in: Boolean(a.isWalkIn),
+      client_eta_minutes: a.clientEtaMinutes ?? null,
+      client_distance_meters: a.clientDistanceMeters ?? null,
+      client_share_eta: Boolean(a.clientShareEta),
+      shop_client_id: isUuid(a.shopClientId) ? a.shopClientId : null,
+      product_items: a.productItems ?? [],
+      products_total_dop: a.productsTotalDop ?? 0,
+      loyalty_reward_applied: Boolean(a.loyaltyRewardApplied),
+      payment_method: a.paymentMethod ?? null,
+      tip_dop: a.tipDop ?? 0,
+      payment_reference: a.paymentReference ?? null,
+      payment_card_last4: a.paymentCardLast4 ?? null,
+      cash_received_dop: a.cashReceivedDop ?? null,
+      cash_change_dop: a.cashChangeDop ?? null,
+      payment_receipt_image: a.paymentReceiptImage ?? null,
+      completed_at: a.completedAt ?? null,
+    };
+    if (a.cloudWrite?.create !== false) {
+      const { data: inserted, error } = await client.from('appointments').upsert(row, {
+        onConflict: 'id', ignoreDuplicates: true,
+      }).select('id').maybeSingle();
+      if (error) throw error;
+      if (inserted) return;
+    }
+
+    const fields = new Set(a.cloudWrite?.fields ?? []);
+    const changes = Object.fromEntries(Object.entries(row).filter(([key]) =>
+      fields.has(key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()))
+    ));
+    const table = client.from('appointments');
+    const request = Object.keys(changes).length ? table.update(changes).eq('id', a.id).select('id')
+      : table.select('id').eq('id', a.id);
+    const { data: saved, error } = await request.maybeSingle();
+    if (error) throw error;
+    if (!saved) throw new Error('Turno no disponible');
+  }
+
+  async fetchAppointment(id: string): Promise<Record<string, unknown> | null> {
+    const client = this.supabase.client;
+    if (!client || !isUuid(id)) return null;
+    const { data, error } = await client.from('appointments').select('*').eq('id', id).maybeSingle();
+    return error ? null : data;
+  }
+
+  async fetchAppointments(history = false, limit = 250): Promise<Record<string, unknown>[] | null> {
+    const client = this.supabase.client;
+    if (!client || !this.supabase.isCloudReady()) return null;
+    const query = client.from('appointments').select('*');
+    const { data, error } = await (history
+      ? query.in('status', ['completed', 'cancelled', 'no_show'])
+      : query.in('status', ['pending', 'confirmed', 'called', 'in_service']))
+      .order('scheduled_at', { ascending: false }).limit(limit);
+    return error ? null : data;
   }
 
   async pushStateDiff(prev: AppState, next: AppState): Promise<void> {
@@ -495,62 +597,43 @@ export class CloudSyncService {
         }
       }
 
-      const prevAppts = new Map(prev.appointments.map((a) => [a.id, JSON.stringify(a)]));
-      for (const a of next.appointments) {
-        if (isUuid(a.id) && isUuid(a.barberId) && prevAppts.get(a.id) !== JSON.stringify(a)) {
-          await client.from('appointments').upsert({
-            id: a.id,
-            client_id: isUuid(a.clientId) ? a.clientId : null,
-            client_name: a.clientName,
-            client_phone: a.clientPhone ?? null,
-            shop_id: isUuid(a.shopId) ? a.shopId : null,
-            barber_id: a.barberId,
-            service_id: isUuid(a.serviceId) ? a.serviceId : null,
-            service_name: a.serviceName,
-            price_dop: a.priceDop,
-            duration_minutes: a.durationMinutes,
-            chair_code: a.chairCode,
-            scheduled_at: a.scheduledAt ?? a.createdAt,
-            status: a.status,
-            notes: a.notes ?? '',
-            reference_image: a.referenceImage ?? null,
-            is_walk_in: Boolean(a.isWalkIn),
-            client_eta_minutes: a.clientEtaMinutes ?? null,
-            client_distance_meters: a.clientDistanceMeters ?? null,
-            client_share_eta: Boolean(a.clientShareEta),
-            shop_client_id: isUuid(a.shopClientId) ? a.shopClientId : null,
-            product_items: a.productItems ?? [],
-            products_total_dop: a.productsTotalDop ?? 0,
-            loyalty_reward_applied: Boolean(a.loyaltyRewardApplied),
-            payment_method: a.paymentMethod ?? null,
-            tip_dop: a.tipDop ?? 0,
-            payment_reference: a.paymentReference ?? null,
-            payment_card_last4: a.paymentCardLast4 ?? null,
-            cash_received_dop: a.cashReceivedDop ?? null,
-            cash_change_dop: a.cashChangeDop ?? null,
-            payment_receipt_image: a.paymentReceiptImage ?? null,
-            completed_at: a.completedAt ?? null,
-          });
-        }
+      const previousServices = new Map(prev.barbers.flatMap((barber) =>
+        barber.services.map((service) => [service.id, JSON.stringify(service)] as const)
+      ));
+      const services = next.barbers.filter((barber) => barber.ownerId === user.id && isUuid(barber.id))
+        .flatMap((barber) => barber.services.filter((service) => isUuid(service.id)
+          && previousServices.get(service.id) !== JSON.stringify(service)));
+      if (services.length) {
+        await client.from('services').upsert(services.map((service) => ({
+          id: service.id, owner_id: user.id, barber_id: service.barberId,
+          shop_id: isUuid(service.shopId) ? service.shopId : null,
+          name: service.name, category: service.category, duration_minutes: service.durationMinutes,
+          price_dop: service.priceDop, preset_key: service.presetKey ?? null, image_url: service.imageUrl ?? null,
+          active: service.active, deleted_at: service.deletedAt ?? null,
+        })));
       }
     } catch {
       // Errors are non-fatal; next online sync retries cleanly.
     }
   }
 
-  subscribeRealtime(onRemoteChange: () => void): void {
+  subscribeRealtime(onCatalogChange: () => void, onAppointment: (id: string, row: Record<string, unknown> | null) => void): void {
     const client = this.supabase.client;
     if (!client || !this.supabase.isCloudReady()) return;
-    this.unsubscribeRealtime();
+    if (this.channel) return;
 
     const trigger = () => {
       if (this.debounceTimer) clearTimeout(this.debounceTimer);
-      this.debounceTimer = setTimeout(() => onRemoteChange(), 350);
+      this.debounceTimer = setTimeout(() => onCatalogChange(), 350);
     };
 
     this.channel = client
       .channel('pontejevi-live-sync')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments' }, trigger)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments' }, (event) => {
+        const row = event.eventType === 'DELETE' ? event.old : event.new;
+        const id = row['id'];
+        if (typeof id === 'string') onAppointment(id, event.eventType === 'DELETE' ? null : row);
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'barbers' }, trigger)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'shops' }, trigger)
       .subscribe();

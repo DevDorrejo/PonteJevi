@@ -73,6 +73,11 @@ export class ProHistoryPage {
 
   plan = computed(() => this.store.currentPlanDefinition());
 
+  ionViewWillEnter(): void {
+    void this.store.refreshCloudAppointments(true);
+    void this.store.loadCloudSection('finance');
+  }
+
   constructor() {
     effect(() => {
       if (

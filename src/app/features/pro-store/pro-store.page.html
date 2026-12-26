@@ -114,7 +114,7 @@
             <article class="pj-prod-card">
               <div class="pj-prod-img-wrap" (click)="openGallery(p)" [class.clickable]="productPhotoCount(p) > 0">
                 @if (productCover(p); as cover) {
-                  <img [src]="cover" [alt]="p.name" />
+                  <img loading="lazy" decoding="async" [src]="thumbnailUrl(cover)" [alt]="p.name" />
                 } @else {
                   <div class="pj-prod-placeholder">
                     <ion-icon name="cube-outline"></ion-icon>
@@ -186,7 +186,7 @@
           <div class="pj-photos-strip">
             @for (photo of prodPhotos; track photo; let idx = $index) {
               <div class="pj-photo-tile">
-                <img [src]="photo" [alt]="'Foto ' + (idx + 1)" />
+                <img loading="lazy" decoding="async" [src]="photo" [alt]="'Foto ' + (idx + 1)" />
                 @if (idx === 0) {
                   <span class="pj-main-badge">Principal</span>
                 }
@@ -336,7 +336,7 @@
             </button>
           </div>
           <div class="pj-gal-viewer">
-            <img [src]="galleryPhotosOf(gp)[galleryIndex()]" [alt]="gp.name" />
+            <img loading="lazy" decoding="async" [src]="galleryPhotosOf(gp)[galleryIndex()]" [alt]="gp.name" />
             @if (galleryPhotosOf(gp).length > 1) {
               <button type="button" class="pj-gal-nav prev" (click)="stepGallery(-1)" aria-label="Foto anterior">
                 <ion-icon name="chevron-back-outline"></ion-icon>
@@ -350,7 +350,7 @@
             <div class="pj-gal-dots">
               @for (url of galleryPhotosOf(gp); track url; let idx = $index) {
                 <button type="button" [class.active]="galleryIndex() === idx" (click)="galleryIndex.set(idx)">
-                  <img [src]="url" [alt]="'Miniatura ' + (idx + 1)" />
+                  <img loading="lazy" decoding="async" [src]="url" [alt]="'Miniatura ' + (idx + 1)" />
                 </button>
               }
             </div>

@@ -81,16 +81,16 @@ export class OfflineStorageService implements OnDestroy {
     });
   }
 
-  async saveAppState(state: AppState): Promise<void> {
+  async saveAppState(state: AppState, queueDemoChanges = true): Promise<void> {
     this.savingCount.update((count) => count + 1);
     try {
       await this.runTask(async () => {
         const saved = this.requireData();
-        const changes = [
+        const changes = queueDemoChanges ? [
           ...this.findChanges('appointment', saved.state.appointments, state.appointments),
           ...this.findChanges('service', saved.state.barbers.flatMap((barber) => barber.services),
             state.barbers.flatMap((barber) => barber.services)),
-        ];
+        ] : [];
         // El estado y sus pendientes quedan guardados en una misma escritura.
         await this.commit({ ...saved, state, queue: [...saved.queue, ...changes] });
         this.storageError.set(null);
