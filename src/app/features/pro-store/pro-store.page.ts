@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AlertController, IonContent, IonIcon, IonModal } from '@ionic/angular/standalone';
@@ -18,7 +18,7 @@ import { SubscriptionPaywallGateComponent } from '../../shared/components/subscr
   templateUrl: './pro-store.page.html',
   styleUrls: ['./pro-store.page.scss'],
 })
-export class ProStorePage implements OnInit {
+export class ProStorePage {
   private router = inject(Router);
   private appToast = inject(AppToastService);
   private alertCtrl = inject(AlertController);
@@ -27,7 +27,8 @@ export class ProStorePage implements OnInit {
   subscription = inject(SubscriptionService);
 
   readonly maxProductPhotos = MAX_PRODUCT_PHOTOS;
-  selectedCategoryId = signal<string>('uncategorized');
+  selectedCategoryId = signal<string>('all');
+  productCount = computed(() => this.store.ownerProducts().length);
   isProductModalOpen = signal(false);
   isCategoryModalOpen = signal(false);
   isQuickSaleModalOpen = signal(false);
@@ -63,6 +64,7 @@ export class ProStorePage implements OnInit {
     return this.store
       .ownerProducts()
       .filter((p) => {
+        if (cat === 'all') return true;
         if (cat === 'low_stock') {
           return p.stockQty <= p.lowStockThreshold;
         }
@@ -91,13 +93,6 @@ export class ProStorePage implements OnInit {
       )
       .reduce((acc, a) => acc + (a.productsTotalDop || 0), 0);
   });
-
-  ngOnInit(): void {
-    if (this.uncategorizedCount() === 0 && this.categories().length > 0) {
-      const firstPopulated = this.categories().find((c) => this.countInCategory(c.id) > 0);
-      this.selectedCategoryId.set(firstPopulated?.id ?? this.categories()[0].id);
-    }
-  }
 
   money(amount: number): string {
     return formatDop(amount);
@@ -147,8 +142,7 @@ export class ProStorePage implements OnInit {
     this.editingProductId.set(null);
     this.prodName = '';
     const activeCat = this.selectedCategoryId();
-    this.prodCategoryId =
-      activeCat !== 'uncategorized' && activeCat !== 'low_stock' ? activeCat : '';
+    this.prodCategoryId = this.validCategoryIds().has(activeCat) ? activeCat : '';
     this.prodCategoryInput = '';
     this.prodPrice = 450;
     this.prodStock = 10;

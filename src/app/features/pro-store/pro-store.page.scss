@@ -180,22 +180,6 @@
   color: var(--pj-green);
 }
 
-.pj-sum-right {
-  text-align: right;
-}
-
-.pj-sum-btn {
-  background: transparent;
-  border: 0;
-  padding: 4px 6px;
-  border-radius: 10px;
-  cursor: pointer;
-}
-
-.pj-sum-btn:disabled {
-  cursor: default;
-}
-
 .pj-head-btns {
   display: flex;
   align-items: center;

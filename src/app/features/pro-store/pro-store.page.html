@@ -44,6 +44,15 @@
         <button
           type="button"
           class="pj-cat-chip"
+          [class.active]="selectedCategoryId() === 'all'"
+          [attr.aria-pressed]="selectedCategoryId() === 'all'"
+          (click)="selectedCategoryId.set('all')"
+        >
+          Todos los productos
+        </button>
+        <button
+          type="button"
+          class="pj-cat-chip"
           [class.active]="selectedCategoryId() === 'uncategorized'"
           (click)="selectedCategoryId.set('uncategorized')"
         >
@@ -62,16 +71,15 @@
             {{ cat.name }} ({{ countInCategory(cat.id) }})
           </button>
         }
-        @if (lowStockCount() > 0) {
-          <button
-            type="button"
-            class="pj-cat-chip warn"
-            [class.active]="selectedCategoryId() === 'low_stock'"
-            (click)="selectedCategoryId.set('low_stock')"
-          >
-            Pocas unidades ({{ lowStockCount() }})
-          </button>
-        }
+        <button
+          type="button"
+          class="pj-cat-chip warn"
+          [class.active]="selectedCategoryId() === 'low_stock'"
+          [attr.aria-pressed]="selectedCategoryId() === 'low_stock'"
+          (click)="selectedCategoryId.set('low_stock')"
+        >
+          Pocas unidades ({{ lowStockCount() }})
+        </button>
         <button type="button" class="pj-cat-chip add" (click)="openNewCategory()">
           + Categoría
         </button>
@@ -83,15 +91,6 @@
           <small class="pj-sum-sub">Productos vendidos en citas y "+ Venta rápida"</small>
           <strong class="pj-sum-green">{{ money(monthlyProductSalesDop()) }}</strong>
         </div>
-        <button
-          type="button"
-          class="pj-sum-right pj-sum-btn"
-          [disabled]="lowStockCount() === 0"
-          (click)="selectedCategoryId.set('low_stock')"
-        >
-          <span class="pj-sum-label">POCAS UNIDADES</span>
-          <strong [class.pj-danger]="lowStockCount() > 0">{{ lowStockCount() === 1 ? '1 producto' : lowStockCount() + ' productos' }}</strong>
-        </button>
       </section>
 
       @if (products().length === 0) {
@@ -99,8 +98,10 @@
           <ion-icon name="cube-outline"></ion-icon>
           <p>
             {{
-              selectedCategoryId() === 'low_stock'
-                ? 'Todos tus productos tienen buenas existencias.'
+              productCount() === 0
+                ? 'Tu inventario está vacío. Agrega tu primer producto para empezar.'
+                : selectedCategoryId() === 'low_stock'
+                  ? 'Todos tus productos tienen buenas existencias.'
                 : selectedCategoryId() === 'uncategorized'
                   ? 'No hay productos sin categoría.'
                   : 'No hay productos en esta categoría.'
