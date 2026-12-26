@@ -1,11 +1,9 @@
 <section class="pj-email-card">
   @if (isAndroid) {
-    <div class="pj-email-head">
-      <div>
-        <span class="pj-email-kicker">Correo</span>
-        <strong class="pj-email-current">{{ store.currentUser()?.email || 'Sin correo' }}</strong>
-      </div>
-    </div>
+    <dl class="pj-email-readonly">
+      <dt>Correo</dt>
+      <dd class="pj-email-current">{{ store.currentUser()?.email || 'Sin correo' }}</dd>
+    </dl>
   } @else {
   <div class="pj-email-head">
     <div>

@@ -31,6 +31,24 @@
   word-break: break-all;
 }
 
+.pj-email-readonly {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.pj-email-readonly dt {
+  color: var(--pj-gold);
+  font-weight: 700;
+}
+
+.pj-email-readonly .pj-email-current {
+  margin: 4px 0 0;
+  font-size: inherit;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
 .pj-email-link-btn {
   height: 32px;
   padding: 0 11px;
