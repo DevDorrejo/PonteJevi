@@ -41,6 +41,14 @@ async function participant(appointmentId: string, userId: string): Promise<boole
   return data.client_id === userId || barber?.owner_id === userId || barber?.profile_id === userId;
 }
 
+async function storeOrderParticipant(storeOrderId: string, userId: string): Promise<boolean> {
+  const { data, error } = await supabase.from('store_orders')
+    .select('client_id,owner_id').eq('id', storeOrderId).maybeSingle();
+  if (error) throw error;
+  if (!data) return false;
+  return data.client_id === userId || data.owner_id === userId;
+}
+
 async function dispatch(): Promise<Response> {
   if (!google || !fcmProject) return json(503);
   const token = await google.getAccessToken();
@@ -50,11 +58,18 @@ async function dispatch(): Promise<Response> {
   let sent = 0;
   for (const event of events ?? []) {
     try {
-      if (event.kind !== 'cancelled' && !await participant(event.appointment_id, event.recipient_id)) {
+      const isStoreOrder = Boolean(event.store_order_id);
+      if (isStoreOrder) {
+        if (event.kind !== 'order_cancelled' && event.kind !== 'order_expired'
+            && !await storeOrderParticipant(event.store_order_id, event.recipient_id)) {
+          await supabase.from('mobile_push_events').update({ processed_at: new Date().toISOString() }).eq('id', event.id);
+          continue;
+        }
+      } else if (event.kind !== 'cancelled' && !await participant(event.appointment_id, event.recipient_id)) {
         await supabase.from('mobile_push_events').update({ processed_at: new Date().toISOString() }).eq('id', event.id);
         continue;
       }
-      if (event.kind === 'called') {
+      if (!isStoreOrder && event.kind === 'called') {
         const { data, error } = await supabase.from('appointments').select('status').eq('id', event.appointment_id).maybeSingle();
         if (error) throw error;
         if (data?.status !== 'called') {
@@ -81,10 +96,15 @@ async function dispatch(): Promise<Response> {
           body: JSON.stringify({ message: {
             token: installation.fcm_token,
             android: { priority: event.kind === 'call_ended' ? 'NORMAL' : 'HIGH', ttl: `${ttl}s` },
-            data: {
-              eventId: event.id, installationId: installation.id, appointmentId: event.appointment_id,
-              kind: event.kind, expiresAt: String(Date.parse(event.expires_at)),
-            },
+            data: isStoreOrder
+              ? {
+                eventId: event.id, installationId: installation.id, storeOrderId: event.store_order_id,
+                kind: event.kind, expiresAt: String(Date.parse(event.expires_at)),
+              }
+              : {
+                eventId: event.id, installationId: installation.id, appointmentId: event.appointment_id,
+                kind: event.kind, expiresAt: String(Date.parse(event.expires_at)),
+              },
           } }),
           signal: AbortSignal.timeout(5000),
         });
