@@ -54,23 +54,32 @@
 
     @if ((isShopOwner() && (ownerShops().length > 1 || ownerBarbers().length > 1)) || filteredQueue().length > 0) {
       <div class="pj-queue-meta-bar">
-        <div class="pj-filter-strip">
-          @if (isShopOwner() && ownerShops().length > 1) {
-            <button type="button" class="pj-filter-chip" [class.active]="selectedShopId() === 'all'" [attr.aria-pressed]="selectedShopId() === 'all'" (click)="selectedShopId.set('all')">Todos los locales</button>
-            @for (shop of ownerShops(); track shop.id) {
-              <button type="button" class="pj-filter-chip" [class.active]="selectedShopId() === shop.id" [attr.aria-pressed]="selectedShopId() === shop.id" (click)="selectedShopId.set(shop.id)">{{ shop.name }}</button>
+        @if (isShopOwner() && (ownerShops().length > 1 || ownerBarbers().length > 1)) {
+          <div class="pj-queue-filters">
+            @if (ownerShops().length > 1) {
+              <label class="pj-field">
+                <span>Sucursal</span>
+                <select [ngModel]="selectedShopId()" (ngModelChange)="selectedShopId.set($event)">
+                  <option value="all">Todos los locales</option>
+                  @for (shop of ownerShops(); track shop.id) {
+                    <option [value]="shop.id">{{ shop.name }}</option>
+                  }
+                </select>
+              </label>
             }
-          }
-          @if (isShopOwner() && ownerBarbers().length > 1) {
-            <span class="pj-filter-divider" aria-hidden="true"></span>
-            <button type="button" class="pj-filter-chip" [class.active]="selectedBarberId() === 'all'" [attr.aria-pressed]="selectedBarberId() === 'all'" (click)="selectedBarberId.set('all')">Todos los barberos</button>
-            @for (barber of ownerBarbers(); track barber.id) {
-              <button type="button" class="pj-filter-chip" [class.active]="selectedBarberId() === barber.id" [attr.aria-pressed]="selectedBarberId() === barber.id" (click)="selectedBarberId.set(barber.id)">
-                {{ barber.name.split(' ')[0] }} · {{ barber.chairLabel }}
-              </button>
+            @if (ownerBarbers().length > 1) {
+              <label class="pj-field">
+                <span>Barbero</span>
+                <select [ngModel]="selectedBarberId()" (ngModelChange)="selectedBarberId.set($event)">
+                  <option value="all">Todos los barberos</option>
+                  @for (barber of ownerBarbers(); track barber.id) {
+                    <option [value]="barber.id">{{ barber.name }} · {{ barber.chairLabel }}</option>
+                  }
+                </select>
+              </label>
             }
-          }
-        </div>
+          </div>
+        }
         @if (hasActiveFilters()) {
           <button type="button" class="pj-clear-chip" (click)="clearFilters()">Limpiar filtros</button>
         }
@@ -268,25 +277,25 @@
   </div>
 
   <!-- + Agendar cliente Modal (Client DB Search + Inline New Client + Optional Product) -->
-  <ion-modal [isOpen]="isBookModalOpen()" (didDismiss)="isBookModalOpen.set(false)" cssClass="pj-dialog-modal">
+  <ion-modal [isOpen]="isBookModalOpen()" (didDismiss)="isBookModalOpen.set(false)" aria-labelledby="pj-book-client-title" cssClass="pj-dialog-modal">
     <ng-template>
       <div class="pj-tabbed-modal">
         <div class="pj-tabbed-head">
           <div class="pj-modal-head">
-            <h2>Agendar cliente</h2>
-            <button type="button" class="pj-close-btn" (click)="isBookModalOpen.set(false)">
-              <ion-icon name="close-outline"></ion-icon>
+            <h2 id="pj-book-client-title">Agendar cliente</h2>
+            <button type="button" class="pj-close-btn" (click)="isBookModalOpen.set(false)" aria-label="Cerrar agenda de cliente">
+              <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
             </button>
           </div>
         </div>
         <div class="pj-tabbed-body">
 
         <div class="pj-cli-toggle">
-          <button type="button" [class.active]="!creatingNewClient()" (click)="creatingNewClient.set(false)">
+          <button type="button" [class.active]="!creatingNewClient()" [attr.aria-pressed]="!creatingNewClient()" (click)="creatingNewClient.set(false)">
             Buscar existente
           </button>
-          <button type="button" [class.active]="creatingNewClient()" (click)="creatingNewClient.set(true); clientPickerOpen.set(false)">
-            + Nuevo cliente
+          <button type="button" [class.active]="creatingNewClient()" [attr.aria-pressed]="creatingNewClient()" (click)="creatingNewClient.set(true); clientPickerOpen.set(false)">
+            Nuevo cliente
           </button>
         </div>
 
@@ -334,8 +343,8 @@
           }
         } @else {
           <label class="pj-field"><span>Nombre completo</span><input type="text" [(ngModel)]="newClientName" placeholder="Ej. Pedro Gómez" /></label>
-          <label class="pj-field">
-            <span>Teléfono</span>
+          <div class="pj-field">
+            <label for="pj-book-new-phone"><span>Teléfono</span></label>
             <div class="pj-phone-group">
               <select
                 class="pj-country-select"
@@ -347,6 +356,7 @@
                 }
               </select>
               <input
+                id="pj-book-new-phone"
                 type="tel"
                 appPhoneMask
                 [phoneDialCode]="newClientDialCode"
@@ -354,7 +364,7 @@
                 [placeholder]="newClientPhonePlaceholder"
               />
             </div>
-          </label>
+          </div>
         }
 
         @if (ownerBarbers().length > 1) {
@@ -792,8 +802,8 @@
             <h2>Mi QR de Reservas</h2>
             <p class="pj-type-subtitle">Enlace personal de reservas</p>
           </div>
-          <button type="button" class="pj-close-btn" (click)="isQrModalOpen.set(false)">
-            <ion-icon name="close-outline"></ion-icon>
+          <button type="button" class="pj-close-btn" (click)="isQrModalOpen.set(false)" aria-label="Cerrar código QR">
+            <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
           </button>
         </div>
         @if (qrSvgDataUrl(); as qrSrc) {

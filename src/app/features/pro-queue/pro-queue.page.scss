@@ -80,25 +80,17 @@
   gap: 8px;
 }
 
-.pj-filter-strip {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  overflow-x: auto;
-  padding: 2px;
-  flex: 1;
+.pj-queue-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 8px;
+  flex: 1 1 360px;
   min-width: 0;
 }
 
-.pj-filter-strip:empty {
-  display: none;
-}
-
-.pj-filter-divider {
-  width: 1px;
-  height: 18px;
-  background: var(--pj-line);
-  flex-shrink: 0;
+.pj-queue-filters .pj-field,
+.pj-queue-filters select {
+  min-width: 0;
 }
 
 .pj-clear-chip {
@@ -128,28 +120,10 @@
   white-space: nowrap;
 }
 
-.pj-filter-chip {
-  min-height: 48px;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--pj-line);
-  background: var(--pj-panel);
-  color: var(--pj-muted);
-  font-size: 0.75rem;
-  font-weight: 700;
-  white-space: nowrap;
-  flex-shrink: 0;
-  cursor: pointer;
-}
-
-.pj-filter-chip.active {
-  border-color: var(--pj-gold);
-  background: rgba(218, 185, 120, 0.14);
-  color: var(--pj-gold);
-}
-
 .pj-pro-header button:focus-visible,
-.pj-queue-meta-bar button:focus-visible {
+.pj-queue-meta-bar button:focus-visible,
+.pj-actions-row :is(button, a):focus-visible,
+.pj-tabbed-modal button:focus-visible {
   outline: 2px solid var(--pj-gold);
   outline-offset: 2px;
 }
@@ -159,8 +133,9 @@
     flex: 1 1 auto;
   }
 
-  .pj-filter-strip {
+  .pj-queue-filters {
     flex-basis: 100%;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .pj-queue-summary-pill {
@@ -382,9 +357,10 @@
 .pj-act-dark {
   flex: 1;
   min-width: 78px;
-  height: 36px;
+  min-height: 48px;
+  padding-block: 6px;
   border-radius: 10px;
-  font-size: 0.78rem;
+  font-size: 0.875rem;
   font-weight: 800;
   cursor: pointer;
 }
@@ -413,12 +389,12 @@
   gap: 12px;
 }
 
-.pj-modal-head { display: flex; align-items: center; justify-content: space-between; }
+.pj-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pj-modal-head h2 { margin: 0; font-size: 1.15rem; font-weight: 800; }
 
 .pj-close-btn {
-  width: 36px;
-  height: 36px;
+  width: 48px;
+  height: 48px;
   border-radius: 999px;
   border: 1px solid var(--pj-line);
   background: var(--pj-panel);
@@ -427,6 +403,7 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .pj-cli-toggle {
@@ -440,7 +417,8 @@
 }
 
 .pj-cli-toggle button {
-  height: 34px;
+  min-height: 48px;
+  padding-block: 6px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -456,13 +434,30 @@
 }
 
 .pj-field input {
-  height: 44px;
+  min-height: 48px;
   padding: 0 12px;
   border-radius: 12px;
   border: 1px solid var(--pj-line);
   background-color: #0b0d10;
   color: var(--pj-light);
   font-size: 0.9rem;
+}
+
+@media (max-width: 767.98px) {
+  .pj-phone-group {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .pj-country-select {
+    width: min(100%, 6.5rem);
+    min-height: 48px;
+  }
+
+  .pj-phone-group input {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
 }
 
 .pj-client-search {
@@ -484,7 +479,8 @@
 .pj-field span { font-size: 0.76rem; color: var(--pj-muted); }
 
 .pj-primary-btn {
-  height: 46px;
+  min-height: 48px;
+  padding-block: 6px;
   border: 0;
   border-radius: 12px;
   background: var(--pj-gold);
@@ -559,6 +555,7 @@
 }
 
 .pj-mobile-ref-btn {
+  min-height: 48px;
   margin-top: 8px;
   display: inline-flex;
   align-items: center;
@@ -717,7 +714,7 @@
 }
 
 .pj-qr-chip-btn { border-radius: 999px; border: 1px solid rgba(218, 185, 120, 0.5); background: rgba(218, 185, 120, 0.12); color: var(--pj-gold); font-size: 0.75rem; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
-.pj-act-wa { width: 38px; height: 36px; border-radius: 10px; border: 1px solid rgba(37, 211, 102, 0.45); background: rgba(37, 211, 102, 0.14); color: #25d366; display: inline-flex; align-items: center; justify-content: center; font-size: 1.15rem; text-decoration: none; flex-shrink: 0; }
+.pj-act-wa { width: 48px; height: 48px; border-radius: 10px; border: 1px solid rgba(37, 211, 102, 0.45); background: rgba(37, 211, 102, 0.14); color: #25d366; display: inline-flex; align-items: center; justify-content: center; font-size: 1.15rem; text-decoration: none; flex-shrink: 0; }
 .pj-today-card { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .pj-today-kpis { width: 100%; max-width: 420px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .pj-today-kpis div { padding: 12px; border-radius: 14px; border: 1px solid var(--pj-line); background: var(--pj-panel-2); display: flex; flex-direction: column; gap: 2px; }
