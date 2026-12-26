@@ -691,3 +691,11 @@
   background: rgba(142, 210, 174, 0.14);
   color: var(--pj-green);
 }
+
+.pj-cash-reconcile summary {
+  cursor: pointer;
+}
+
+.pj-cash-reconcile[open] summary {
+  margin-bottom: 12px;
+}

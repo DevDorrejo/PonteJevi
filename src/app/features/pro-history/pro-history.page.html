@@ -26,17 +26,6 @@
         }
       </div>
 
-      <div class="pj-head-actions">
-        @if (plan().hasExpenses) {
-          <button type="button" class="pj-danger-chip" (click)="openExpenseMenu()">Gasto</button>
-        }
-        @if (plan().hasCsvExport) {
-          <button type="button" class="pj-gold-chip" (click)="openCsvPreview()">
-            <ion-icon name="download-outline" aria-hidden="true"></ion-icon>
-            <span>Exportar datos</span>
-          </button>
-        }
-      </div>
     </div>
 
     <!-- KPI Grid -->
@@ -127,40 +116,100 @@
     </section>
 
     <div class="pj-hist-cols">
-      <div class="pj-col-stack">
-        <!-- Savings & Investable Money Control (QA-12) -->
-        <section class="pj-card-box">
-          <div class="pj-box-head">
-            <span class="pj-kicker">AHORRO E INVERSIÓN</span>
-            <small class="pj-cat-mini">Meta {{ savingsTargetPct() }}%</small>
-          </div>
-          <div class="pj-pct-pills" role="group" aria-label="Porcentaje de ahorro">
-            @for (pct of savingsPresets; track pct) {
-              <button
-                type="button"
-                [class.active]="savingsTargetPct() === pct"
-                (click)="setSavingsTarget(pct)"
-              >
-                {{ pct }}%
-              </button>
-            }
-          </div>
-          <div class="pj-savings-grid">
-            <div class="pj-savings-stat">
-              <span>RESERVADO AHORRO</span>
-              <strong>{{ money(savingsInfo().savingsDop) }}</strong>
-            </div>
-            <div class="pj-savings-stat highlight">
-              <span>DISPONIBLE PARA INVERTIR</span>
-              <strong>{{ money(savingsInfo().investableDop) }}</strong>
-            </div>
-          </div>
-        </section>
+      <!-- Chronological History with Status Filters -->
+      <section class="pj-card-box">
+        <span class="pj-kicker">REGISTRO DE TURNOS Y VENTAS</span>
+        <label class="pj-hist-search-wrap">
+          <ion-icon name="search-outline" aria-hidden="true"></ion-icon>
+          <input
+            type="search"
+            [ngModel]="search()"
+            (ngModelChange)="search.set($event)"
+            placeholder="Buscar cliente, corte o barbero..."
+          />
+        </label>
 
+        <div class="pj-status-filters" role="group" aria-label="Filtrar por estado">
+          <button type="button" [class.active]="statusFilter() === 'all'" (click)="statusFilter.set('all')">
+            Todos ({{ statusCounts().all }})
+          </button>
+          <button type="button" [class.active]="statusFilter() === 'completed'" (click)="statusFilter.set('completed')">
+            Completados ({{ statusCounts().completed }})
+          </button>
+          <button type="button" [class.active]="statusFilter() === 'active'" (click)="statusFilter.set('active')">
+            En curso ({{ statusCounts().active }})
+          </button>
+          <button type="button" [class.active]="statusFilter() === 'missed'" (click)="statusFilter.set('missed')">
+            No llegó ({{ statusCounts().missed }})
+          </button>
+        </div>
+
+        <div class="pj-hist-list">
+          @for (apt of visibleAppointments(); track apt.id) {
+            <article class="pj-hist-item">
+              <div class="pj-hist-left">
+                <div class="pj-hist-title-row">
+                  <strong>{{ apt.clientName }}</strong>
+                  <span class="pj-status-badge" [class]="statusBadgeClass(apt.status)">
+                    {{ statusText(apt.status) }}
+                  </span>
+                </div>
+                <p>{{ apt.serviceName }} · {{ apt.barberName }}</p>
+                <div class="pj-hist-tags">
+                  <small>{{ apt.dateLabel }} {{ apt.timeLabel }}</small>
+                  @if (apt.productsTotalDop) {
+                    <span class="pj-mini-tag blue">+ Productos {{ money(apt.productsTotalDop) }}</span>
+                  }
+                  @if (plan().hasLoyalty && apt.loyaltyRewardApplied) {
+                    <span class="pj-mini-tag gold">Corte gratis (fidelidad)</span>
+                  }
+                  @if (apt.status === 'completed') {
+                    <span class="pj-mini-tag">{{ paymentLabel(apt.paymentMethod) }}</span>
+                  }
+                  @if (apt.tipDop) {
+                    <span class="pj-mini-tag green">+ Propina {{ money(apt.tipDop) }}</span>
+                  }
+                </div>
+              </div>
+              <span class="pj-hist-total">
+                {{ money((apt.loyaltyRewardApplied ? 0 : apt.priceDop) + (apt.productsTotalDop || 0) + (apt.tipDop || 0)) }}
+              </span>
+            </article>
+          } @empty {
+            <div class="pj-empty-state">
+              <ion-icon name="receipt-outline" aria-hidden="true"></ion-icon>
+              <span>No hay movimientos con este filtro.</span>
+            </div>
+          }
+        </div>
+
+        @if (plan().historyDaysLimit !== null) {
+          <a routerLink="/pro/settings" class="pj-upgrade-note">
+            Desbloquea historial ilimitado y estadísticas completas →
+          </a>
+        }
+      </section>
+      <div class="pj-col-stack">
+        @if (plan().hasExpenses || plan().hasCsvExport) {
+          <section class="pj-card-box">
+            <h2 class="pj-kicker">Herramientas</h2>
+            <div class="pj-head-actions">
+              @if (plan().hasExpenses) {
+                <button type="button" class="pj-danger-chip" (click)="openExpenseMenu()">Gastos</button>
+              }
+              @if (plan().hasCsvExport) {
+                <button type="button" class="pj-gold-chip" (click)="openCsvPreview()">
+                  <ion-icon name="download-outline" aria-hidden="true"></ion-icon>
+                  <span>Exportar datos</span>
+                </button>
+              }
+            </div>
+          </section>
+        }
         <!-- Daily Cash Reconciliation / Cuadre Diario (QA-15) -->
-        <section class="pj-card-box">
+        <details class="pj-card-box pj-cash-reconcile">
+          <summary class="pj-kicker">Cuadre diario</summary>
           <div class="pj-box-head">
-            <span class="pj-kicker">CUADRE DIARIO</span>
             <input
               type="date"
               [ngModel]="closeDateKey()"
@@ -237,6 +286,35 @@
               </div>
             }
           }
+        </details>
+
+        <!-- Savings & Investable Money Control (QA-12) -->
+        <section class="pj-card-box">
+          <div class="pj-box-head">
+            <span class="pj-kicker">AHORRO E INVERSIÓN</span>
+            <small class="pj-cat-mini">Meta {{ savingsTargetPct() }}%</small>
+          </div>
+          <div class="pj-pct-pills" role="group" aria-label="Porcentaje de ahorro">
+            @for (pct of savingsPresets; track pct) {
+              <button
+                type="button"
+                [class.active]="savingsTargetPct() === pct"
+                (click)="setSavingsTarget(pct)"
+              >
+                {{ pct }}%
+              </button>
+            }
+          </div>
+          <div class="pj-savings-grid">
+            <div class="pj-savings-stat">
+              <span>RESERVADO AHORRO</span>
+              <strong>{{ money(savingsInfo().savingsDop) }}</strong>
+            </div>
+            <div class="pj-savings-stat highlight">
+              <span>DISPONIBLE PARA INVERTIR</span>
+              <strong>{{ money(savingsInfo().investableDop) }}</strong>
+            </div>
+          </div>
         </section>
 
         <!-- Expenses Summary by Category (QA-12) -->
@@ -325,79 +403,6 @@
         }
       </div>
 
-      <!-- Chronological History with Status Filters -->
-      <section class="pj-card-box">
-        <span class="pj-kicker">REGISTRO DE TURNOS Y VENTAS</span>
-        <label class="pj-hist-search-wrap">
-          <ion-icon name="search-outline" aria-hidden="true"></ion-icon>
-          <input
-            type="search"
-            [ngModel]="search()"
-            (ngModelChange)="search.set($event)"
-            placeholder="Buscar cliente, corte o barbero..."
-          />
-        </label>
-
-        <div class="pj-status-filters" role="group" aria-label="Filtrar por estado">
-          <button type="button" [class.active]="statusFilter() === 'all'" (click)="statusFilter.set('all')">
-            Todos ({{ statusCounts().all }})
-          </button>
-          <button type="button" [class.active]="statusFilter() === 'completed'" (click)="statusFilter.set('completed')">
-            Completados ({{ statusCounts().completed }})
-          </button>
-          <button type="button" [class.active]="statusFilter() === 'active'" (click)="statusFilter.set('active')">
-            En curso ({{ statusCounts().active }})
-          </button>
-          <button type="button" [class.active]="statusFilter() === 'missed'" (click)="statusFilter.set('missed')">
-            No llegó ({{ statusCounts().missed }})
-          </button>
-        </div>
-
-        <div class="pj-hist-list">
-          @for (apt of visibleAppointments(); track apt.id) {
-            <article class="pj-hist-item">
-              <div class="pj-hist-left">
-                <div class="pj-hist-title-row">
-                  <strong>{{ apt.clientName }}</strong>
-                  <span class="pj-status-badge" [class]="statusBadgeClass(apt.status)">
-                    {{ statusText(apt.status) }}
-                  </span>
-                </div>
-                <p>{{ apt.serviceName }} · {{ apt.barberName }}</p>
-                <div class="pj-hist-tags">
-                  <small>{{ apt.dateLabel }} {{ apt.timeLabel }}</small>
-                  @if (apt.productsTotalDop) {
-                    <span class="pj-mini-tag blue">+ Productos {{ money(apt.productsTotalDop) }}</span>
-                  }
-                  @if (plan().hasLoyalty && apt.loyaltyRewardApplied) {
-                    <span class="pj-mini-tag gold">Corte gratis (fidelidad)</span>
-                  }
-                  @if (apt.status === 'completed') {
-                    <span class="pj-mini-tag">{{ paymentLabel(apt.paymentMethod) }}</span>
-                  }
-                  @if (apt.tipDop) {
-                    <span class="pj-mini-tag green">+ Propina {{ money(apt.tipDop) }}</span>
-                  }
-                </div>
-              </div>
-              <span class="pj-hist-total">
-                {{ money((apt.loyaltyRewardApplied ? 0 : apt.priceDop) + (apt.productsTotalDop || 0) + (apt.tipDop || 0)) }}
-              </span>
-            </article>
-          } @empty {
-            <div class="pj-empty-state">
-              <ion-icon name="receipt-outline" aria-hidden="true"></ion-icon>
-              <span>No hay movimientos con este filtro.</span>
-            </div>
-          }
-        </div>
-
-        @if (plan().historyDaysLimit !== null) {
-          <a routerLink="/pro/settings" class="pj-upgrade-note">
-            Desbloquea historial ilimitado y estadísticas completas →
-          </a>
-        }
-      </section>
     </div>
   </div>
 
