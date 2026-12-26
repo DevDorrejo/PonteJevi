@@ -87,12 +87,6 @@ export class ProServicesPage {
   services = computed(() => (this.barber()?.services ?? []).filter((s) => !s.deletedAt));
   trashedServices = computed(() => this.store.trashedOwnerServices());
   activeCount = computed(() => this.services().filter((s) => s.active).length);
-  progressPercent = computed(() => {
-    const max = this.plan().maxActiveServices;
-    if (!max) return 100;
-    return Math.min(100, Math.round((this.activeCount() / max) * 100));
-  });
-
   openSettings(): void {
     void this.router.navigateByUrl('/pro/settings');
   }

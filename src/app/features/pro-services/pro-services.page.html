@@ -13,55 +13,18 @@
       </button>
     </header>
 
-    @if (plan().maxActiveServices !== null) {
-      <section class="pj-plan-banner">
-        <div class="pj-plan-top">
-          <span class="pj-plan-badge">{{ plan().name }} · {{ activeCount() }}/{{ plan().maxActiveServices }}</span>
+    <div class="pj-catalog-actions">
+      <button type="button" class="pj-add-btn" (click)="openNewCutModal()">
+        <ion-icon name="add-outline" aria-hidden="true"></ion-icon>
+        <span>Agregar corte</span>
+      </button>
+      @if (plan().maxActiveServices; as limit) {
+        <span class="pj-plan-badge">{{ activeCount() }}/{{ limit }} cortes activos</span>
+        @if (activeCount() >= limit) {
           <a routerLink="/pro/settings" class="pj-upgrade-btn">Ver planes</a>
-        </div>
-        <p>1 local · 1 barbero · {{ plan().maxShopPhotos }} foto(s) · {{ plan().maxClients }} clientes.</p>
-        <div class="pj-progress-track">
-          <div class="pj-progress-fill" [style.width.%]="progressPercent()"></div>
-        </div>
-      </section>
-    }
-
-    <!-- Personal Shop Card -->
-    @if (shop(); as s) {
-      <section class="pj-shop-card">
-        <div class="pj-shop-top">
-          <div>
-            <span class="pj-shop-kicker">MI LOCAL / ESTUDIO · ALERTA {{ s.geofenceRadiusMeters || 250 }} m</span>
-            <h2>{{ s.name }}</h2>
-            <p>{{ s.address }} · {{ s.district }}</p>
-            <small class="pj-shop-hours">
-              {{ s.workingHours }}
-              @if (s.scheduleOverrides?.length) {
-                · {{ s.scheduleOverrides!.length }} excepción(es)
-              }
-            </small>
-          </div>
-          <button type="button" class="pj-open-badge" [class.closed]="!s.isOpen" (click)="toggleShopOpen()">
-            {{ s.isOpen ? 'ABIERTO' : 'CERRADO' }}
-          </button>
-        </div>
-        <div class="pj-shop-actions">
-          <button type="button" class="pj-edit-shop-btn" (click)="openShopModal('location')">
-            <ion-icon name="location-outline"></ion-icon>
-            <span>Editar local y ubicación</span>
-          </button>
-          <button type="button" class="pj-edit-shop-btn gold" (click)="openShopModal('hours')">
-            <ion-icon name="calendar-outline"></ion-icon>
-            <span>Horario y feriados</span>
-          </button>
-        </div>
-      </section>
-    }
-
-    <button type="button" class="pj-add-btn" (click)="openNewCutModal()">
-      <ion-icon name="camera-outline"></ion-icon>
-      <span>Agregar corte (subir foto)</span>
-    </button>
+        }
+      }
+    </div>
 
     <div class="pj-cuts-grid">
       @for (srv of services(); track srv.id) {
@@ -113,6 +76,38 @@
         }
       </section>
     }
+    @if (shop(); as s) {
+      <details class="pj-shop-card">
+        <summary>Mi local</summary>
+        <div class="pj-shop-top pj-local-details">
+          <div>
+            <span class="pj-shop-kicker">AVISO DE LLEGADA · {{ s.geofenceRadiusMeters || 250 }} m</span>
+            <h2>{{ s.name }}</h2>
+            <p>{{ s.address }} · {{ s.district }}</p>
+            <small class="pj-shop-hours">
+              {{ s.workingHours }}
+              @if (s.scheduleOverrides?.length) {
+                · {{ s.scheduleOverrides!.length }} excepción(es)
+              }
+            </small>
+          </div>
+          <button type="button" class="pj-open-badge" [class.closed]="!s.isOpen" (click)="toggleShopOpen()">
+            {{ s.isOpen ? 'ABIERTO' : 'CERRADO' }}
+          </button>
+        </div>
+        <div class="pj-shop-actions">
+          <button type="button" class="pj-edit-shop-btn" (click)="openShopModal('location')">
+            <ion-icon name="location-outline"></ion-icon>
+            <span>Editar local y ubicación</span>
+          </button>
+          <button type="button" class="pj-edit-shop-btn gold" (click)="openShopModal('hours')">
+            <ion-icon name="calendar-outline"></ion-icon>
+            <span>Horario y feriados</span>
+          </button>
+        </div>
+      </details>
+    }
+
   </div>
 
   <!-- Photo-First Cut Modal -->

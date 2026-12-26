@@ -25,6 +25,10 @@
           <ion-icon name="add-outline"></ion-icon>
           <span>{{ shops().length >= 1 ? 'Agregar otra sucursal' : 'Nuevo local o sucursal' }}</span>
         </button>
+      } @else {
+        <p class="pj-limit-note">
+          Tu plan permite {{ plan().maxShops }} {{ plan().maxShops === 1 ? 'sucursal' : 'sucursales' }}. Ya alcanzaste el límite.
+        </p>
       }
       <div class="pj-cards-grid">
         @for (shop of shops(); track shop.id; let idx = $index) {
@@ -161,7 +165,7 @@
                 <span class="pj-cut-state" [class.off]="!srv.active">{{ srv.active ? 'Activo' : 'Pausado' }}</span>
               </div>
               <span>{{ srv.durationMinutes }} min · {{ srv.priceDop > 0 ? money(srv.priceDop) : 'Precio a convenir' }}</span>
-              <small>{{ srv.barberName }}</small>
+              <small>{{ srv.barberName }} · {{ srv.shopName }}</small>
               <div class="pj-cut-actions">
                 <button type="button" (click)="toggleService(srv.barberId, srv.id)">
                   {{ srv.active ? 'Pausar' : 'Activar' }}
@@ -341,7 +345,7 @@
         </div>
         <div class="pj-tabbed-body">
           <label class="pj-field"><span>Nombre</span><input type="text" [(ngModel)]="barberName" placeholder="Ej. Rafael Núñez" /></label>
-          <label class="pj-field"><span>Local asignado</span>
+          <label class="pj-field"><span>Sucursal asignada</span>
             <select [ngModel]="barberShopId" (ngModelChange)="onBarberShopChange($event)">
               @for (s of shops(); track s.id) {
                 <option [value]="s.id">{{ s.name }}</option>
@@ -422,8 +426,8 @@
             </div>
           }
 
-          <label class="pj-field"><span>Barbero</span>
-            <select [(ngModel)]="srvBarberId">
+          <label class="pj-field"><span>Barbero y sucursal</span>
+            <select [(ngModel)]="srvBarberId" [disabled]="editingServiceId() !== null">
               @for (b of barbers(); track b.id) {
                 <option [value]="b.id">{{ b.name }} · {{ b.shopName }}</option>
               }
