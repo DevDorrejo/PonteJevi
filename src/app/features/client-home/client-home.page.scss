@@ -2,7 +2,7 @@
 .pj-screen-pad{max-width:520px;margin:0 auto;padding:14px 16px 24px;display:flex;flex-direction:column;gap:12px}
 .pj-home-grid,.pj-home-left,.pj-trusted-info{display:flex;flex-direction:column}
 .pj-home-grid,.pj-home-left{gap:12px}
-.pj-home-right,.pj-header-cta{display:none}
+.pj-home-right{display:none}
 .pj-header-cta,.pj-gold-mini-btn,.pj-repeat-btn,.pj-rating-submit{border:0;background:var(--pj-gold);color:#101113;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .pj-header-cta{height:40px;padding:0 16px;border-radius:12px;font-size:.84rem;white-space:nowrap}
 .pj-tablet-chat-card,.pj-turn-card,.pj-rating-card,.pj-trusted-card{background:var(--pj-panel);border:1px solid var(--pj-line);border-radius:16px;padding:14px}
@@ -88,9 +88,70 @@
 .pj-avail-badge.off{background:rgba(154,160,166,.14);color:var(--pj-muted)}
 .pj-discover-sub{font-size:.75rem;color:var(--pj-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pj-discover-price{font-size:.73rem;font-weight:700;color:var(--pj-gold)}
+
+@media (max-width: 767.98px) {
+  .pj-home-header {
+    flex-wrap: wrap;
+  }
+
+  .pj-header-cta {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .pj-header-cta ion-icon,
+  .pj-route-pill ion-icon {
+    flex-shrink: 0;
+  }
+
+  .pj-trusted-info strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .pj-sync-strip {
+    display: grid;
+    justify-content: stretch;
+    justify-items: start;
+    gap: 5px;
+    min-height: 48px;
+    padding: 8px 10px;
+    border: 1px solid var(--pj-line);
+    border-radius: 12px;
+  }
+
+  .pj-route-pill {
+    max-width: 100%;
+  }
+
+  .pj-route-link {
+    padding-inline: 2px;
+    font-size: 1rem;
+    white-space: normal;
+  }
+
+  .pj-header-cta,
+  .pj-personal-price-btn,
+  .pj-cancel-turn-btn,
+  .pj-hero-actions button,
+  .pj-rebook-banner button {
+    min-height: 48px;
+    height: auto;
+    padding-block: 6px;
+  }
+
+  .pj-header-cta:focus-visible,
+  .pj-sync-strip:focus-visible,
+  .pj-turn-card button:focus-visible,
+  .pj-hero-actions button:focus-visible,
+  .pj-rebook-banner button:focus-visible {
+    outline: 2px solid var(--pj-gold);
+    outline-offset: 2px;
+  }
+}
+
 @media(min-width:768px){
   .pj-screen-pad{max-width:1240px;height:100%;overflow:hidden;padding:16px 24px 18px;gap:14px}
-  .pj-header-cta{display:inline-flex}
   .pj-mobile-chat{display:none}
   .pj-home-grid{flex:1 1 0;min-height:0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:18px;align-items:stretch}
   .pj-home-left{justify-content:flex-start;gap:12px;overflow-y:auto;min-height:0;padding-right:2px}

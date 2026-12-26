@@ -60,6 +60,7 @@
       <input
         type="text"
         name="chatDraft"
+        aria-label="Mensaje"
         [(ngModel)]="draft"
         [placeholder]="viewerRole === 'client' ? 'Escribe a tu barbero...' : 'Escribe al cliente...'"
         maxlength="1000"

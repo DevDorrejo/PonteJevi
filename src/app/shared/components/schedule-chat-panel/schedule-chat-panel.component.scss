@@ -124,6 +124,7 @@
 }
 
 .pj-bubble {
+  min-width: 0;
   max-width: 84%;
   padding: 8px 11px;
   border-radius: 12px;
@@ -141,6 +142,7 @@
   font-size: 0.82rem;
   line-height: 1.32;
   color: var(--pj-light);
+  overflow-wrap: anywhere;
 }
 
 .pj-bubble-mine .pj-bubble-body {
@@ -202,6 +204,10 @@
   color: var(--pj-muted);
 }
 
+.pj-chat-composer:focus-within {
+  border-color: var(--pj-gold);
+}
+
 .pj-send-btn {
   width: 34px;
   height: 34px;
@@ -218,4 +224,32 @@
 
 .pj-send-btn ion-icon {
   font-size: 1rem;
+}
+
+@media (max-width: 767.98px) {
+  .pj-chat-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+
+  .pj-chat-header.pj-chat-clickable,
+  .pj-chip-btn,
+  .pj-send-btn,
+  .pj-chat-composer input {
+    min-height: 48px;
+  }
+
+  .pj-send-btn {
+    width: 48px;
+  }
+
+  .pj-chat-composer input {
+    font-size: 1rem;
+  }
+}
+
+.pj-chat-shell button:focus-visible {
+  outline: 2px solid var(--pj-gold);
+  outline-offset: 2px;
 }

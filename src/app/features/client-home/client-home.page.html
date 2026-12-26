@@ -87,15 +87,6 @@
               <span class="pj-route-link">Ver mapa y llegada →</span>
             </a>
 
-            @if (appt.status !== 'in_service') {
-              <div class="pj-turn-footer-actions">
-                <button type="button" class="pj-cancel-turn-btn" (click)="cancelActiveTurn()">
-                  <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
-                  <span>Cancelar turno</span>
-                </button>
-              </div>
-            }
-
             <!-- Mobile inline chat inside the turn card -->
             <app-schedule-chat-panel
               class="pj-mobile-chat"
@@ -106,6 +97,15 @@
               [viewerName]="store.currentUser()?.name || 'Cliente'"
               [etaMinutes]="routeMinutes()"
             ></app-schedule-chat-panel>
+
+            @if (appt.status !== 'in_service') {
+              <div class="pj-turn-footer-actions">
+                <button type="button" class="pj-cancel-turn-btn" (click)="cancelActiveTurn()">
+                  <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+                  <span>Cancelar turno</span>
+                </button>
+              </div>
+            }
           </section>
         } @else {
           @if (showRebookReminder()) {
@@ -121,7 +121,7 @@
           <section class="pj-empty-hero">
             <span class="pj-empty-pill">
               <span class="pj-dot"></span>
-              SIN TURNO ACTIVO
+              Sin turno activo
             </span>
             <h2>
               {{
